@@ -65,10 +65,10 @@ class CandleRegionOverlay(private val context: Context) {
 
     private inner class RegionView(context: Context, private val onChanged: () -> Unit) : View(context) {
         private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(55, 170, 255); style = Paint.Style.STROKE
+            color = Color.YELLOW; style = Paint.Style.STROKE
             strokeWidth = 3f * resources.displayMetrics.density
         }
-        private val handle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(55, 170, 255) }
+        private val handle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.YELLOW }
         private val handleSize = 30f * resources.displayMetrics.density
         private var downX = 0f; private var downY = 0f
         private var startX = 0; private var startY = 0; private var startW = 0; private var startH = 0
