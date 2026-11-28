@@ -24,8 +24,8 @@ class CandleRegionOverlay(private val context: Context) {
     fun show(width: Int = screenWidth, height: Int = screenHeight) {
         if (!Settings.canDrawOverlays(context) || overlayView != null) return
         screenWidth = width.coerceAtLeast(1); screenHeight = height.coerceAtLeast(1)
-        val w = (prefs.getFloat(KEY_W, 0.66f) * screenWidth).toInt().coerceIn(MIN_WIDTH, screenWidth)
-        val h = (prefs.getFloat(KEY_H, 0.66f) * screenHeight).toInt().coerceIn(MIN_HEIGHT, screenHeight)
+        val w = (prefs.getFloat(KEY_W, 0.52f) * screenWidth).toInt().coerceIn(MIN_WIDTH, screenWidth)
+        val h = (prefs.getFloat(KEY_H, 0.52f) * screenHeight).toInt().coerceIn(MIN_HEIGHT, screenHeight)
         val x = (prefs.getFloat(KEY_X, 0.13f) * screenWidth).toInt().coerceIn(0, screenWidth - w)
         val y = (prefs.getFloat(KEY_Y, 0.16f) * screenHeight).toInt().coerceIn(0, screenHeight - h)
         val layout = WindowManager.LayoutParams(w, h,
@@ -42,8 +42,8 @@ class CandleRegionOverlay(private val context: Context) {
     fun updateDisplaySize(width: Int, height: Int) {
         screenWidth = width.coerceAtLeast(1); screenHeight = height.coerceAtLeast(1)
         val p = params ?: return
-        p.width = (prefs.getFloat(KEY_W, 0.66f) * screenWidth).toInt().coerceIn(MIN_WIDTH, screenWidth)
-        p.height = (prefs.getFloat(KEY_H, 0.66f) * screenHeight).toInt().coerceIn(MIN_HEIGHT, screenHeight)
+        p.width = (prefs.getFloat(KEY_W, 0.52f) * screenWidth).toInt().coerceIn(MIN_WIDTH, screenWidth)
+        p.height = (prefs.getFloat(KEY_H, 0.52f) * screenHeight).toInt().coerceIn(MIN_HEIGHT, screenHeight)
         p.x = (prefs.getFloat(KEY_X, 0.13f) * screenWidth).toInt().coerceIn(0, screenWidth - p.width)
         p.y = (prefs.getFloat(KEY_Y, 0.16f) * screenHeight).toInt().coerceIn(0, screenHeight - p.height)
         try { windowManager.updateViewLayout(overlayView, p) } catch (_: Exception) { }
@@ -113,8 +113,8 @@ class CandleRegionOverlay(private val context: Context) {
         private const val MIN_WIDTH = 140; private const val MIN_HEIGHT = 100
         fun cropRect(context: Context, bitmapWidth: Int, bitmapHeight: Int): Rect {
             val prefs = context.getSharedPreferences("vision_candle_region", Context.MODE_PRIVATE)
-            val w = (prefs.getFloat(KEY_W, 0.66f) * bitmapWidth).toInt().coerceIn(1, bitmapWidth)
-            val h = (prefs.getFloat(KEY_H, 0.66f) * bitmapHeight).toInt().coerceIn(1, bitmapHeight)
+            val w = (prefs.getFloat(KEY_W, 0.52f) * bitmapWidth).toInt().coerceIn(1, bitmapWidth)
+            val h = (prefs.getFloat(KEY_H, 0.52f) * bitmapHeight).toInt().coerceIn(1, bitmapHeight)
             val x = (prefs.getFloat(KEY_X, 0.13f) * bitmapWidth).toInt().coerceIn(0, bitmapWidth - w)
             val y = (prefs.getFloat(KEY_Y, 0.16f) * bitmapHeight).toInt().coerceIn(0, bitmapHeight - h)
             return Rect(x, y, x + w, y + h)
