@@ -134,13 +134,18 @@ function makeAnalysis() {
   const useVisualCandles=Boolean(last.candleRegion);
   const selectedPrediction=useVisualCandles?visualPrediction:prediction;
   const currentCandle=chartCandles.at(-1);
-  const signal=useVisualCandles?visualPrediction.signal:(readable?prediction.signal:"WAIT");
-  const reason=useVisualCandles?visualPrediction.reason:(!readable?"ยังไม่ได้รับราคาตัวเลขจาก APK":prediction.reason||"วิเคราะห์จาก EMA5 เท่านั้น");
+  const signalNow=alertPhase==="ANALYZE"&&["CALL","PUT"].includes(bbScalper.signal)?bbScalper.signal:"WAIT";
+  if(signalNow!=="WAIT"&&lastScalperAlert?.cycleId!==cycle.cycleId){
+    lastScalperAlert={signal:signalNow,cycleId:cycle.cycleId,expiresAt:Date.now()+20000};
+  }
+  const activeScalperAlert=lastScalperAlert&&Date.now()<lastScalperAlert.expiresAt?lastScalperAlert:null;
+  const signal=activeScalperAlert?.signal||"WAIT";
+  const reason=signalNow!=="WAIT"?bbScalper.reason:bbScalper.reason||"รอเงื่อนไข BB Pure Scalper 20,2";
 
   return {
     signal,phase:"LIVE",cyclePhase:cycle.phase,alertPhase,alertColor:alertPhase==="WATCH"?"YELLOW":signal==="CALL"?"GREEN":signal==="PUT"?"RED":"OFF",
-    soundAlert:alertPhase==="WATCH",signalVisible:Boolean(lastScalperAlert&&Date.now()<lastScalperAlert.expiresAt),
-    signalExpiresAt:lastScalperAlert?new Date(lastScalperAlert.expiresAt).toISOString():null,
+    soundAlert:alertPhase==="WATCH",signalVisible:Boolean(activeScalperAlert),
+    signalExpiresAt:activeScalperAlert?new Date(activeScalperAlert.expiresAt).toISOString():null,
     scalper:bbScalper,cycleId:cycle.cycleId,elapsedSeconds:cycle.elapsedSeconds,
     secondsToNextCandle:cycle.secondsToNextCandle,
     currentCandleOpen:finite(currentCandle?.open)?Number(currentCandle.open):null,
@@ -158,8 +163,8 @@ function makeAnalysis() {
       readablePrice:readable,calibratedCandles:prediction.calibratedCandles||0,
       target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
       ema5:prediction.ema5??null,price:readable?price:null,
-      trend:useVisualCandles?(visualPrediction.setup||"WAIT"):(signal==="CALL"?"ABOVE_EMA5":signal==="PUT"?"BELOW_EMA5":"ON_OR_WAITING_FOR_EMA5"),
-      passed:["CALL","PUT"].includes(signal)
+      strategy:"BB_PURE_SCALPER_20_2",source:"APK_CAPTURED_PRICE_OHLC",
+      trend:bbScalper.trend||"UNKNOWN",passed:signalNow!=="WAIT"
     },
     reason,analyzedAt:new Date().toISOString(),
     note:"BB Pure Scalper 20,2 · ใช้ราคาและ OHLC ที่สร้างจาก APK เท่านั้น · เตือนสีเหลือง 10 วินาทีสุดท้าย · วิเคราะห์สัญญาณ 5 วินาทีสุดท้าย · ค้างสัญญาณ 20 วินาที · ไม่มีคำสั่งซื้อขายอัตโนมัติ"
