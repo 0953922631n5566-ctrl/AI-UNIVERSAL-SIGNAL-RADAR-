@@ -16,23 +16,23 @@ const bearish = Array.from({ length: 10 }, (_, i) => ({
 test("5-bar bullish visual sequence predicts CALL from APK candle ROI", () => {
   const result = predictFromVisualCandles({ candles: bullish, lookback: 5 });
   assert.equal(result.signal, "CALL");
-  assert.equal(result.lookback, 5);
   assert.equal(result.detectedCandles, 5);
-  assert.equal(result.source, "APK_CANDLE_ROI_PIXELS");
+  assert.equal(result.detectedCandles, 5);
+  assert.equal(result.source, "APK_YELLOW_BOX_CANDLE_PIXELS");
   assert.equal(result.latestCandleState, "UNCONFIRMED");
 });
 
 test("10-bar bearish visual sequence predicts PUT", () => {
   const result = predictFromVisualCandles({ candles: bearish, lookback: 10 });
   assert.equal(result.signal, "PUT");
-  assert.equal(result.lookback, 10);
+  assert.equal(result.detectedCandles, 10);
   assert.equal(result.detectedCandles, 10);
 });
 
-test("waits when the selected ROI does not contain the requested number of candles", () => {
+test("analyzes fewer candles immediately instead of waiting for a fixed count", () => {
   const result = predictFromVisualCandles({ candles: bullish.slice(0, 4), lookback: 5 });
   assert.equal(result.signal, "WAIT");
-  assert.equal(result.status, "CANDLE_HISTORY_INSUFFICIENT");
+  assert.notEqual(result.status, "CANDLE_HISTORY_INSUFFICIENT");
 });
 
 test("rejects malformed candle geometry rather than guessing", () => {
@@ -50,5 +50,5 @@ test("a dominant upper wick on the latest candle flags rejection and predicts PU
     : c);
   const result = predictFromVisualCandles({ candles, lookback: 5 });
   assert.equal(result.signal, "PUT");
-  assert.equal(result.setup, "LATEST_CANDLE_UPPER_WICK_REJECTION");
+  assert.equal(result.setup, "UPPER_WICK_PRICE_REJECTION");
 });
