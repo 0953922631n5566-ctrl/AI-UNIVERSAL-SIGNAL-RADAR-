@@ -258,7 +258,8 @@ class CaptureService:Service() {
   }
 
   val groups=mutableListOf<MutableList<Column>>()
-  val maxGap=(region.width()/100).coerceIn(2,6)
+  // Only bridge tiny anti-aliasing gaps. A width-scaled gap can merge several adjacent candles into one.
+  val maxGap=2
   columns.forEach{column->
    val last=groups.lastOrNull()
    if(last!=null&&last.last().color==column.color&&column.x-last.last().x<=maxGap){
