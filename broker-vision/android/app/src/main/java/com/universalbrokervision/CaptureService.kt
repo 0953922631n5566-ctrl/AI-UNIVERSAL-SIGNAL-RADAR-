@@ -165,7 +165,7 @@ class CaptureService:Service() {
      val payload=JSONObject().put("width",full.width).put("height",full.height)
       .put("deviceTime",capturedAt).put("symbol","UNKNOWN").put("timeframe","UNKNOWN")
       .put("price",selectedPrice?.value).put("pricePrecision",selectedPrice?.precision?:0)
-      .put("axisPrices",axisPrices).put("ocr",ocr).put("candles",detectCandles(full,candleRegion))
+      .put("axisPrices",axisPrices).put("ocr",ocr).put("candles",detectCandles(full,candleRegion))\n      .put("detectedCandleCount",detectCandles(full,candleRegion).length())\n      .put("candleDetectionMode","FULL_RESOLUTION_COLOR_COLUMNS")
       .put("candleLookback",getSharedPreferences("vision",Context.MODE_PRIVATE).getInt("candle_lookback",5))
       .put("candleRegion",JSONObject().put("left",candleRegion.left).put("top",candleRegion.top)
        .put("right",candleRegion.right).put("bottom",candleRegion.bottom))
@@ -203,41 +203,98 @@ class CaptureService:Service() {
   padded.copyPixelsFromBuffer(buffer);val cropped=Bitmap.createBitmap(padded,0,0,image.width,image.height);padded.recycle();return cropped
  }
  private fun detectCandles(bitmap:Bitmap,region:android.graphics.Rect):JSONArray {
-  val out=JSONArray();val top=region.top.coerceIn(0,bitmap.height-1);val bottom=region.bottom.coerceIn(top+1,bitmap.height)
-  val start=region.left.coerceIn(0,bitmap.width-1);val end=region.right.coerceIn(start+1,bitmap.width)
-  data class C(val x:Int,val color:String,val top:Int,val bottom:Int)
-  val columns=mutableListOf<C>()
-  for(x in start until end step 2){
-   var active:String?=null;var runStart=0;var runEnd=0;var runLength=0
-   var bestColor="";var bestTop=0;var bestBottom=0;var bestLength=0
-   for(y in top until bottom step 2){
-    val c=bitmap.getPixel(x,y);val r=android.graphics.Color.red(c);val g=android.graphics.Color.green(c);val b=android.graphics.Color.blue(c)
-    val kind=when{g>r*1.28&&g>b*1.05&&g>75->"GREEN";r>g*1.22&&r>b*1.05&&r>85->"RED";else->null}
-    if(kind!=null&&kind==active&&y-runEnd<=2){runLength++;runEnd=y}
-    else{
-     if(runLength>bestLength){bestLength=runLength;bestColor=active.orEmpty();bestTop=runStart;bestBottom=runEnd}
-     active=kind;runStart=y;runEnd=y;runLength=if(kind!=null)1 else 0
+  val out=JSONArray()
+  val top=region.top.coerceIn(0,bitmap.height-1)
+  val bottom=region.bottom.coerceIn(top+1,bitmap.height)
+  val startX=region.left.coerceIn(0,bitmap.width-1)
+  val endX=region.right.coerceIn(startX+1,bitmap.width)
+  data class Column(val x:Int,val color:String,val top:Int,val bottom:Int)
+  val columns=mutableListOf<Column>()
+
+  // Scan every horizontal pixel. The previous 2px sampling plus the >=3px run
+  // and >=2-column group filters discarded narrow/small candle bodies.
+  for(x in startX until endX){
+   var runColor:String?=null
+   var runTop=top
+   var runBottom=top
+   var runLength=0
+   var bestColor:String?=null
+   var bestTop=top
+   var bestBottom=top
+   var bestLength=0
+   for(y in top until bottom){
+    val pixel=bitmap.getPixel(x,y)
+    val red=android.graphics.Color.red(pixel)
+    val green=android.graphics.Color.green(pixel)
+    val blue=android.graphics.Color.blue(pixel)
+    val kind=when{
+     green>red*1.20&&green>blue*1.05&&green>65->"GREEN"
+     red>green*1.18&&red>blue*1.05&&red>75->"RED"
+     else->null
+    }
+    if(kind!=null&&kind==runColor){
+     runLength++;runBottom=y
+    }else{
+     if(runLength>bestLength){
+      bestLength=runLength;bestColor=runColor;bestTop=runTop;bestBottom=runBottom
+     }
+     runColor=kind;runTop=y;runBottom=y;runLength=if(kind!=null)1 else 0
     }
    }
-   if(runLength>bestLength){bestLength=runLength;bestColor=active.orEmpty();bestTop=runStart;bestBottom=runEnd}
-   if(bestLength>=3)columns.add(C(x,bestColor,bestTop,bestBottom))
-  }
-  val groups=mutableListOf<MutableList<C>>()
-  columns.forEach{c->val last=groups.lastOrNull();if(last!=null&&last.last().color==c.color&&c.x-last.last().x<=6)last.add(c)else groups.add(mutableListOf(c))}
-  groups.filter{it.size>=2}.takeLast(100).forEach{g->
-   val bodyTop=g.minOf{it.top};val bodyBottom=g.maxOf{it.bottom};val color=g.first().color
-   val centerX=g.map{it.x}.average().toInt()
-   var wickTop=bodyTop;var wickBottom=bodyBottom
-   for(x in (centerX-2)..(centerX+2))for(y in top until bottom){
-    val px=bitmap.getPixel(x,y);val r=android.graphics.Color.red(px);val gr=android.graphics.Color.green(px);val b=android.graphics.Color.blue(px)
-    val same=if(color=="GREEN")gr>r*1.28&&gr>b*1.05&&gr>75 else r>gr*1.22&&r>b*1.05&&r>85
-    if(same){wickTop=minOf(wickTop,y);wickBottom=maxOf(wickBottom,y)}
+   if(runLength>bestLength){
+    bestLength=runLength;bestColor=runColor;bestTop=runTop;bestBottom=runBottom
    }
-   out.put(JSONObject().put("x",centerX).put("color",color)
-    .put("openY",if(color=="GREEN")bodyBottom else bodyTop).put("closeY",if(color=="GREEN")bodyTop else bodyBottom)
+   // Two contiguous colored pixels are enough to retain a thin candle body.
+   if(bestColor!=null&&bestLength>=2){
+    columns.add(Column(x,bestColor!!,bestTop,bestBottom))
+   }
+  }
+
+  val groups=mutableListOf<MutableList<Column>>()
+  val maxGap=(region.width()/100).coerceIn(2,6)
+  columns.forEach{column->
+   val last=groups.lastOrNull()
+   if(last!=null&&last.last().color==column.color&&column.x-last.last().x<=maxGap){
+    last.add(column)
+   }else{
+    groups.add(mutableListOf(column))
+   }
+  }
+
+  // Keep single-column detections too; do not impose an arbitrary candle-count cap.
+  groups.forEach{group->
+   val color=group.first().color
+   val left=group.minOf{it.x}
+   val right=group.maxOf{it.x}
+   val centerX=(left+right)/2
+   val bodyTop=group.minOf{it.top}
+   val bodyBottom=group.maxOf{it.bottom}
+   var wickTop=bodyTop
+   var wickBottom=bodyBottom
+   for(x in left..right){
+    for(y in top until bottom){
+     val pixel=bitmap.getPixel(x,y)
+     val red=android.graphics.Color.red(pixel)
+     val green=android.graphics.Color.green(pixel)
+     val blue=android.graphics.Color.blue(pixel)
+     val same=if(color=="GREEN")
+      green>red*1.20&&green>blue*1.05&&green>65
+     else red>green*1.18&&red>blue*1.05&&red>75
+     if(same){wickTop=minOf(wickTop,y);wickBottom=maxOf(wickBottom,y)}
+    }
+   }
+   out.put(JSONObject()
+    .put("x",centerX).put("xLeft",left).put("xRight",right)
+    .put("pixelWidth",right-left+1).put("columnCount",group.size)
+    .put("color",color)
+    .put("openY",if(color=="GREEN")bodyBottom else bodyTop)
+    .put("closeY",if(color=="GREEN")bodyTop else bodyBottom)
     .put("bodyTopY",bodyTop).put("bodyBottomY",bodyBottom)
-    .put("highY",wickTop).put("lowY",wickBottom).put("bodyHeight",bodyBottom-bodyTop))
-  };return out
+    .put("highY",wickTop).put("lowY",wickBottom)
+    .put("bodyHeight",bodyBottom-bodyTop))
+  }
+  android.util.Log.i("BrokerVisionCandles","ROI ${endX-startX}x${bottom-top}: detected ${out.length()} candle candidates")
+  return out
  }
  private fun upload(payload:JSONObject,source:Bitmap){
   if(!uploading.compareAndSet(false,true)){busy.set(false);return}
