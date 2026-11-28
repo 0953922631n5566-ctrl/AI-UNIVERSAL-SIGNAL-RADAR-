@@ -46,9 +46,11 @@ class PriceRegionOverlay(private val context: Context) {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            this.x = x
-            this.y = y
+            // Use absolute LEFT gravity: START can resolve against RTL/layout direction and
+            // produce unexpected horizontal coordinates on some Android skins.
+            gravity = Gravity.TOP or Gravity.LEFT
+            this.x = x.coerceIn(0, (screenWidth - w).coerceAtLeast(0))
+            this.y = y.coerceIn(0, (screenHeight - h).coerceAtLeast(0))
         }
 
         val view = RegionView(context) { savePosition() }
@@ -125,10 +127,12 @@ class PriceRegionOverlay(private val context: Context) {
                     val dx = (event.rawX - downRawX).toInt()
                     val dy = (event.rawY - downRawY).toInt()
                     if (resizing) {
-                        p.width = (startWidth + dx).coerceIn(MIN_WIDTH, screenWidth - p.x)
+                        val maxWidth = (screenWidth - p.x).coerceAtLeast(MIN_WIDTH)
+                        p.width = (startWidth + dx).coerceIn(MIN_WIDTH, maxWidth)
                         p.height = (startHeight + dy).coerceIn(MIN_HEIGHT, screenHeight - p.y)
                     } else {
-                        p.x = (startX + dx).coerceIn(0, screenWidth - p.width)
+                        val maxX = (screenWidth - p.width).coerceAtLeast(0)
+                        p.x = (startX + dx).coerceIn(0, maxX)
                         p.y = (startY + dy).coerceIn(0, screenHeight - p.height)
                     }
                     try { windowManager.updateViewLayout(this, p) } catch (_: Exception) { }
