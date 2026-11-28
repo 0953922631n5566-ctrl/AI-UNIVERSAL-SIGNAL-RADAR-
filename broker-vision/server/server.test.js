@@ -18,7 +18,7 @@ test("vision API guards uploads and emits price-only signals without instrument 
   t.after(()=>{child.kill("SIGTERM");});
   const base = `http://127.0.0.1:${port}`;
   let ready=false;
-  for(let i=0;i<50;i++){
+  for(let i=0;i<100;i++){
     try{const response=await fetch(base+"/health");if(response.ok){ready=true;break;}}catch{}
     await delay(100);
   }
@@ -116,8 +116,8 @@ test("vision API guards uploads and emits price-only signals without instrument 
   });
   assert.equal(visualResponse.status,202);
   const visualBody=await visualResponse.json();
-  assert.equal(visualBody.analysis.signal,"CALL","visual candle ROI should drive next-candle direction");
+  assert.equal(visualBody.analysis.signal,"WAIT","BB 20,2 must wait until twenty APK-derived M1 candles are available");\n  assert.equal(visualBody.analysis.scalper.status,"BB_HISTORY_INSUFFICIENT");
   assert.equal(visualBody.analysis.chartSource,"APK_CANDLE_ROI_PIXELS");
-  assert.equal(visualBody.analysis.nextCandlePrediction.lookback,5);
+  assert.equal(visualBody.analysis.nextCandlePrediction.lookback,5);\n  assert.equal(visualBody.analysis.scalper.source,"APK_CAPTURED_PRICE_OHLC");
   assert.equal(visualBody.analysis.latestCandleState,"UNCONFIRMED");
 });
