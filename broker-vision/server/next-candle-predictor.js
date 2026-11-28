@@ -137,3 +137,61 @@ export function predictFromVisualCandles({ candles, lookback = 5 }) {
     source: "APK_CANDLE_ROI_PIXELS"
   };
 }
+
+
+/** BB Pure Scalper 20,2 using APK-derived M1 OHLC only. */
+export function calculateBollingerBands(values, period = 20, deviation = 2) {
+  const xs=(Array.isArray(values)?values:[]).filter(finite).map(Number);
+  if(!Number.isInteger(period)||period<2||xs.length<period||!finite(deviation)||Number(deviation)<=0)return null;
+  const window=xs.slice(-period);
+  const middle=window.reduce((a,b)=>a+b,0)/period;
+  const variance=window.reduce((sum,x)=>sum+(x-middle)**2,0)/period;
+  const sd=Math.sqrt(variance);
+  return {period,deviation:Number(deviation),middle,upper:middle+sd*Number(deviation),lower:middle-sd*Number(deviation),bandwidth:middle!==0?(4*sd)/Math.abs(middle):null};
+}
+
+export function analyzeBbPureScalper({candles, price}) {
+  const valid=(Array.isArray(candles)?candles:[]).filter(c=>
+    c&&[c.open,c.high,c.low,c.close].every(finite)&&
+    Number(c.high)>=Math.max(Number(c.open),Number(c.close))&&
+    Number(c.low)<=Math.min(Number(c.open),Number(c.close))&&Number(c.high)>=Number(c.low)
+  ).slice(-100);
+  const closes=valid.map(c=>Number(c.close));
+  const bands=calculateBollingerBands(closes,20,2);
+  if(!bands||!finite(price)||Number(price)<=0) return {
+    signal:"WAIT",status:"BB_HISTORY_INSUFFICIENT",trend:"UNKNOWN",
+    reason:"BB Pure Scalper ต้องมีแท่ง M1 จาก APK อย่างน้อย 20 แท่งและราคาล่าสุดที่อ่านได้",
+    candleCount:valid.length,bollinger:null,support:null,resistance:null,source:"APK_CAPTURED_PRICE_OHLC"
+  };
+  const current=Number(price), last=valid.at(-1), previous=valid.at(-2);
+  const range=valid.slice(-20);
+  const support=Math.min(...range.map(c=>Number(c.low)));
+  const resistance=Math.max(...range.map(c=>Number(c.high)));
+  const trendBase=closes[0], trendDelta=closes.at(-1)-trendBase;
+  const trend=trendDelta>0?"UP":trendDelta<0?"DOWN":"SIDEWAYS";
+  const touchTolerance=Math.max((bands.upper-bands.lower)*0.08,Math.abs(current)*1e-7);
+  const nearLower=current<=bands.lower+touchTolerance;
+  const nearUpper=current>=bands.upper-touchTolerance;
+  const bullish=Number(last.close)>Number(last.open);
+  const bearish=Number(last.close)<Number(last.open);
+  const lowerReject=(Number(last.close)-Number(last.low))>=(Number(last.high)-Number(last.low))*0.60;
+  const upperReject=(Number(last.high)-Number(last.close))>=(Number(last.high)-Number(last.low))*0.60;
+  const nearSupport=current<=support+touchTolerance;
+  const nearResistance=current>=resistance-touchTolerance;
+  let signal="WAIT", setup="NO_CONFIRMED_SETUP";
+  if((nearLower||nearSupport)&&bullish&&lowerReject){signal="CALL";setup=nearSupport?"SUPPORT_REJECTION_CALL":"BB_LOWER_REENTRY_CALL";}
+  else if((nearUpper||nearResistance)&&bearish&&upperReject){signal="PUT";setup=nearResistance?"RESISTANCE_REJECTION_PUT":"BB_UPPER_REJECTION_PUT";}
+  else if(trend==="UP"&&current>bands.middle&&bullish&&current<bands.upper){signal="CALL";setup="UPTREND_BB_MIDLINE_CONTINUATION";}
+  else if(trend==="DOWN"&&current<bands.middle&&bearish&&current>bands.lower){signal="PUT";setup="DOWNTREND_BB_MIDLINE_CONTINUATION";}
+  return {
+    signal,status:signal==="WAIT"?"BB_NO_ENTRY":"BB_NEXT_CANDLE_SIGNAL",target:"NEXT_M1_CANDLE",
+    setup,trend,candleCount:valid.length,
+    bollinger:Object.fromEntries(Object.entries(bands).map(([k,v])=>[k,finite(v)?Number(v.toFixed(10)):v])),
+    support:Number(support.toFixed(10)),resistance:Number(resistance.toFixed(10)),
+    nearSupport,nearResistance,nearLowerBand:nearLower,nearUpperBand:nearUpper,
+    reason:signal==="CALL"?"พบเงื่อนไข CALL จาก BB/แนวรับและแท่งยืนยัน"
+      :signal==="PUT"?"พบเงื่อนไข PUT จาก BB/แนวต้านและแท่งยืนยัน"
+      :"ยังไม่มีจุดเข้า BB Pure Scalper ที่ยืนยันตรงกัน",
+    source:"APK_CAPTURED_PRICE_OHLC"
+  };
+}
