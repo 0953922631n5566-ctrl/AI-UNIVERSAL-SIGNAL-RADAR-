@@ -75,6 +75,23 @@ test("does not analyze candles outside the yellow ROI", () => {
   assert.equal(result.analyzedCandles, 3);
 });
 
+test("filters 1-2px color flecks so nine real ROI candles remain nine", () => {
+  const realCandles = Array.from({ length: 9 }, (_, i) => ({
+    x: 80 + i * 40, xLeft: 68 + i * 40, xRight: 92 + i * 40, pixelWidth: 25,
+    color: i % 2 ? "RED" : "GREEN",
+    openY: 140, closeY: 170, highY: 125, lowY: 185
+  }));
+  const pixelNoise = Array.from({ length: 10 }, (_, i) => ({
+    x: 20 + i * 5, xLeft: 20 + i * 5, xRight: 20 + i * 5,
+    pixelWidth: i % 2 ? 1 : 2, color: "RED",
+    openY: 140, closeY: 170, highY: 125, lowY: 185
+  }));
+  const result = predictFromVisualCandles({ candles: [...realCandles, ...pixelNoise], region });
+  assert.equal(result.inputCandles, 19);
+  assert.equal(result.detectedCandles, 9);
+  assert.equal(result.analyzedCandles, 9);
+});
+
 test("waits when the APK has not supplied a valid yellow ROI", () => {
   const result = predictFromVisualCandles({ candles: bullish, lookback: 100 });
   assert.equal(result.signal, "WAIT");
