@@ -34,11 +34,20 @@ test("vision API guards uploads and emits price-only signals without instrument 
 
   const unauth=await fetch(base+"/api/vision/status");
   assert.equal(unauth.status,401);
-  const enrollment=await fetch(base+"/api/vision/enroll",{method:"POST",headers:{"content-type":"application/json"},body:"{}"});
+  const installationId="d5a4a2d2-9e8d-4c0f-8f9d-3f3d8f6a4c21";
+  const enrollment=await fetch(base+"/api/vision/enroll",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({installationId})});
   assert.equal(enrollment.status,201);
   const enrolled=await enrollment.json();
   assert.equal(typeof enrolled.token,"string");
   assert.ok(enrolled.token.length>=64);
+  assert.equal(enrolled.reused,false);
+  const retryEnrollment=await fetch(base+"/api/vision/enroll",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({installationId})});
+  assert.equal(retryEnrollment.status,200,"retries from the same installation reuse the active token");
+  const retried=await retryEnrollment.json();
+  assert.equal(retried.token,enrolled.token);
+  assert.equal(retried.reused,true);
+  const invalidEnrollment=await fetch(base+"/api/vision/enroll",{method:"POST",headers:{"content-type":"application/json"},body:"{}"});
+  assert.equal(invalidEnrollment.status,400,"enrollment must include a stable installation ID");
 
   const candles=Array.from({length:6},(_,i)=>{const closeY=110-i*8;return {color:"GREEN",openY:closeY+28,closeY,highY:closeY-5,lowY:closeY+33};});
   const imageBase64="/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAH/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAE/AIQ//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPwB//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPwB//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAGPwJ//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPyF//9k=";
