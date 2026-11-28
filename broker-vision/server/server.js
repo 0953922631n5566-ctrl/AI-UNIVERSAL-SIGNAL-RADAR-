@@ -1,5 +1,5 @@
 import express from "express";
-import { predictNextCandle, getM1CycleWindow, evaluateOpenBias } from "./next-candle-predictor.js";
+import { predictNextCandle, predictFromVisualCandles, getM1CycleWindow, evaluateOpenBias } from "./next-candle-predictor.js";
 import path from "node:path";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -125,30 +125,36 @@ function makeAnalysis() {
     price:readable?price:null,
     priceHistory:recent.map(frame=>Number(frame.price))
   });
+  const visualPrediction=predictFromVisualCandles({candles:last.candles,lookback:last.candleLookback});
+  const useVisualCandles=Boolean(last.candleRegion);
+  const selectedPrediction=useVisualCandles?visualPrediction:prediction;
   const currentCandle=chartCandles.at(-1);
-  const signal=readable?prediction.signal:"WAIT";
-  const reason=!readable?"ยังไม่ได้รับราคาตัวเลขจาก APK":prediction.reason||"วิเคราะห์จาก EMA5 เท่านั้น";
+  const signal=useVisualCandles?visualPrediction.signal:(readable?prediction.signal:"WAIT");
+  const reason=useVisualCandles?visualPrediction.reason:(!readable?"ยังไม่ได้รับราคาตัวเลขจาก APK":prediction.reason||"วิเคราะห์จาก EMA5 เท่านั้น");
 
   return {
     signal,phase:"LIVE",cyclePhase:cycle.phase,cycleId:cycle.cycleId,elapsedSeconds:cycle.elapsedSeconds,
     secondsToNextCandle:cycle.secondsToNextCandle,
     currentCandleOpen:finite(currentCandle?.open)?Number(currentCandle.open):null,
-    status:!readable?"PRICE_UNREADABLE":signal==="CALL"||signal==="PUT"?"LIVE_SIGNAL":"LIVE_WAIT",
+    status:useVisualCandles?(signal==="CALL"||signal==="PUT"?"VISUAL_LIVE_SIGNAL":"VISUAL_LIVE_WAIT")
+      :(!readable?"PRICE_UNREADABLE":signal==="CALL"||signal==="PUT"?"LIVE_SIGNAL":"LIVE_WAIT"),
     price:readable?price:null,pricePrecision:last.pricePrecision??null,
-    candleCount:chartCandles.length,priceCandleCount:chartCandles.length,
-    priceSamples:recent.length,calibratedCandles:prediction.calibratedCandles||0,
-    signalEligible:["CALL","PUT"].includes(signal),
-    nextCandlePrediction:prediction,ema5:prediction.ema5??null,
-    priceCandles:chartCandles,chartSource:"APK_CAPTURED_PRICE_OHLC",
+    candleCount:useVisualCandles?(visualPrediction.detectedCandles||0):chartCandles.length,
+    priceCandleCount:chartCandles.length,priceSamples:recent.length,
+    calibratedCandles:prediction.calibratedCandles||0,signalEligible:["CALL","PUT"].includes(signal),
+    nextCandlePrediction:selectedPrediction,visualCandlePrediction:visualPrediction,
+    candleLookback:last.candleLookback??5,latestCandleState:visualPrediction.latestCandleState??"UNKNOWN",
+    ema5:prediction.ema5??null,priceCandles:chartCandles,visualCandles:last.candles||[],
+    chartSource:useVisualCandles?"APK_CANDLE_ROI_PIXELS":"APK_CAPTURED_PRICE_OHLC",
     signalConditions:{
       readablePrice:readable,calibratedCandles:prediction.calibratedCandles||0,
       target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
       ema5:prediction.ema5??null,price:readable?price:null,
-      trend:signal==="CALL"?"ABOVE_EMA5":signal==="PUT"?"BELOW_EMA5":"ON_OR_WAITING_FOR_EMA5",
+      trend:useVisualCandles?(visualPrediction.setup||"WAIT"):(signal==="CALL"?"ABOVE_EMA5":signal==="PUT"?"BELOW_EMA5":"ON_OR_WAITING_FOR_EMA5"),
       passed:["CALL","PUT"].includes(signal)
     },
     reason,analyzedAt:new Date().toISOString(),
-    note:"วิเคราะห์ทุกครั้งที่ได้รับราคาจาก APK · ราคาเหนือ EMA5 = CALL · ราคาต่ำกว่า EMA5 = PUT · ไม่มีคะแนน · ใช้ราคา APK เท่านั้น"
+    note:useVisualCandles?"วิเคราะห์รูปแบบแท่งเทียนจากกรอบภาพ APK ที่ผู้ใช้กำหนด · ใช้แท่ง 5/10 ตามโหมด · ไม่มีข้อมูลราคาภายนอก · ไม่มีคำสั่งซื้อขาย":"วิเคราะห์ทุกครั้งที่ได้รับราคาจาก APK · ราคาเหนือ EMA5 = CALL · ราคาต่ำกว่า EMA5 = PUT · ใช้ราคา APK เท่านั้น"
   };
 }
 
@@ -184,8 +190,10 @@ app.get("/api/vision/miniapp", (_req,res)=>{
     captureTime:last&&finite(last.deviceTime)?new Date(Number(last.deviceTime)).toISOString():null,
     captureLatencyMs,ocrLatencyMs:last?.ocrLatencyMs??null,
     symbol:last?.symbol||"UNKNOWN",timeframe:last?.timeframe||"UNKNOWN",
-    price:last?.price??null,pricePrecision:last?.pricePrecision??null,candleCount:makeAnalysis().priceCandleCount||0,
-    priceCandles:priceCandles.slice(-100),chartSource:"APK_CAPTURED_PRICE_OHLC",
+    price:last?.price??null,pricePrecision:last?.pricePrecision??null,candleCount:makeAnalysis().candleCount||0,
+    candleLookback:last?.candleLookback??5,visualCandles:last?.candles||[],
+    visualCandlePrediction:makeAnalysis().visualCandlePrediction,latestCandleState:makeAnalysis().latestCandleState,
+    priceCandles:priceCandles.slice(-100),chartSource:makeAnalysis().chartSource,
     priceDiagnostics:last?{ocrLineCount:last.ocrLineCount??null,priceCandidateCount:last.priceCandidateCount??null,
       axisPriceCount:last.axisPriceCount??null,priceReadStatus:last.priceReadStatus??"UNKNOWN"}:null,
     analysis:makeAnalysis()});
@@ -194,8 +202,8 @@ app.get("/api/vision/public", (_req,res)=>{
   const last=frames.at(-1);
   res.json({ok:true,receivedFrames:frames.length,lastFrameAt:last?.receivedAt||null,
     symbol:last?.symbol||"UNKNOWN",timeframe:last?.timeframe||"UNKNOWN",
-    price:last?.price??null,candleCount:last?.candles?.length||0,
-    analysis:makeAnalysis()});
+    price:last?.price??null,candleCount:makeAnalysis().candleCount||0,
+    candleLookback:last?.candleLookback??5,visualCandles:last?.candles||[],analysis:makeAnalysis()});
 });
 app.post("/api/vision/frame", auth, (req,res)=>{
   const b=req.body||{};
@@ -252,8 +260,12 @@ app.post("/api/vision/frame", auth, (req,res)=>{
     axisPriceCount:axisPrices.length,
     priceReadStatus,
     axisPrices,
-    ocr:b.ocr.slice(0,100),
-    candles:b.candles.slice(-100),chart:b.chart||null};
+    ocr:b.ocr.slice(0,100),candles:b.candles.slice(-100),
+    candleLookback:Number(b.candleLookback)===10?10:5,
+    candleRegion:b.candleRegion&&finite(b.candleRegion.left)&&finite(b.candleRegion.top)&&finite(b.candleRegion.right)&&finite(b.candleRegion.bottom)
+      ?{left:clamp(Number(b.candleRegion.left),0,Number(b.width)),top:clamp(Number(b.candleRegion.top),0,Number(b.height)),
+        right:clamp(Number(b.candleRegion.right),0,Number(b.width)),bottom:clamp(Number(b.candleRegion.bottom),0,Number(b.height))}:null,
+    chart:b.chart||null};
   frames.push(frame); if(frames.length>MAX_FRAMES) frames.splice(0,frames.length-MAX_FRAMES);
   updatePriceCandle(frame);
   if(imageBytes){
