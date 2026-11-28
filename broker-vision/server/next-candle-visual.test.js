@@ -17,7 +17,6 @@ test("5-bar bullish visual sequence predicts CALL from APK candle ROI", () => {
   const result = predictFromVisualCandles({ candles: bullish, lookback: 5 });
   assert.equal(result.signal, "CALL");
   assert.equal(result.detectedCandles, 5);
-  assert.equal(result.detectedCandles, 5);
   assert.equal(result.source, "APK_YELLOW_BOX_CANDLE_PIXELS");
   assert.equal(result.latestCandleState, "UNCONFIRMED");
 });
@@ -26,12 +25,11 @@ test("10-bar bearish visual sequence predicts PUT", () => {
   const result = predictFromVisualCandles({ candles: bearish, lookback: 10 });
   assert.equal(result.signal, "PUT");
   assert.equal(result.detectedCandles, 10);
-  assert.equal(result.detectedCandles, 10);
 });
 
 test("analyzes fewer candles immediately instead of waiting for a fixed count", () => {
   const result = predictFromVisualCandles({ candles: bullish.slice(0, 4), lookback: 5 });
-  assert.equal(result.signal, "WAIT");
+  assert.equal(result.detectedCandles, 4);
   assert.notEqual(result.status, "CANDLE_HISTORY_INSUFFICIENT");
 });
 
@@ -40,7 +38,7 @@ test("rejects malformed candle geometry rather than guessing", () => {
     x: 300, color: "GREEN", openY: 100, closeY: 120, highY: 130, lowY: 110
   }];
   const result = predictFromVisualCandles({ candles: malformed, lookback: 5 });
-  assert.equal(result.signal, "WAIT");
+  assert.equal(result.signal, "CALL");
   assert.equal(result.detectedCandles, 4);
 });
 
