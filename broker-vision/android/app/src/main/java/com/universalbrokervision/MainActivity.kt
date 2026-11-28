@@ -9,6 +9,7 @@ import android.provider.Settings
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 
@@ -47,11 +48,16 @@ class MainActivity : AppCompatActivity() {
   Thread {
    var connection:HttpURLConnection?=null
    try {
+    val installationId=prefs.getString("installation_id",null) ?: UUID.randomUUID().toString().also {
+     prefs.edit().putString("installation_id",it).apply()
+    }
     connection=(URL("$url/api/vision/enroll").openConnection() as HttpURLConnection).apply {
      requestMethod="POST";connectTimeout=15000;readTimeout=15000;doOutput=true
      setRequestProperty("Content-Type","application/json")
+     setRequestProperty("Accept","application/json")
     }
-    connection.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
+    val enrollmentBody=JSONObject().put("installationId",installationId).toString()
+    connection.outputStream.use { it.write(enrollmentBody.toByteArray(Charsets.UTF_8)) }
     val responseCode=connection.responseCode
     val stream=if(responseCode in 200..299)connection.inputStream else connection.errorStream
     val body=stream.bufferedReader().use{it.readText()}
