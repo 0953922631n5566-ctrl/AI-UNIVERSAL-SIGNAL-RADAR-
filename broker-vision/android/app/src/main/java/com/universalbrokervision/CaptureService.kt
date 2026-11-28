@@ -70,8 +70,9 @@ class CaptureService:Service() {
   val metrics=readDisplayMetrics()
   priceOverlay=PriceRegionOverlay(this).also{it.show(metrics.widthPixels,metrics.heightPixels)}
   worker=HandlerThread("vision-frame-reader").also{it.start()};handler=Handler(worker!!.looper)
-  createCaptureReaderAndDisplay(metrics)
+  // Android 14+ requires a callback to be registered BEFORE createVirtualDisplay().
   projection?.registerCallback(object:MediaProjection.Callback(){override fun onStop(){stopSelf()}},handler)
+  createCaptureReaderAndDisplay(metrics)
   val dm=getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
   dm.registerDisplayListener(displayListener,handler)
   displayListenerRegistered=true
