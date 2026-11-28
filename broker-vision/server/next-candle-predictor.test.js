@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { predictNextCandle, getM1CycleWindow, evaluateOpenBias, calculateEma } from "./next-candle-predictor.js";
+import { predictNextCandle, getM1CycleWindow, evaluateOpenBias, calculateEma, calculateBollingerBands, analyzeBbPureScalper } from "./next-candle-predictor.js";
 
 const risingCandles = Array.from({length:24},(_,i)=>({epoch:i*60000,open:1.10000+i*.00010,high:1.10016+i*.00010,low:1.09998+i*.00010,close:1.10012+i*.00010}));
 const fallingCandles = Array.from({length:24},(_,i)=>({epoch:i*60000,open:1.10200-i*.00010,high:1.10202-i*.00010,low:1.10184-i*.00010,close:1.10188-i*.00010}));
@@ -49,4 +49,21 @@ test("current M1 price can still be compared with APK candle Open",()=>{
  assert.equal(up.direction,"CALL");assert.ok(Math.abs(up.delta-0.00002)<1e-10);
  assert.equal(evaluateOpenBias({open:1.10000,price:1.09998,precision:5}).direction,"PUT");
  assert.equal(evaluateOpenBias({open:1.10000,price:1.10000,precision:5}).direction,"WAIT");
+});
+
+test("calculates standard Bollinger Bands 20,2 from APK OHLC closes",()=>{
+ const values=Array.from({length:20},(_,i)=>100+i);
+ const bands=calculateBollingerBands(values,20,2);
+ assert.equal(bands.period,20);assert.equal(bands.deviation,2);
+ assert.ok(bands.upper>bands.middle&&bands.middle>bands.lower);
+});
+test("BB Pure Scalper waits when fewer than 20 APK candles are available",()=>{
+ const result=analyzeBbPureScalper({candles:risingCandles.slice(0,19),price:1.2});
+ assert.equal(result.signal,"WAIT");assert.equal(result.status,"BB_HISTORY_INSUFFICIENT");
+});
+test("BB Pure Scalper reports trend and support/resistance from APK candles",()=>{
+ const result=analyzeBbPureScalper({candles:risingCandles,price:risingCandles.at(-1).close});
+ assert.ok(["UP","DOWN","SIDEWAYS"].includes(result.trend));
+ assert.ok(Number.isFinite(result.support));assert.ok(Number.isFinite(result.resistance));
+ assert.equal(result.source,"APK_CAPTURED_PRICE_OHLC");
 });
