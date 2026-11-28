@@ -14,6 +14,7 @@ let lastPriceScale = null;
 let latestFrameImage = null;
 const STORAGE_DIR = process.env.VISION_STORAGE_DIR || "";
 const enrollAttempts = new Map();
+const activeEnrollments = new Map();
 const DEVICE_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 app.disable("x-powered-by");
 app.use(express.json({ limit: "6mb" }));
@@ -176,16 +177,30 @@ app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-visio
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});
+  if (!API_TOKEN)
+    return res.status(503).json({ok:false,error:"VISION_API_TOKEN is not configured"});
+  const installationId=String(req.body?.installationId||"").toLowerCase();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(installationId))
+    return res.status(400).json({ok:false,error:"A valid installationId is required"});
   const now=Date.now();
-  const ip=String(req.ip||req.socket.remoteAddress||"unknown");
-  const attempts=(enrollAttempts.get(ip)||[]).filter(ts=>now-ts<60*60*1000);
-  if (attempts.length>=10) return res.status(429).json({ok:false,error:"Too many enrollments; try again later"});
-  attempts.push(now);enrollAttempts.set(ip,attempts);
+  const active=activeEnrollments.get(installationId);
+  if (active && active.expiresAt>now)
+    return res.status(200).json({ok:true,token:active.token,expiresAt:new Date(active.expiresAt).toISOString(),
+      expiresInSeconds:Math.floor((active.expiresAt-now)/1000),reused:true});
+  const attempts=(enrollAttempts.get(installationId)||[]).filter(ts=>now-ts<60*60*1000);
+  if (attempts.length>=10) {
+    const retryAfter=Math.max(1,Math.ceil((attempts[0]+60*60*1000-now)/1000));
+    res.setHeader("Retry-After",String(retryAfter));
+    return res.status(429).json({ok:false,error:"Too many enrollments for this installation; try again later",retryAfterSeconds:retryAfter});
+  }
+  attempts.push(now);
+  enrollAttempts.set(installationId,attempts);
   const expiresAt=now+DEVICE_TOKEN_TTL_MS;
   const payload=`v1.${expiresAt}.${randomUUID()}`;
   const signature=createHmac("sha256",API_TOKEN).update(payload).digest("hex");
   const token=`${payload}.${signature}`;
-  res.status(201).json({ok:true,token,expiresAt:new Date(expiresAt).toISOString(),expiresInSeconds:DEVICE_TOKEN_TTL_MS/1000});
+  activeEnrollments.set(installationId,{token,expiresAt});
+  res.status(201).json({ok:true,token,expiresAt:new Date(expiresAt).toISOString(),expiresInSeconds:DEVICE_TOKEN_TTL_MS/1000,reused:false});
 });
 app.get("/vision", (_req,res)=>res.sendFile(path.resolve("public/vision.html")));
 app.get("/miniapp", (_req,res)=>res.sendFile(path.resolve("public/miniapp.html")));
