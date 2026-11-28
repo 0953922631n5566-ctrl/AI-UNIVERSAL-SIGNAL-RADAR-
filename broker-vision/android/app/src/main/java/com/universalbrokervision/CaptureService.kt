@@ -40,6 +40,16 @@ class CaptureService:Service() {
  private var lastAt=0L;private var lastImageUploadAt=0L;private val busy=AtomicBoolean(false);private val uploading=AtomicBoolean(false)
  private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
  private var priceOverlay:PriceRegionOverlay?=null
+ private var captureWidth=0
+ private var captureHeight=0
+ private var displayListenerRegistered=false
+ private val displayListener=object:DisplayManager.DisplayListener{
+  override fun onDisplayAdded(displayId:Int){}
+  override fun onDisplayRemoved(displayId:Int){}
+  override fun onDisplayChanged(displayId:Int){
+   if(displayId==android.view.Display.DEFAULT_DISPLAY) handler?.post{refreshCaptureForRotation()}
+  }
+ }
  override fun onBind(intent:Intent?):IBinder?=null
  override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
   if(intent?.action!=ACTION_START){stopSelf();return START_NOT_STICKY}
@@ -57,20 +67,49 @@ class CaptureService:Service() {
  }
  private fun createChannel(){if(Build.VERSION.SDK_INT>=26)getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL,"Broker Vision Capture",NotificationManager.IMPORTANCE_LOW))}
  private fun startCapture(){
-  val metrics=DisplayMetrics();@Suppress("DEPRECATION")
-  (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+  val metrics=readDisplayMetrics()
   priceOverlay=PriceRegionOverlay(this).also{it.show(metrics.widthPixels,metrics.heightPixels)}
   worker=HandlerThread("vision-frame-reader").also{it.start()};handler=Handler(worker!!.looper)
-  reader=ImageReader.newInstance(metrics.widthPixels,metrics.heightPixels,PixelFormat.RGBA_8888,3)
+  createCaptureReaderAndDisplay(metrics)
+  projection?.registerCallback(object:MediaProjection.Callback(){override fun onStop(){stopSelf()}},handler)
+  val dm=getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+  dm.registerDisplayListener(displayListener,handler)
+  displayListenerRegistered=true
+ }
+
+ private fun readDisplayMetrics():DisplayMetrics{
+  val metrics=DisplayMetrics()
+  @Suppress("DEPRECATION")
+  (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+  return metrics
+ }
+
+ private fun createCaptureReaderAndDisplay(metrics:DisplayMetrics){
+  captureWidth=metrics.widthPixels
+  captureHeight=metrics.heightPixels
+  reader=ImageReader.newInstance(captureWidth,captureHeight,PixelFormat.RGBA_8888,3)
   reader?.setOnImageAvailableListener({src->
    val image=src.acquireLatestImage()?:return@setOnImageAvailableListener
    val capturedAt=System.currentTimeMillis()
    if(capturedAt-lastAt<CAPTURE_INTERVAL_MS||!busy.compareAndSet(false,true)){image.close();return@setOnImageAvailableListener}
    lastAt=capturedAt;process(image,capturedAt)
   },handler)
-  projection?.registerCallback(object:MediaProjection.Callback(){override fun onStop(){stopSelf()}},handler)
-  display=projection?.createVirtualDisplay("BrokerVisionDisplay",metrics.widthPixels,metrics.heightPixels,metrics.densityDpi,
+  display=projection?.createVirtualDisplay("BrokerVisionDisplay",captureWidth,captureHeight,metrics.densityDpi,
    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader?.surface,null,handler)
+ }
+
+ /** MediaProjection keeps its original dimensions after rotation; rebuild it to match landscape. */
+ private fun refreshCaptureForRotation(){
+  if(projection==null||worker==null)return
+  val metrics=readDisplayMetrics()
+  if(metrics.widthPixels==captureWidth&&metrics.heightPixels==captureHeight)return
+  priceOverlay?.updateDisplaySize(metrics.widthPixels,metrics.heightPixels)
+  try{display?.setSurface(null)}catch(_:Exception){}
+  try{display?.release()}catch(_:Exception){}
+  display=null
+  try{reader?.close()}catch(_:Exception){}
+  reader=null
+  createCaptureReaderAndDisplay(metrics)
  }
  private fun process(image:Image,capturedAt:Long){
   var bitmap:Bitmap?=null
@@ -225,7 +264,12 @@ class CaptureService:Service() {
    finally{c?.disconnect();uploading.set(false);busy.set(false)}
   }.start()
  }
- override fun onDestroy(){try{priceOverlay?.remove()}catch(_:Exception){};priceOverlay=null
+ override fun onDestroy(){
+  if(displayListenerRegistered){
+   try{(getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(displayListener)}catch(_:Exception){}
+   displayListenerRegistered=false
+  }
+  try{priceOverlay?.remove()}catch(_:Exception){};priceOverlay=null
   try{display?.release()}catch(_:Exception){};try{reader?.close()}catch(_:Exception){}
   try{projection?.stop()}catch(_:Exception){};try{recognizer.close()}catch(_:Exception){}
   worker?.quitSafely();super.onDestroy()
