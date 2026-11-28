@@ -70,6 +70,25 @@ class PriceRegionOverlay(private val context: Context) {
         params = null
     }
 
+    /** Re-map the floating ROI when the device rotates between portrait and landscape. */
+    fun updateDisplaySize(width: Int, height: Int) {
+        val newWidth = width.coerceAtLeast(1)
+        val newHeight = height.coerceAtLeast(1)
+        if (newWidth == screenWidth && newHeight == screenHeight) return
+        screenWidth = newWidth
+        screenHeight = newHeight
+        val p = params ?: return
+        val savedX = prefs.getFloat(KEY_X, 0.66f)
+        val savedY = prefs.getFloat(KEY_Y, 0.40f)
+        val savedW = prefs.getFloat(KEY_W, 0.30f)
+        val savedH = prefs.getFloat(KEY_H, 0.11f)
+        p.width = (savedW * screenWidth).toInt().coerceIn(MIN_WIDTH, screenWidth)
+        p.height = (savedH * screenHeight).toInt().coerceIn(MIN_HEIGHT, screenHeight)
+        p.x = (savedX * screenWidth).toInt().coerceIn(0, (screenWidth - p.width).coerceAtLeast(0))
+        p.y = (savedY * screenHeight).toInt().coerceIn(0, (screenHeight - p.height).coerceAtLeast(0))
+        try { windowManager.updateViewLayout(overlayView, p) } catch (_: Exception) { }
+    }
+
     private fun savePosition() {
         val p = params ?: return
         prefs.edit()
