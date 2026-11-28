@@ -10,7 +10,7 @@ h1{font-size:19px;margin:0}.signal{font-size:38px;font-weight:850;letter-spacing
 .preview{display:block;width:100%;max-height:420px;object-fit:contain;background:#050a0f;border-radius:12px;margin-top:12px}.dot{width:8px;height:8px;display:inline-block;border-radius:50%;background:#f3ce73;margin-right:7px}.live .dot{background:#48e39a;box-shadow:0 0 10px #48e39a}
 </style></head><body><main>
 <header><div><h1>UNIVERSAL BROKER VISION AI</h1><div class="muted">อ่านภาพหน้าจอ · ราคา · แท่งเทียน · วิเคราะห์แท่งถัดไป</div></div><div id="conn" class="muted"><span class="dot"></span>รอข้อมูล</div></header>
-<section class="panel"><div class="muted">SIGNAL · NEXT CANDLE</div><div id="signal" class="signal wait">WAIT</div><div id="reason" class="muted">รอภาพจาก Xiaomi 11T</div><div id="candleMeta" class="muted">รอข้อมูลกรอบแท่งเทียน 5/10 แท่ง</div></section>
+<section class="panel"><div class="muted">SIGNAL · NEXT CANDLE</div><div id="signal" class="signal wait">WAIT</div><div id="reason" class="muted">รอภาพจาก Xiaomi 11T</div><div id="candleMeta" class="muted">รอข้อมูลกรอบแท่งเทียน 5/10 แท่ง</div><div id="phase" class="muted">รอรอบเตือน</div><button id="soundToggle" type="button">เปิดเสียงเตือน</button></section>
 <section class="panel"><div class="muted">BROKER PRICE LABEL</div><div id="price" class="price">—</div><div id="pair" class="muted">UNKNOWN · UNKNOWN</div></section>
 <section class="grid"><div class="panel"><div class="muted">CANDLE BODIES READ</div><div id="candles" class="value">0</div></div><div class="panel"><div class="muted">VISUAL QUALITY</div><div id="quality" class="value">0/100</div></div><div class="panel"><div class="muted">FRAMES RECEIVED</div><div id="frames" class="value">0</div></div><div class="panel"><div class="muted">CONFIDENCE SCORE</div><div id="confidence" class="value">0</div></div></section>
 <section class="panel"><div class="muted">APPROX. OHLC · CLOSED CANDLES</div><div id="levels" class="muted">รออ่านแกนราคาอย่างน้อย 2 จุด</div></section>
@@ -21,6 +21,8 @@ const $=id=>document.getElementById(id);
 async function refresh(){try{const r=await fetch("/api/vision/public",{cache:"no-store"});if(!r.ok)throw Error("API");const d=await r.json(),a=d.analysis||{};
 $("conn").className="muted live";$("conn").innerHTML='<span class="dot"></span>API ONLINE';
 $("signal").textContent=a.signal||"WAIT";$("signal").className="signal "+(a.signal==="CALL"?"green":a.signal==="PUT"?"red":"wait");
+$("phase").textContent=a.alertPhase==="WATCH"?"🟡 เฝ้าระวัง · เหลือ 10–6 วินาที":a.alertPhase==="ANALYZE"?"กำลังวิเคราะห์ · 5 วินาทีสุดท้าย":a.signalVisible?"สัญญาณค้างแสดงผล · 20 วินาที":"รอรอบถัดไป";
+if(a.alertPhase==="WATCH"&&lastWatchCycle!==a.cycleId){beep();lastWatchCycle=a.cycleId;}
 $("reason").textContent=a.reason||"รอภาพจากอุปกรณ์";$("candleMeta").textContent="โหมด "+(a.candleLookback||5)+" แท่ง · อ่านได้ "+(a.candleCount||0)+" แท่ง · สถานะล่าสุด: "+(a.latestCandleState||"ยังไม่ทราบ");$("price").textContent=d.price==null?"—":Number(d.price).toFixed(6);
 $("pair").textContent=(d.symbol||"UNKNOWN")+" · "+(d.timeframe||"UNKNOWN");
 $("candles").textContent=d.candleCount||0;$("quality").textContent=(a.quality||0)+"/100";
@@ -30,5 +32,9 @@ $("levels").textContent=a.priceAxisCalibrated?levels.slice(-3).map(c=>"O "+Numbe
 $("updated").textContent=d.lastFrameAt?new Date(d.lastFrameAt).toLocaleString("th-TH"):"ยังไม่มีภาพเข้าระบบ";
 if(d.imageDataUri){$("frameImage").src=d.imageDataUri;$("frameImage").style.display="block";}else{$("frameImage").removeAttribute("src");$("frameImage").style.display="none";}
 }catch(e){$("conn").className="muted";$("conn").innerHTML='<span class="dot"></span>RECONNECTING';}}
-refresh();setInterval(refresh,2000);
+let audioEnabled=false,lastWatchCycle=null;
+$("soundToggle").addEventListener("click",async()=>{audioEnabled=!audioEnabled;$("soundToggle").textContent=audioEnabled?"ปิดเสียงเตือน":"เปิดเสียงเตือน";if(audioEnabled&&window.AudioContext){const ctx=new AudioContext();await ctx.resume();}});
+function beep(){if(!audioEnabled||!window.AudioContext)return;const ctx=new AudioContext();const osc=ctx.createOscillator(),gain=ctx.createGain();osc.frequency.value=880;gain.gain.value=.06;osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.16);}
+refresh();setInterval(refresh,500);
+
 </script></body></html>
