@@ -44,6 +44,7 @@ class CaptureService:Service() {
  private var captureWidth=0
  private var captureHeight=0
  private var displayListenerRegistered=false
+ private var projectionCallback:MediaProjection.Callback?=null
  private val displayListener=object:DisplayManager.DisplayListener{
   override fun onDisplayAdded(displayId:Int){}
   override fun onDisplayRemoved(displayId:Int){}
@@ -54,6 +55,8 @@ class CaptureService:Service() {
  override fun onBind(intent:Intent?):IBinder?=null
  override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
   if(intent?.action!=ACTION_START){stopSelf();return START_NOT_STICKY}
+  // A repeated START must replace the previous capture session, not stack new overlay windows.
+  stopCaptureSession()
   endpoint=intent.getStringExtra(EXTRA_ENDPOINT).orEmpty();token=intent.getStringExtra(EXTRA_TOKEN).orEmpty()
   createChannel()
   val note=NotificationCompat.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_camera)
@@ -73,7 +76,8 @@ class CaptureService:Service() {
   candleOverlay=CandleRegionOverlay(this).also{it.show(metrics.widthPixels,metrics.heightPixels)}
   worker=HandlerThread("vision-frame-reader").also{it.start()};handler=Handler(worker!!.looper)
   // Android 14+ requires a callback to be registered BEFORE createVirtualDisplay().
-  projection?.registerCallback(object:MediaProjection.Callback(){override fun onStop(){stopSelf()}},handler)
+  projectionCallback=object:MediaProjection.Callback(){override fun onStop(){stopSelf()}}
+  projectionCallback?.let{projection?.registerCallback(it,handler)}
   createCaptureReaderAndDisplay(metrics)
   val dm=getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
   dm.registerDisplayListener(displayListener,handler)
@@ -342,15 +346,27 @@ class CaptureService:Service() {
    finally{c?.disconnect();uploading.set(false);busy.set(false)}
   }.start()
  }
- override fun onDestroy(){
+ /** Tear down every object owned by one capture run before starting another run. */
+ private fun stopCaptureSession(){
   if(displayListenerRegistered){
    try{(getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(displayListener)}catch(_:Exception){}
    displayListenerRegistered=false
   }
+  try{projectionCallback?.let{projection?.unregisterCallback(it)}}catch(_:Exception){}
+  projectionCallback=null
   try{priceOverlay?.remove()}catch(_:Exception){};priceOverlay=null
   try{candleOverlay?.remove()}catch(_:Exception){};candleOverlay=null
-  try{display?.release()}catch(_:Exception){};try{reader?.close()}catch(_:Exception){}
-  try{projection?.stop()}catch(_:Exception){};try{recognizer.close()}catch(_:Exception){}
-  worker?.quitSafely();super.onDestroy()
+  try{display?.release()}catch(_:Exception){};display=null
+  try{reader?.setOnImageAvailableListener(null,null)}catch(_:Exception){}
+  try{reader?.close()}catch(_:Exception){};reader=null
+  try{projection?.stop()}catch(_:Exception){};projection=null
+  try{worker?.quitSafely()}catch(_:Exception){}
+  worker=null;handler=null
+  busy.set(false);uploading.set(false)
+ }
+ override fun onDestroy(){
+  stopCaptureSession()
+  try{recognizer.close()}catch(_:Exception){}
+  super.onDestroy()
  }
 }
