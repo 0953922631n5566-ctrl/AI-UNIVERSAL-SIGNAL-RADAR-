@@ -102,4 +102,22 @@ test("vision API guards uploads and emits price-only signals without instrument 
   assert.equal(switchedBody.analysis.signal,"WAIT","a newly selected chart needs five M1 candles before EMA5 signals");
   assert.equal(switchedBody.analysis.price,150.10,"decimal prices are accepted without a recognized pair name");
   assert.equal(switchedBody.analysis.priceSamples,1,"price history from a different chart scale must not be mixed");
+
+  const visualBars=Array.from({length:5},(_,i)=>({
+    x:100+i*35,color:"GREEN",openY:150-i*2,closeY:120-i*2,
+    highY:112-i*2,lowY:158-i*2
+  }));
+  const visualResponse=await fetch(base+"/api/vision/frame",{
+    method:"POST",
+    headers:{"content-type":"application/json","authorization":"Bearer test-token"},
+    body:JSON.stringify({width:1536,height:691,symbol:"UNKNOWN",timeframe:"UNKNOWN",deviceTime:Date.now(),
+      price:150.11,pricePrecision:2,ocr:[],candles:visualBars,candleLookback:5,
+      candleRegion:{left:100,top:80,right:900,bottom:600}})
+  });
+  assert.equal(visualResponse.status,202);
+  const visualBody=await visualResponse.json();
+  assert.equal(visualBody.analysis.signal,"CALL","visual candle ROI should drive next-candle direction");
+  assert.equal(visualBody.analysis.chartSource,"APK_CANDLE_ROI_PIXELS");
+  assert.equal(visualBody.analysis.nextCandlePrediction.lookback,5);
+  assert.equal(visualBody.analysis.latestCandleState,"UNCONFIRMED");
 });
