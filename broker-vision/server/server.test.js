@@ -28,6 +28,10 @@ test("vision API guards uploads and emits price-only signals without instrument 
   }
   assert.equal(ready,true,`API should start; child output: ${childOutput}`);
 
+  const miniapp=await fetch(base+"/miniapp");
+  assert.equal(miniapp.status,200);
+  assert.match(await miniapp.text(),/BB PURE SCALPER/);
+
   const unauth=await fetch(base+"/api/vision/status");
   assert.equal(unauth.status,401);
   const enrollment=await fetch(base+"/api/vision/enroll",{method:"POST",headers:{"content-type":"application/json"},body:"{}"});
