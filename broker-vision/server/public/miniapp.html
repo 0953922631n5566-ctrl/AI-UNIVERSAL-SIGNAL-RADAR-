@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#080e18"><title>Universal Broker Vision</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,sans-serif;background:#080e18;color:#edf4ff}
+*{box-sizing:border-box}body{margin:0;padding:12px;background:radial-gradient(circle at 50% 0,#14263d,#080e18 55%);min-height:100vh}
+main{max-width:620px;margin:auto;display:grid;gap:10px}
+header,.panel{background:#101b2b;border:1px solid #24364d;border-radius:15px;padding:13px}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.brand{font-size:15px;font-weight:800;letter-spacing:.4px}.sub,.muted{font-size:11px;color:#8ea4bd}
+.pill{border-radius:20px;padding:6px 10px;font-size:11px;background:#26364a;color:#b9cbe0;white-space:nowrap}
+.pill.live{background:#123c2e;color:#62e6a4}.pill.off{background:#48232b;color:#ff8995}
+.pricebox{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.price{font-size:30px;font-weight:850;font-variant-numeric:tabular-nums;letter-spacing:-1px}
+.timer{font-size:26px;font-weight:800;color:#dceaff;font-variant-numeric:tabular-nums;text-align:right}
+.signal{font-size:34px;font-weight:900;text-align:center;padding:13px 4px;border-radius:12px;background:#182438;color:#a9bbd0;letter-spacing:1px}
+.signal.call{background:#103c2d;color:#55f0a2}.signal.put{background:#4a2028;color:#ff8793}.signal.watch{background:#493817;color:#ffd66b}
+.phase{text-align:center;font-size:12px;margin-top:8px;color:#b8c9dc}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.metric{background:#0b1421;border-radius:10px;padding:10px;min-width:0}.metric b{display:block;font-size:14px;margin-top:4px;overflow-wrap:anywhere}
+.actions{display:flex;gap:8px}.actions button{flex:1;border:1px solid #3a526d;border-radius:10px;padding:11px;background:#1a2b40;color:#e9f2ff;font-weight:700}
+.note{font-size:10px;line-height:1.5;color:#8297ae;text-align:center;padding:4px}
+.warn{color:#ffd66b}.good{color:#62e6a4}.bad{color:#ff8995}
+</style></head>
+<body><main>
+<header><div><div class="brand">◈ UNIVERSAL BROKER VISION</div><div class="sub">BB PURE SCALPER · APK PRICE ONLY</div></div><div id="connection" class="pill">กำลังเชื่อมต่อ</div></header>
+<section class="panel pricebox"><div><div class="muted">ราคาล่าสุดจาก APK</div><div id="price" class="price">—</div><div id="age" class="muted">รอข้อมูลจาก APK</div></div><div><div class="muted" style="text-align:right">เวลาถึงแท่งถัดไป</div><div id="timer" class="timer">—</div><div id="timeframe" class="muted" style="text-align:right">M1</div></div></section>
+<section class="panel"><div class="muted" style="text-align:center">สัญญาณแท่งถัดไป</div><div id="signal" class="signal">WAIT</div><div id="phase" class="phase">รอข้อมูลราคาและแท่งเทียนจาก APK</div></section>
+<section class="panel"><div class="grid">
+<div class="metric"><div class="muted">แนวโน้ม</div><b id="trend">—</b></div>
+<div class="metric"><div class="muted">สถานะ BB20,2</div><b id="setup">—</b></div>
+<div class="metric"><div class="muted">แนวรับ</div><b id="support">—</b></div>
+<div class="metric"><div class="muted">แนวต้าน</div><b id="resistance">—</b></div>
+<div class="metric"><div class="muted">BB Upper</div><b id="upper">—</b></div>
+<div class="metric"><div class="muted">BB Lower</div><b id="lower">—</b></div>
+</div></section>
+<section class="panel"><div class="grid">
+<div class="metric"><div class="muted">ภาพที่รับได้</div><b id="frames">0</b></div>
+<div class="metric"><div class="muted">แท่ง M1 สะสม</div><b id="candles">0 / 20</b></div>
+<div class="metric"><div class="muted">แหล่งข้อมูล</div><b>APK เท่านั้น</b></div>
+<div class="metric"><div class="muted">อายุสัญญาณ</div><b id="expiry">—</b></div>
+</div></section>
+<section class="panel actions"><button id="sound">เปิดเสียงเตือน</button><button id="refresh">รีเฟรชข้อมูล</button></section>
+<div class="note">ไฟเหลืองและเสียงเตือน = เฝ้าระวังเท่านั้น · วิเคราะห์ใน 5 วินาทีสุดท้าย · สัญญาณแสดงสูงสุด 20 วินาที · ไม่มีการส่งคำสั่งซื้อขายอัตโนมัติ</div>
+</main>
+<script>
+(()=> {
+ const tg=window.Telegram&&window.Telegram.WebApp;if(tg){tg.ready();tg.expand();}
+ const $=id=>document.getElementById(id);let audio=null,soundOn=false,lastWatch="",lastSignal="",lastSignalExpiry="";
+ const fmt=v=>Number.isFinite(Number(v))?Number(v).toFixed(5):"—";
+ function beep(freq=880,duration=.12){if(!soundOn)return;try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();if(audio.state==="suspended")audio.resume();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=freq;o.connect(g);g.connect(audio.destination);g.gain.setValueAtTime(.0001,audio.currentTime);g.gain.exponentialRampToValueAtTime(.15,audio.currentTime+.015);g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+duration);o.start();o.stop(audio.currentTime+duration+.02);}catch(e){}}
+ $("sound").onclick=()=>{soundOn=!soundOn;$("sound").textContent=soundOn?"ปิดเสียงเตือน":"เปิดเสียงเตือน";if(soundOn){audio=audio||new(window.AudioContext||window.webkitAudioContext)();if(audio.state==="suspended")audio.resume();beep(660,.08);}};
+ $("refresh").onclick=()=>poll();
+ function show(id,v){$(id).textContent=v===null||v===undefined||v===""?"—":v;}
+ async function poll(){try{
+  const r=await fetch("/api/vision/miniapp",{cache:"no-store"});if(!r.ok)throw Error("API "+r.status);const d=await r.json(),a=d.analysis||{},s=a.scalper||{},bb=s.bollinger||{};
+  $("connection").textContent="API LIVE";$("connection").className="pill live";
+  show("price",d.price===null?"—":Number(d.price).toFixed(d.pricePrecision??5));show("age",d.captureLatencyMs===null?"รับข้อมูลแล้ว":("ดีเลย์ "+d.captureLatencyMs+" ms"));
+  show("timer",Number.isFinite(a.secondsToNextCandle)?String(a.secondsToNextCandle).padStart(2,"0")+"s":"—");show("timeframe",d.timeframe||"M1");
+  const watch=a.alertPhase==="WATCH";const signal=a.signal||"WAIT";const sig=$("signal");sig.textContent=signal;sig.className="signal "+(watch?"watch":signal==="CALL"?"call":signal==="PUT"?"put":"");
+  show("phase",watch?"● เตือนเฝ้าระวัง — ยังไม่ใช่สัญญาณเข้า":a.alertPhase==="ANALYZE"?"กำลังวิเคราะห์เงื่อนไข BB20,2":a.signalVisible?"สัญญาณค้างแสดงไม่เกิน 20 วินาที":s.reason||"รอเงื่อนไข");
+  show("trend",({UP:"ขาขึ้น",DOWN:"ขาลง",SIDEWAYS:"Sideway"})[s.trend]||"—");show("setup",s.setup||s.status||"—");
+  show("support",fmt(s.support));show("resistance",fmt(s.resistance));show("upper",fmt(bb.upper));show("lower",fmt(bb.lower));
+  show("frames",d.receivedFrames??0);show("candles",(s.candleCount??d.priceCandles?.length??0)+" / 20");
+  const expiry=a.signalExpiresAt?Math.max(0,Math.ceil((Date.parse(a.signalExpiresAt)-Date.now())/1000))+" วินาที":"—";show("expiry",expiry);
+  const watchKey=a.cycleId||a.secondsToNextCandle;if(watch&&watchKey!==lastWatch){beep(880,.16);if(tg&&tg.HapticFeedback)tg.HapticFeedback.impactOccurred("light");lastWatch=watchKey;}
+  const exp=a.signalExpiresAt||"";if(["CALL","PUT"].includes(signal)&&a.signalVisible&&(signal!==lastSignal||exp!==lastSignalExpiry)){beep(signal==="CALL"?1120:440,.24);if(tg&&tg.HapticFeedback)tg.HapticFeedback.notificationOccurred(signal==="CALL"?"success":"warning");lastSignal=signal;lastSignalExpiry=exp;}
+ }catch(e){$("connection").textContent="API OFFLINE";$("connection").className="pill off";show("phase","เชื่อมต่อ API ไม่สำเร็จ — กำลังลองใหม่");}}
+ poll();setInterval(poll,500);
+})();
+</script></body></html>
