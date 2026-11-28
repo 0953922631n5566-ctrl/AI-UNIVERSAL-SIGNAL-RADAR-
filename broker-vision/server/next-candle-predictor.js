@@ -89,7 +89,7 @@ export function predictFromVisualCandles({ candles, region, lookback = 10, price
   if (!bounds || bounds.right <= bounds.left || bounds.bottom <= bounds.top) return {
     signal:"WAIT", status:"ROI_BOUNDS_MISSING",
     reason:"ยังไม่ได้รับกรอบสี่เหลี่ยมสีเหลืองที่ถูกต้องจาก APK จึงไม่วิเคราะห์แท่งนอกกรอบ",
-    inputCandles:inputCandles.length, detectedCandles:inputCandles.length, analyzedCandles:0,
+    inputCandles:inputCandles.length, rawDetectedCandles:inputCandles.length, detectedCandles:0, analyzedCandles:0,
     roi:null, source:"APK_YELLOW_BOX_CANDLE_PIXELS", latestCandleState:"UNCONFIRMED"
   };
   // Analyze every detected candle inside the ROI. Do not truncate to the APK lookback setting.
@@ -109,7 +109,7 @@ export function predictFromVisualCandles({ candles, region, lookback = 10, price
   if (!valid.length) return {
     signal:"WAIT", status:"ROI_NO_CANDLES",
     reason: bounds ? "ยังตรวจไม่พบแท่งเทียนที่อยู่ภายในกรอบสีเหลือง" : "ยังไม่ได้รับพิกัดกรอบสีเหลืองจาก APK",
-    detectedCandles:inputCandles.length, analyzedCandles:0, roi:bounds, source:"APK_YELLOW_BOX_CANDLE_PIXELS",
+    rawDetectedCandles:inputCandles.length, detectedCandles:0, analyzedCandles:0, roi:bounds, source:"APK_YELLOW_BOX_CANDLE_PIXELS",
     latestCandleState:"UNCONFIRMED"
   };
 
@@ -144,7 +144,7 @@ export function predictFromVisualCandles({ candles, region, lookback = 10, price
     reason:signal==="CALL"?(setup.includes("WICK")?"พบไส้ล่างเด่น แสดงแรงปฏิเสธราคาต่ำ":"แรงแท่งเขียวภายในกรอบเด่นกว่า")
       :signal==="PUT"?(setup.includes("WICK")?"พบไส้บนเด่น แสดงแรงปฏิเสธราคาสูง":"แรงแท่งแดงภายในกรอบเด่นกว่า")
       :"ข้อมูลในกรอบยังไม่ชี้ทิศทางชัดเจน",
-    inputCandles:inputCandles.length, detectedCandles:inputCandles.length, analyzedCandles:valid.length,
+    inputCandles:inputCandles.length, rawDetectedCandles:inputCandles.length, detectedCandles:valid.length, analyzedCandles:valid.length,
     bullishCandles:up, bearishCandles:down,
     pressureRatio:Number(pressureRatio.toFixed(4)),
     wickAnalysis:{upperTotal:upperWickTotal,lowerTotal:lowerWickTotal,
