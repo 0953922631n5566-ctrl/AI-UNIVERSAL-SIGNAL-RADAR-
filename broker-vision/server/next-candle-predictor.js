@@ -84,7 +84,7 @@ export function predictFromVisualCandles({ candles, region, lookback = 10, price
   const bounds = region && ["left", "top", "right", "bottom"].every(k => finite(region[k]))
     ? { left:Number(region.left), top:Number(region.top), right:Number(region.right), bottom:Number(region.bottom) }
     : null;
-  const requested = Math.max(1, Math.min(100, Number(lookback) || 10));
+  // Analyze every detected candle inside the ROI. Do not truncate to the APK lookback setting.
   const valid = (Array.isArray(candles) ? candles : []).filter(c => {
     if (!c || !["GREEN", "RED"].includes(String(c.color).toUpperCase()) ||
       !["x", "openY", "closeY", "highY", "lowY"].every(k => finite(c[k]))) return false;
@@ -94,7 +94,7 @@ export function predictFromVisualCandles({ candles, region, lookback = 10, price
     if (bounds && !(x >= bounds.left && x <= bounds.right &&
       high >= bounds.top && low <= bounds.bottom)) return false;
     return true;
-  }).sort((a,b)=>Number(a.x)-Number(b.x)).slice(-requested);
+  }).sort((a,b)=>Number(a.x)-Number(b.x));
 
   if (!valid.length) return {
     signal:"WAIT", status:"ROI_NO_CANDLES",
