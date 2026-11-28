@@ -65,14 +65,15 @@ class CandleRegionOverlay(private val context: Context) {
 
     private inner class RegionView(context: Context, private val onChanged: () -> Unit) : View(context) {
         private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.YELLOW; style = Paint.Style.STROKE
-            strokeWidth = 3f * resources.displayMetrics.density
+            color = Color.argb(220, 255, 214, 0); style = Paint.Style.STROKE
+            strokeWidth = 2.4f * resources.displayMetrics.density
         }
-        private val handle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.YELLOW }
-        private val handleSize = 30f * resources.displayMetrics.density
+        private val handle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(235, 255, 214, 0) }
+        private val handleSize = 24f * resources.displayMetrics.density
         private var downX = 0f; private var downY = 0f
         private var startX = 0; private var startY = 0; private var startW = 0; private var startH = 0
         private var resizing = false
+        private var lastRawX = 0f; private var lastRawY = 0f
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas); val inset = border.strokeWidth
             canvas.drawRect(inset, inset, width - inset, height - inset, border)
@@ -82,24 +83,40 @@ class CandleRegionOverlay(private val context: Context) {
             val p = params ?: return false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX = event.rawX; downY = event.rawY; startX = p.x; startY = p.y
+                    downX = event.rawX; downY = event.rawY; lastRawX = event.rawX; lastRawY = event.rawY; startX = p.x; startY = p.y
                     startW = p.width; startH = p.height
                     resizing = event.x >= width - handleSize * 1.5f && event.y >= height - handleSize * 1.5f
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = (event.rawX - downX).toInt(); val dy = (event.rawY - downY).toInt()
+                    lastRawX = event.rawX; lastRawY = event.rawY
+                    val dx = event.rawX - downX; val dy = event.rawY - downY
                     if (resizing) {
-                        p.width = (startW + dx).coerceIn(MIN_WIDTH, (screenWidth - p.x).coerceAtLeast(MIN_WIDTH))
-                        p.height = (startH + dy).coerceIn(MIN_HEIGHT, (screenHeight - p.y).coerceAtLeast(MIN_HEIGHT))
+                        val targetW = (startW + dx).toInt().coerceIn(MIN_WIDTH, (screenWidth - p.x).coerceAtLeast(MIN_WIDTH))
+                        val targetH = (startH + dy).toInt().coerceIn(MIN_HEIGHT, (screenHeight - p.y).coerceAtLeast(MIN_HEIGHT))
+                        p.width = (p.width + (targetW - p.width) * 0.82f).toInt().coerceIn(MIN_WIDTH, screenWidth - p.x)
+                        p.height = (p.height + (targetH - p.height) * 0.82f).toInt().coerceIn(MIN_HEIGHT, screenHeight - p.y)
                     } else {
-                        p.x = (startX + dx).coerceIn(0, (screenWidth - p.width).coerceAtLeast(0))
-                        p.y = (startY + dy).coerceIn(0, (screenHeight - p.height).coerceAtLeast(0))
+                        val targetX = (startX + dx).toInt().coerceIn(0, (screenWidth - p.width).coerceAtLeast(0))
+                        val targetY = (startY + dy).toInt().coerceIn(0, (screenHeight - p.height).coerceAtLeast(0))
+                        p.x = (p.x + (targetX - p.x) * 0.82f).toInt().coerceIn(0, (screenWidth - p.width).coerceAtLeast(0))
+                        p.y = (p.y + (targetY - p.y) * 0.82f).toInt().coerceIn(0, (screenHeight - p.height).coerceAtLeast(0))
                     }
                     try { windowManager.updateViewLayout(this, p) } catch (_: Exception) { }
                     invalidate(); return true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { onChanged(); performClick(); return true }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val dx = lastRawX - downX; val dy = lastRawY - downY
+                    if (resizing) {
+                        p.width = (startW + dx).toInt().coerceIn(MIN_WIDTH, (screenWidth - p.x).coerceAtLeast(MIN_WIDTH))
+                        p.height = (startH + dy).toInt().coerceIn(MIN_HEIGHT, (screenHeight - p.y).coerceAtLeast(MIN_HEIGHT))
+                    } else {
+                        p.x = (startX + dx).toInt().coerceIn(0, (screenWidth - p.width).coerceAtLeast(0))
+                        p.y = (startY + dy).toInt().coerceIn(0, (screenHeight - p.height).coerceAtLeast(0))
+                    }
+                    try { windowManager.updateViewLayout(this, p) } catch (_: Exception) { }
+                    onChanged(); performClick(); return true
+                }
             }
             return true
         }
