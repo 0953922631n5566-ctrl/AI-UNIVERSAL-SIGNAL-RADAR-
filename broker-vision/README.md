@@ -27,3 +27,5 @@ Open broker-vision/android in Android Studio with JDK 17 and Android SDK 35. Bui
 3. Replay supplied screenshot and real screen layouts; calibrate OCR and candle extraction.
 4. Compare extracted observations with visible broker values.
 5. Collect replay data and measure out-of-sample behavior before using signals for financial decisions.
+## Visual next-candle mode
+The APK now has two independent, draggable regions: the green region remains dedicated to live-price OCR, while a blue region is dedicated to candle-pixel extraction. The APK sends only candle geometry from the blue region plus a 5/10 lookback selection; the server does not use Twelve Data or any external quote feed for this visual mode. The latest visible candle is explicitly marked UNCONFIRMED because a still image cannot reliably prove that the broker has closed it. The API returns WAIT until the selected region contains the requested number of valid candle bodies. This is a visual pattern heuristic for testing, not a calibrated probability or a guarantee of the next candle's direction.
