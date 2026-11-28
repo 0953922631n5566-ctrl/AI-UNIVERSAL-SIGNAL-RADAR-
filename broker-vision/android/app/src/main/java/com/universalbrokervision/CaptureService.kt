@@ -269,11 +269,14 @@ class CaptureService:Service() {
    }
   }
 
-  // Keep single-column detections too; do not impose an arbitrary candle-count cap.
+  // Ignore 1-2px color flecks: real candle bodies must occupy at least 3 adjacent columns.
+  // This removes isolated anti-aliasing/text artifacts without imposing a candle-count cap.
+  val minimumBodyWidthPx=3
   groups.forEach{group->
    val color=group.first().color
    val left=group.minOf{it.x}
    val right=group.maxOf{it.x}
+   if(right-left+1<minimumBodyWidthPx || group.size<minimumBodyWidthPx) return@forEach
    val centerX=(left+right)/2
    val bodyTop=group.minOf{it.top}
    val bodyBottom=group.maxOf{it.bottom}
