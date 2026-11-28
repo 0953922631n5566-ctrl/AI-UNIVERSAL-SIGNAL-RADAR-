@@ -93,7 +93,7 @@ export function predictFromVisualCandles({ candles, region, lookback = 10, price
     roi:null, source:"APK_YELLOW_BOX_CANDLE_PIXELS", latestCandleState:"UNCONFIRMED"
   };
   // Analyze every detected candle inside the ROI. Do not truncate to the APK lookback setting.
-  const valid = inputCandles.filter(c => {
+  const insideRoi = inputCandles.filter(c => {
     if (!c || !["GREEN", "RED"].includes(String(c.color).toUpperCase()) ||
       !["x", "openY", "closeY", "highY", "lowY"].every(k => finite(c[k]))) return false;
     const x=Number(c.x), open=Number(c.openY), close=Number(c.closeY), high=Number(c.highY), low=Number(c.lowY);
@@ -111,11 +111,36 @@ export function predictFromVisualCandles({ candles, region, lookback = 10, price
     return true;
   }).sort((a,b)=>Number(a.x)-Number(b.x));
 
+  // Reject obvious segmentation artifacts (merged columns / full-height colored UI lines)
+  // using robust medians so thresholds adapt to chart zoom and candle size.
+  const median = values => {
+    const sorted=[...values].sort((a,b)=>a-b);
+    if(!sorted.length)return 0;
+    const middle=Math.floor(sorted.length/2);
+    return sorted.length%2?sorted[middle]:(sorted[middle-1]+sorted[middle])/2;
+  };
+  const widths=insideRoi.map(c=>finite(c.pixelWidth)?Number(c.pixelWidth):
+    finite(c.xLeft)&&finite(c.xRight)?Number(c.xRight)-Number(c.xLeft)+1:3);
+  const heights=insideRoi.map(c=>finite(c.bodyHeight)?Math.max(1,Number(c.bodyHeight)):
+    Math.max(1,Math.abs(Number(c.closeY)-Number(c.openY))));
+  const typicalWidth=median(widths), typicalHeight=median(heights);
+  const maxPlausibleWidth=Math.max(typicalWidth*2.5,typicalWidth+8);
+  const maxPlausibleHeight=Math.max(typicalHeight*4.5,typicalHeight+24);
+  const valid=insideRoi.filter(c=>{
+    const width=finite(c.pixelWidth)?Number(c.pixelWidth):
+      finite(c.xLeft)&&finite(c.xRight)?Number(c.xRight)-Number(c.xLeft)+1:3;
+    const height=finite(c.bodyHeight)?Math.max(1,Number(c.bodyHeight)):
+      Math.max(1,Math.abs(Number(c.closeY)-Number(c.openY)));
+    return width<=maxPlausibleWidth&&height<=maxPlausibleHeight;
+  });
+
   if (!valid.length) return {
-    signal:"WAIT", status:"ROI_NO_CANDLES",
-    reason: bounds ? "ยังตรวจไม่พบแท่งเทียนที่อยู่ภายในกรอบสีเหลือง" : "ยังไม่ได้รับพิกัดกรอบสีเหลืองจาก APK",
-    rawDetectedCandles:inputCandles.length, detectedCandles:0, analyzedCandles:0, roi:bounds, source:"APK_YELLOW_BOX_CANDLE_PIXELS",
-    latestCandleState:"UNCONFIRMED"
+    signal:"WAIT", status:insideRoi.length?"ROI_CANDLES_FILTERED":"ROI_NO_CANDLES",
+    reason: insideRoi.length ? "พบสีคล้ายแท่งเทียนในกรอบ แต่ถูกคัดออกว่าเป็นสัญญาณรบกวน" :
+      "ยังตรวจไม่พบแท่งเทียนที่อยู่ภายในกรอบสีเหลือง",
+    rawDetectedCandles:inputCandles.length, roiCandleCount:insideRoi.length,
+    detectedCandles:0, analyzedCandles:0, filteredCandles:insideRoi.length,
+    roi:bounds, source:"APK_YELLOW_BOX_CANDLE_PIXELS", latestCandleState:"UNCONFIRMED"
   };
 
   const stats=valid.map(c=>{
@@ -149,7 +174,9 @@ export function predictFromVisualCandles({ candles, region, lookback = 10, price
     reason:signal==="CALL"?(setup.includes("WICK")?"พบไส้ล่างเด่น แสดงแรงปฏิเสธราคาต่ำ":"แรงแท่งเขียวภายในกรอบเด่นกว่า")
       :signal==="PUT"?(setup.includes("WICK")?"พบไส้บนเด่น แสดงแรงปฏิเสธราคาสูง":"แรงแท่งแดงภายในกรอบเด่นกว่า")
       :"ข้อมูลในกรอบยังไม่ชี้ทิศทางชัดเจน",
-    inputCandles:inputCandles.length, rawDetectedCandles:inputCandles.length, detectedCandles:valid.length, analyzedCandles:valid.length,
+    inputCandles:inputCandles.length, rawDetectedCandles:inputCandles.length,
+    roiCandleCount:insideRoi.length, detectedCandles:valid.length, analyzedCandles:valid.length,
+    filteredCandles:insideRoi.length-valid.length,
     bullishCandles:up, bearishCandles:down,
     pressureRatio:Number(pressureRatio.toFixed(4)),
     wickAnalysis:{upperTotal:upperWickTotal,lowerTotal:lowerWickTotal,
