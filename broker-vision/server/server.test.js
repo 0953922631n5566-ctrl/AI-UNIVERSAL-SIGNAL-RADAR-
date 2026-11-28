@@ -13,16 +13,19 @@ test("vision API guards uploads and emits price-only signals without instrument 
   const child = spawn(process.execPath,[serverPath],{
     cwd:new URL(".",import.meta.url).pathname,
     env:{...process.env,PORT:String(port),VISION_API_TOKEN:"test-token",VISION_DEMO_ENROLLMENT:"true"},
-    stdio:"ignore"
+    stdio:["ignore","pipe","pipe"]
   });
+  let childOutput="";
+  child.stdout.on("data",chunk=>{childOutput+=chunk.toString();});
+  child.stderr.on("data",chunk=>{childOutput+=chunk.toString();});
   t.after(()=>{child.kill("SIGTERM");});
   const base = `http://127.0.0.1:${port}`;
   let ready=false;
-  for(let i=0;i<300;i++){
+  for(let i=0;i<300;i++){\n    if(child.exitCode!==null)break;
     try{const response=await fetch(base+"/health");if(response.ok){ready=true;break;}}catch{}
     await delay(100);
   }
-  assert.equal(ready,true,"API should start within thirty seconds");
+  assert.equal(ready,true,`API should start; child output: ${childOutput}`);
 
   const unauth=await fetch(base+"/api/vision/status");
   assert.equal(unauth.status,401);
