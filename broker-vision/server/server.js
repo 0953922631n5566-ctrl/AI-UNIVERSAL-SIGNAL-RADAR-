@@ -1,5 +1,5 @@
 import express from "express";
-import { predictNextCandle, predictFromVisualCandles, getM1CycleWindow, evaluateOpenBias, analyzeBbPureScalper } from "./next-candle-predictor.js";
+import { predictNextCandle, predictFromVisualCandles, getM1CycleWindow, evaluateOpenBias } from "./next-candle-predictor.js";
 import path from "node:path";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -129,24 +129,23 @@ function makeAnalysis() {
     price:readable?price:null,
     priceHistory:recent.map(frame=>Number(frame.price))
   });
-  const visualPrediction=predictFromVisualCandles({candles:last.candles,lookback:last.candleLookback});
-  const bbScalper=analyzeBbPureScalper({candles:chartCandles,price:readable?price:null});
+  const visualPrediction=predictFromVisualCandles({candles:last.candles,region:last.candleRegion,lookback:last.candleLookback??100,price:readable?price:null});
   const useVisualCandles=Boolean(last.candleRegion);
   const selectedPrediction=useVisualCandles?visualPrediction:prediction;
   const currentCandle=chartCandles.at(-1);
-  const signalNow=alertPhase==="ANALYZE"&&["CALL","PUT"].includes(bbScalper.signal)?bbScalper.signal:"WAIT";
+  const signalNow=useVisualCandles&&alertPhase==="ANALYZE"&&["CALL","PUT"].includes(visualPrediction.signal)?visualPrediction.signal:"WAIT";
   if(signalNow!=="WAIT"&&lastScalperAlert?.cycleId!==cycle.cycleId){
     lastScalperAlert={signal:signalNow,cycleId:cycle.cycleId,expiresAt:Date.now()+20000};
   }
   const activeScalperAlert=lastScalperAlert&&Date.now()<lastScalperAlert.expiresAt?lastScalperAlert:null;
   const signal=activeScalperAlert?.signal||"WAIT";
-  const reason=signalNow!=="WAIT"?bbScalper.reason:bbScalper.reason||"รอเงื่อนไข BB Pure Scalper 20,2";
+  const reason=signalNow!=="WAIT"?visualPrediction.reason:visualPrediction.reason||"รอข้อมูลแท่งเทียนภายในกรอบสีเหลือง";
 
   return {
     signal,phase:"LIVE",cyclePhase:cycle.phase,alertPhase,alertColor:alertPhase==="WATCH"?"YELLOW":signal==="CALL"?"GREEN":signal==="PUT"?"RED":"OFF",
     soundAlert:alertPhase==="WATCH",signalVisible:Boolean(activeScalperAlert),
     signalExpiresAt:activeScalperAlert?new Date(activeScalperAlert.expiresAt).toISOString():null,
-    scalper:bbScalper,cycleId:cycle.cycleId,elapsedSeconds:cycle.elapsedSeconds,
+    scalper:visualPrediction,cycleId:cycle.cycleId,elapsedSeconds:cycle.elapsedSeconds,
     secondsToNextCandle:cycle.secondsToNextCandle,
     currentCandleOpen:finite(currentCandle?.open)?Number(currentCandle.open):null,
     status:useVisualCandles?(signal==="CALL"||signal==="PUT"?"VISUAL_LIVE_SIGNAL":"VISUAL_LIVE_WAIT")
@@ -163,11 +162,11 @@ function makeAnalysis() {
       readablePrice:readable,calibratedCandles:prediction.calibratedCandles||0,
       target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
       ema5:prediction.ema5??null,price:readable?price:null,
-      strategy:"BB_PURE_SCALPER_20_2",source:"APK_CAPTURED_PRICE_OHLC",
-      trend:bbScalper.trend||"UNKNOWN",passed:signalNow!=="WAIT"
+      strategy:"YELLOW_BOX_CANDLE_WICK_ANALYSIS",source:"APK_YELLOW_BOX_CANDLE_PIXELS",
+      detectedCandles:visualPrediction.detectedCandles||0,passed:signalNow!=="WAIT"
     },
     reason,analyzedAt:new Date().toISOString(),
-    note:"BB Pure Scalper 20,2 · ใช้ราคาและ OHLC ที่สร้างจาก APK เท่านั้น · เตือนสีเหลือง 10 วินาทีสุดท้าย · วิเคราะห์สัญญาณ 5 วินาทีสุดท้าย · ค้างสัญญาณ 20 วินาที · ไม่มีคำสั่งซื้อขายอัตโนมัติ"
+    note:"Yellow Box ROI · วิเคราะห์เฉพาะแท่งและไส้เทียนภายในกรอบสีเหลืองจาก APK · ไม่บังคับจำนวนแท่ง · เฝ้าระวัง 10 วินาทีสุดท้าย · วิเคราะห์ 5 วินาทีสุดท้าย · ค้างสัญญาณ 20 วินาที · ไม่มีคำสั่งซื้อขายอัตโนมัติ"
   };
 }
 
