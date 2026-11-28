@@ -88,3 +88,32 @@ test("Yellow Box analysis ignores a candle whose wick crosses outside ROI",()=>{
  assert.equal(result.detectedCandles,0);
  assert.equal(result.status,"ROI_NO_CANDLES");
 });
+
+
+test("Yellow Box reports separate in-ROI, analyzed, and filtered candle counts",()=>{
+ const candles=[
+  {...roiCandles[0],x:20,xLeft:18,xRight:22,pixelWidth:5,bodyHeight:20},
+  {...roiCandles[1],x:40,xLeft:38,xRight:42,pixelWidth:5,bodyHeight:13},
+  {...roiCandles[2],x:60,xLeft:58,xRight:62,pixelWidth:5,bodyHeight:25},
+  {x:65,xLeft:64,xRight:95,pixelWidth:32,color:"RED",openY:40,closeY:42,highY:35,lowY:70,bodyHeight:2}
+ ];
+ const result=predictFromVisualCandles({candles,region:{left:10,top:10,right:100,bottom:90}});
+ assert.equal(result.roiCandleCount,4);
+ assert.equal(result.detectedCandles,3);
+ assert.equal(result.analyzedCandles,3);
+ assert.equal(result.filteredCandles,1);
+});
+
+test("Yellow Box excludes merged-width and full-height segmentation artifacts",()=>{
+ const candles=[
+  {x:20,xLeft:18,xRight:22,pixelWidth:5,color:"GREEN",openY:60,closeY:40,highY:35,lowY:70,bodyHeight:20},
+  {x:40,xLeft:38,xRight:42,pixelWidth:5,color:"RED",openY:45,closeY:58,highY:30,lowY:75,bodyHeight:13},
+  {x:60,xLeft:58,xRight:62,pixelWidth:5,color:"GREEN",openY:60,closeY:35,highY:30,lowY:80,bodyHeight:25},
+  {x:80,xLeft:70,xRight:110,pixelWidth:41,color:"RED",openY:45,closeY:58,highY:30,lowY:75,bodyHeight:13},
+  {x:90,xLeft:88,xRight:92,pixelWidth:5,color:"RED",openY:45,closeY:58,highY:30,lowY:75,bodyHeight:850}
+ ];
+ const result=predictFromVisualCandles({candles,region:{left:10,top:10,right:120,bottom:950}});
+ assert.equal(result.roiCandleCount,5);
+ assert.equal(result.detectedCandles,3);
+ assert.equal(result.filteredCandles,2);
+});
