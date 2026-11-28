@@ -104,12 +104,22 @@ class CaptureService:Service() {
   val metrics=readDisplayMetrics()
   if(metrics.widthPixels==captureWidth&&metrics.heightPixels==captureHeight)return
   priceOverlay?.updateDisplaySize(metrics.widthPixels,metrics.heightPixels)
-  try{display?.setSurface(null)}catch(_:Exception){}
-  try{display?.release()}catch(_:Exception){}
-  display=null
   try{reader?.close()}catch(_:Exception){}
   reader=null
-  createCaptureReaderAndDisplay(metrics)
+  captureWidth=metrics.widthPixels
+  captureHeight=metrics.heightPixels
+  reader=ImageReader.newInstance(captureWidth,captureHeight,PixelFormat.RGBA_8888,3)
+  reader?.setOnImageAvailableListener({src->
+   val image=src.acquireLatestImage()?:return@setOnImageAvailableListener
+   val capturedAt=System.currentTimeMillis()
+   if(capturedAt-lastAt<CAPTURE_INTERVAL_MS||!busy.compareAndSet(false,true)){image.close();return@setOnImageAvailableListener}
+   lastAt=capturedAt;process(image,capturedAt)
+  },handler)
+  // Resize the existing MediaProjection display instead of creating a second one.
+  try{
+   display?.resize(captureWidth,captureHeight,metrics.densityDpi)
+   display?.setSurface(reader?.surface)
+  }catch(e:Exception){android.util.Log.e("BrokerVision","Unable to resize capture display",e)}
  }
  private fun process(image:Image,capturedAt:Long){
   var bitmap:Bitmap?=null
