@@ -40,6 +40,7 @@ class CaptureService:Service() {
  private var lastAt=0L;private var lastImageUploadAt=0L;private val busy=AtomicBoolean(false);private val uploading=AtomicBoolean(false)
  private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
  private var priceOverlay:PriceRegionOverlay?=null
+ private var candleOverlay:CandleRegionOverlay?=null
  private var captureWidth=0
  private var captureHeight=0
  private var displayListenerRegistered=false
@@ -69,6 +70,7 @@ class CaptureService:Service() {
  private fun startCapture(){
   val metrics=readDisplayMetrics()
   priceOverlay=PriceRegionOverlay(this).also{it.show(metrics.widthPixels,metrics.heightPixels)}
+  candleOverlay=CandleRegionOverlay(this).also{it.show(metrics.widthPixels,metrics.heightPixels)}
   worker=HandlerThread("vision-frame-reader").also{it.start()};handler=Handler(worker!!.looper)
   // Android 14+ requires a callback to be registered BEFORE createVirtualDisplay().
   projection?.registerCallback(object:MediaProjection.Callback(){override fun onStop(){stopSelf()}},handler)
@@ -105,6 +107,7 @@ class CaptureService:Service() {
   val metrics=readDisplayMetrics()
   if(metrics.widthPixels==captureWidth&&metrics.heightPixels==captureHeight)return
   priceOverlay?.updateDisplaySize(metrics.widthPixels,metrics.heightPixels)
+  candleOverlay?.updateDisplaySize(metrics.widthPixels,metrics.heightPixels)
   try{reader?.close()}catch(_:Exception){}
   reader=null
   captureWidth=metrics.widthPixels
@@ -128,6 +131,7 @@ class CaptureService:Service() {
   try{
    val full=toBitmap(image);bitmap=full;image.close()
    val region=PriceRegionOverlay.cropRect(this,full.width,full.height)
+   val candleRegion=CandleRegionOverlay.cropRect(this,full.width,full.height)
    val roi=Bitmap.createBitmap(full,region.left,region.top,region.width(),region.height());roiBitmap=roi
    recognizer.process(InputImage.fromBitmap(roi,0)).addOnSuccessListener{result->
     try{
@@ -161,7 +165,10 @@ class CaptureService:Service() {
      val payload=JSONObject().put("width",full.width).put("height",full.height)
       .put("deviceTime",capturedAt).put("symbol","UNKNOWN").put("timeframe","UNKNOWN")
       .put("price",selectedPrice?.value).put("pricePrecision",selectedPrice?.precision?:0)
-      .put("axisPrices",axisPrices).put("ocr",ocr).put("candles",detectCandles(full))
+      .put("axisPrices",axisPrices).put("ocr",ocr).put("candles",detectCandles(full,candleRegion))
+      .put("candleLookback",getSharedPreferences("vision",Context.MODE_PRIVATE).getInt("candle_lookback",5))
+      .put("candleRegion",JSONObject().put("left",candleRegion.left).put("top",candleRegion.top)
+       .put("right",candleRegion.right).put("bottom",candleRegion.bottom))
       .put("ocrLatencyMs",(System.currentTimeMillis()-capturedAt).coerceAtLeast(0L))
       .put("priceReadSource","APK_FLOATING_ROI")
       .put("chart",JSONObject().put("capture","floating-price-roi")
@@ -195,9 +202,9 @@ class CaptureService:Service() {
   val padded=Bitmap.createBitmap(image.width+((plane.rowStride-stride*image.width)/stride),image.height,Bitmap.Config.ARGB_8888)
   padded.copyPixelsFromBuffer(buffer);val cropped=Bitmap.createBitmap(padded,0,0,image.width,image.height);padded.recycle();return cropped
  }
- private fun detectCandles(bitmap:Bitmap):JSONArray {
-  val out=JSONArray();val top=(bitmap.height*.16f).toInt();val bottom=(bitmap.height*.88f).toInt()
-  val start=(bitmap.width*.13f).toInt();val end=(bitmap.width*.82f).toInt()
+ private fun detectCandles(bitmap:Bitmap,region:android.graphics.Rect):JSONArray {
+  val out=JSONArray();val top=region.top.coerceIn(0,bitmap.height-1);val bottom=region.bottom.coerceIn(top+1,bitmap.height)
+  val start=region.left.coerceIn(0,bitmap.width-1);val end=region.right.coerceIn(start+1,bitmap.width)
   data class C(val x:Int,val color:String,val top:Int,val bottom:Int)
   val columns=mutableListOf<C>()
   for(x in start until end step 2){
@@ -281,6 +288,7 @@ class CaptureService:Service() {
    displayListenerRegistered=false
   }
   try{priceOverlay?.remove()}catch(_:Exception){};priceOverlay=null
+  try{candleOverlay?.remove()}catch(_:Exception){};candleOverlay=null
   try{display?.release()}catch(_:Exception){};try{reader?.close()}catch(_:Exception){}
   try{projection?.stop()}catch(_:Exception){};try{recognizer.close()}catch(_:Exception){}
   worker?.quitSafely();super.onDestroy()
