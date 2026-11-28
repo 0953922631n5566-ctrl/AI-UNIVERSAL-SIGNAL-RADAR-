@@ -99,7 +99,9 @@ function updatePriceCandle(frame) {
   }
 }
 
-let lastScalperAlert = null;\n\nfunction makeAnalysis() {
+let lastScalperAlert = null;
+
+function makeAnalysis() {
   const last=frames.at(-1);
   if(!last)return {signal:"WAIT",phase:"WAITING",status:"NO_DATA",reason:"ยังไม่มีภาพจาก APK",source:"APK_CAPTURED_PRICE_OHLC"};
   const ageMs=Date.now()-Date.parse(last.receivedAt);
@@ -119,13 +121,16 @@ let lastScalperAlert = null;\n\nfunction makeAnalysis() {
   const chartCandles=priceCandles.slice(-100);
   const captureMs=finite(last.deviceTime)?Number(last.deviceTime):Date.parse(last.receivedAt);
   // Countdown uses the live server clock so OCR/upload processing time is not added to the timer.
-  const cycle=getM1CycleWindow(Date.now());\n  const alertPhase=cycle.secondsToNextCandle<=10&&cycle.secondsToNextCandle>=6?"WATCH"\n    :cycle.secondsToNextCandle<=5&&cycle.secondsToNextCandle>=1?"ANALYZE":"MONITOR";
+  const cycle=getM1CycleWindow(Date.now());
+  const alertPhase=cycle.secondsToNextCandle<=10&&cycle.secondsToNextCandle>=6?"WATCH"
+    :cycle.secondsToNextCandle<=5&&cycle.secondsToNextCandle>=1?"ANALYZE":"MONITOR";
   const prediction=predictNextCandle({
     candles:chartCandles,
     price:readable?price:null,
     priceHistory:recent.map(frame=>Number(frame.price))
   });
-  const visualPrediction=predictFromVisualCandles({candles:last.candles,lookback:last.candleLookback});\n  const bbScalper=analyzeBbPureScalper({candles:chartCandles,price:readable?price:null});
+  const visualPrediction=predictFromVisualCandles({candles:last.candles,lookback:last.candleLookback});
+  const bbScalper=analyzeBbPureScalper({candles:chartCandles,price:readable?price:null});
   const useVisualCandles=Boolean(last.candleRegion);
   const selectedPrediction=useVisualCandles?visualPrediction:prediction;
   const currentCandle=chartCandles.at(-1);
@@ -133,7 +138,10 @@ let lastScalperAlert = null;\n\nfunction makeAnalysis() {
   const reason=useVisualCandles?visualPrediction.reason:(!readable?"ยังไม่ได้รับราคาตัวเลขจาก APK":prediction.reason||"วิเคราะห์จาก EMA5 เท่านั้น");
 
   return {
-    signal,phase:"LIVE",cyclePhase:cycle.phase,alertPhase,alertColor:alertPhase==="WATCH"?"YELLOW":signal==="CALL"?"GREEN":signal==="PUT"?"RED":"OFF",\n    soundAlert:alertPhase==="WATCH",signalVisible:Boolean(lastScalperAlert&&Date.now()<lastScalperAlert.expiresAt),\n    signalExpiresAt:lastScalperAlert?new Date(lastScalperAlert.expiresAt).toISOString():null,\n    scalper:bbScalper,cycleId:cycle.cycleId,elapsedSeconds:cycle.elapsedSeconds,
+    signal,phase:"LIVE",cyclePhase:cycle.phase,alertPhase,alertColor:alertPhase==="WATCH"?"YELLOW":signal==="CALL"?"GREEN":signal==="PUT"?"RED":"OFF",
+    soundAlert:alertPhase==="WATCH",signalVisible:Boolean(lastScalperAlert&&Date.now()<lastScalperAlert.expiresAt),
+    signalExpiresAt:lastScalperAlert?new Date(lastScalperAlert.expiresAt).toISOString():null,
+    scalper:bbScalper,cycleId:cycle.cycleId,elapsedSeconds:cycle.elapsedSeconds,
     secondsToNextCandle:cycle.secondsToNextCandle,
     currentCandleOpen:finite(currentCandle?.open)?Number(currentCandle.open):null,
     status:useVisualCandles?(signal==="CALL"||signal==="PUT"?"VISUAL_LIVE_SIGNAL":"VISUAL_LIVE_WAIT")
