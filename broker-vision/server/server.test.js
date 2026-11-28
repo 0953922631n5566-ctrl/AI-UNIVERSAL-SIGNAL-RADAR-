@@ -55,9 +55,9 @@ test("vision API guards uploads and emits price-only signals without instrument 
     assert.equal(last.imageReceived,i===3,"screenshot bytes are optional and the latest test frame includes one");
   }
   assert.equal(last.analysis.nextCandlePrediction.signal,"WAIT","only one minute candle is available in this fast API test");
-  assert.equal(last.analysis.nextCandlePrediction.status,"EMA5_HISTORY_INSUFFICIENT");
+  assert.equal(last.analysis.nextCandlePrediction.status,"ROI_BOUNDS_MISSING");
   assert.equal(last.analysis.priceCandles.length,1);
-  assert.equal(last.analysis.status,"LIVE_WAIT");
+  assert.equal(last.analysis.status,"VISUAL_LIVE_WAIT");
   assert.equal("score" in last.analysis,false,"signal decisions must not expose or depend on a score");
   assert.equal(last.analysis.signal,"WAIT","one candle is insufficient to calculate EMA5");
   assert.equal(last.analysis.signalConditions.passed,false);
@@ -81,7 +81,7 @@ test("vision API guards uploads and emits price-only signals without instrument 
   assert.equal(miniState.ocrLatencyMs,42,"Mini App exposes APK OCR processing latency");
   assert.equal(miniState.analysis.nextCandlePrediction.signal,"WAIT");
   assert.equal(miniState.priceCandles.length,1);
-  assert.equal(miniState.chartSource,"APK_CAPTURED_PRICE_OHLC");
+  assert.equal(miniState.chartSource,"APK_CANDLE_ROI_PIXELS");
   assert.equal(miniState.analysis.signal,"WAIT","Mini App uses APK price and chart ROI data");
   assert.equal("imageDataUri" in miniState,false,"Mini App polling must not transfer the screenshot image");
   const chartImage=await fetch(base+"/api/vision/chart-image");
@@ -98,7 +98,7 @@ test("vision API guards uploads and emits price-only signals without instrument 
   });
   const badOcrBody=await badOcr.json();
   assert.equal(badOcrBody.analysis.signal,"WAIT","arbitrary page text and integer labels must never create CALL/PUT");
-  assert.equal(badOcrBody.analysis.status,"PRICE_UNREADABLE");
+  assert.equal(badOcrBody.analysis.status,"VISUAL_LIVE_WAIT");
 
   const switched=await fetch(base+"/api/vision/frame",{
     method:"POST",
@@ -107,9 +107,10 @@ test("vision API guards uploads and emits price-only signals without instrument 
       price:150.10,pricePrecision:2,ocr:[{text:"150.10",left:1400,top:300,right:1470,bottom:320}],candles:[]})
   });
   const switchedBody=await switched.json();
-  assert.equal(switchedBody.analysis.signal,"WAIT","a newly selected chart needs five M1 candles before EMA5 signals");
+  assert.equal(switchedBody.analysis.signal,"WAIT","signals require a valid yellow-box ROI with candles inside it");
   assert.equal(switchedBody.analysis.price,150.10,"decimal prices are accepted without a recognized pair name");
   assert.equal(switchedBody.analysis.priceSamples,1,"price history from a different chart scale must not be mixed");
+  assert.equal(switchedBody.analysis.nextCandlePrediction.status,"ROI_BOUNDS_MISSING");
 
   const visualBars=Array.from({length:5},(_,i)=>({
     x:100+i*35,color:"GREEN",openY:150-i*2,closeY:120-i*2,
