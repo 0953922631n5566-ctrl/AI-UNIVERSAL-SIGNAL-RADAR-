@@ -84,8 +84,16 @@ export function predictFromVisualCandles({ candles, region, lookback = 10, price
   const bounds = region && ["left", "top", "right", "bottom"].every(k => finite(region[k]))
     ? { left:Number(region.left), top:Number(region.top), right:Number(region.right), bottom:Number(region.bottom) }
     : null;
+  // A valid ROI is mandatory: never silently analyze the full chart when the yellow box is missing.
+  const inputCandles = Array.isArray(candles) ? candles : [];
+  if (!bounds || bounds.right <= bounds.left || bounds.bottom <= bounds.top) return {
+    signal:"WAIT", status:"ROI_BOUNDS_MISSING",
+    reason:"ยังไม่ได้รับกรอบสี่เหลี่ยมสีเหลืองที่ถูกต้องจาก APK จึงไม่วิเคราะห์แท่งนอกกรอบ",
+    inputCandles:inputCandles.length, detectedCandles:0, analyzedCandles:0,
+    roi:null, source:"APK_YELLOW_BOX_CANDLE_PIXELS", latestCandleState:"UNCONFIRMED"
+  };
   // Analyze every detected candle inside the ROI. Do not truncate to the APK lookback setting.
-  const valid = (Array.isArray(candles) ? candles : []).filter(c => {
+  const valid = inputCandles.filter(c => {
     if (!c || !["GREEN", "RED"].includes(String(c.color).toUpperCase()) ||
       !["x", "openY", "closeY", "highY", "lowY"].every(k => finite(c[k]))) return false;
     const x=Number(c.x), open=Number(c.openY), close=Number(c.closeY), high=Number(c.highY), low=Number(c.lowY);
@@ -134,7 +142,8 @@ export function predictFromVisualCandles({ candles, region, lookback = 10, price
     reason:signal==="CALL"?(setup.includes("WICK")?"พบไส้ล่างเด่น แสดงแรงปฏิเสธราคาต่ำ":"แรงแท่งเขียวภายในกรอบเด่นกว่า")
       :signal==="PUT"?(setup.includes("WICK")?"พบไส้บนเด่น แสดงแรงปฏิเสธราคาสูง":"แรงแท่งแดงภายในกรอบเด่นกว่า")
       :"ข้อมูลในกรอบยังไม่ชี้ทิศทางชัดเจน",
-    detectedCandles:valid.length, bullishCandles:up, bearishCandles:down,
+    inputCandles:inputCandles.length, detectedCandles:valid.length, analyzedCandles:valid.length,
+    bullishCandles:up, bearishCandles:down,
     pressureRatio:Number(pressureRatio.toFixed(4)),
     wickAnalysis:{upperTotal:upperWickTotal,lowerTotal:lowerWickTotal,
       upperShare:Number((upperWickTotal/Math.max(1,totalRange)).toFixed(4)),
