@@ -162,10 +162,10 @@ class CaptureService:Service() {
      if(selectedPrice!=null) axisPrices.put(JSONObject()
       .put("price",selectedPrice.value).put("y",selectedPrice.y))
 
-     val payload=JSONObject().put("width",full.width).put("height",full.height)
+     val detectedCandles=detectCandles(full,candleRegion)\n     val payload=JSONObject().put("width",full.width).put("height",full.height)
       .put("deviceTime",capturedAt).put("symbol","UNKNOWN").put("timeframe","UNKNOWN")
       .put("price",selectedPrice?.value).put("pricePrecision",selectedPrice?.precision?:0)
-      .put("axisPrices",axisPrices).put("ocr",ocr).put("candles",detectCandles(full,candleRegion))\n      .put("detectedCandleCount",detectCandles(full,candleRegion).length())\n      .put("candleDetectionMode","FULL_RESOLUTION_COLOR_COLUMNS")
+      .put("axisPrices",axisPrices).put("ocr",ocr).put("candles",detectedCandles)\n      .put("detectedCandleCount",detectedCandles.length())\n      .put("candleDetectionMode","FULL_RESOLUTION_COLOR_COLUMNS")
       .put("candleLookback",getSharedPreferences("vision",Context.MODE_PRIVATE).getInt("candle_lookback",5))
       .put("candleRegion",JSONObject().put("left",candleRegion.left).put("top",candleRegion.top)
        .put("right",candleRegion.right).put("bottom",candleRegion.bottom))
