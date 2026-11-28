@@ -187,6 +187,7 @@ app.post("/api/vision/enroll", (req,res)=>{
   res.status(201).json({ok:true,token,expiresAt:new Date(expiresAt).toISOString(),expiresInSeconds:DEVICE_TOKEN_TTL_MS/1000});
 });
 app.get("/vision", (_req,res)=>res.sendFile(path.resolve("public/vision.html")));
+app.get("/miniapp", (_req,res)=>res.sendFile(path.resolve("public/miniapp.html")));
 app.get("/api/vision/chart-image", (_req,res)=>{
   res.setHeader("Cache-Control","no-store, no-cache, max-age=0, must-revalidate");
   res.setHeader("Pragma","no-cache");
