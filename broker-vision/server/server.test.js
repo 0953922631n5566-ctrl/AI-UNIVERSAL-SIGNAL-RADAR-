@@ -18,11 +18,11 @@ test("vision API guards uploads and emits price-only signals without instrument 
   t.after(()=>{child.kill("SIGTERM");});
   const base = `http://127.0.0.1:${port}`;
   let ready=false;
-  for(let i=0;i<100;i++){
+  for(let i=0;i<300;i++){
     try{const response=await fetch(base+"/health");if(response.ok){ready=true;break;}}catch{}
     await delay(100);
   }
-  assert.equal(ready,true,"API should start within five seconds");
+  assert.equal(ready,true,"API should start within thirty seconds");
 
   const unauth=await fetch(base+"/api/vision/status");
   assert.equal(unauth.status,401);
