@@ -116,8 +116,10 @@ test("vision API guards uploads and emits price-only signals without instrument 
   });
   assert.equal(visualResponse.status,202);
   const visualBody=await visualResponse.json();
-  assert.equal(visualBody.analysis.signal,"WAIT","BB 20,2 must wait until twenty APK-derived M1 candles are available");\n  assert.equal(visualBody.analysis.scalper.status,"BB_HISTORY_INSUFFICIENT");
+  assert.equal(visualBody.analysis.signal,"WAIT","BB 20,2 must wait until twenty APK-derived M1 candles are available");
+  assert.equal(visualBody.analysis.scalper.status,"BB_HISTORY_INSUFFICIENT");
   assert.equal(visualBody.analysis.chartSource,"APK_CANDLE_ROI_PIXELS");
-  assert.equal(visualBody.analysis.nextCandlePrediction.lookback,5);\n  assert.equal(visualBody.analysis.scalper.source,"APK_CAPTURED_PRICE_OHLC");
+  assert.equal(visualBody.analysis.nextCandlePrediction.lookback,5);
+  assert.equal(visualBody.analysis.scalper.source,"APK_CAPTURED_PRICE_OHLC");
   assert.equal(visualBody.analysis.latestCandleState,"UNCONFIRMED");
 });
