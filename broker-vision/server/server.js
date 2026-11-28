@@ -130,7 +130,9 @@ function makeAnalysis() {
     priceHistory:recent.map(frame=>Number(frame.price))
   });
   const visualPrediction=predictFromVisualCandles({candles:last.candles,region:last.candleRegion,lookback:last.candleLookback??100,price:readable?price:null});
-  const useVisualCandles=Boolean(last.candleRegion);
+  // This deployment is ROI-only: if the APK has not supplied a valid yellow box,
+  // keep the system on WAIT instead of falling back to whole-chart price indicators.
+  const useVisualCandles=true;
   const selectedPrediction=useVisualCandles?visualPrediction:prediction;
   const currentCandle=chartCandles.at(-1);
   const signalNow=useVisualCandles&&alertPhase==="ANALYZE"&&["CALL","PUT"].includes(visualPrediction.signal)?visualPrediction.signal:"WAIT";
@@ -273,7 +275,7 @@ app.post("/api/vision/frame", auth, (req,res)=>{
     axisPriceCount:axisPrices.length,
     priceReadStatus,
     axisPrices,
-    ocr:b.ocr.slice(0,100),candles:b.candles.slice(-100),
+    ocr:b.ocr.slice(0,100),candles:b.candles,
     candleLookback:Number(b.candleLookback)===10?10:5,
     candleRegion:b.candleRegion&&finite(b.candleRegion.left)&&finite(b.candleRegion.top)&&finite(b.candleRegion.right)&&finite(b.candleRegion.bottom)
       ?{left:clamp(Number(b.candleRegion.left),0,Number(b.width)),top:clamp(Number(b.candleRegion.top),0,Number(b.height)),
