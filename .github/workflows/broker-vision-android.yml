@@ -3,7 +3,7 @@ name: Broker Vision Android APK Build
 on:
   push:
     branches:
-      - feature/floating-price-roi-20261128
+      - feature/universal-broker-vision-android-20261128
   pull_request:
     branches:
       - feature/universal-broker-vision-android-20261128
