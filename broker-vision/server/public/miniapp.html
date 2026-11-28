@@ -34,13 +34,13 @@ header{display:flex;align-items:center;justify-content:space-between;gap:8px}
 <div class="metric"><div class="muted">รูปแบบแท่งเทียนในกรอบ</div><b id="setup">—</b></div>
 <div class="metric"><div class="muted">ไส้เทียนบนรวม</div><b id="support">—</b></div>
 <div class="metric"><div class="muted">ไส้เทียนล่างรวม</div><b id="resistance">—</b></div>
-<div class="metric"><div class="muted">จำนวนแท่งในกรอบ</div><b id="upper">—</b></div>
+<div class="metric"><div class="muted">แท่งที่พบภายในกรอบ</div><b id="upper">—</b></div>
 <div class="metric"><div class="muted">ราคาที่ครอบอยู่</div><b id="lower">—</b></div>
 </div></section>
 <section class="panel"><div class="grid">
 <div class="metric"><div class="muted">ภาพที่รับได้</div><b id="frames">0</b></div>
-<div class="metric"><div class="muted">แท่งในกรอบเหลือง</div><b id="candles">0</b></div>
-<div class="metric"><div class="muted">แหล่งข้อมูล</div><b>APK เท่านั้น</b></div>
+<div class="metric"><div class="muted">แท่งที่นำไปวิเคราะห์</div><b id="candles">0</b></div>
+<div class="metric"><div class="muted">แท่งที่คัดเป็นสัญญาณรบกวน</div><b id="filtered">0</b></div>
 <div class="metric"><div class="muted">อายุสัญญาณ</div><b id="expiry">—</b></div>
 </div></section>
 <section class="panel actions"><button id="sound">เปิดเสียงเตือน</button><button id="refresh">รีเฟรชข้อมูล</button></section>
@@ -63,8 +63,10 @@ header{display:flex;align-items:center;justify-content:space-between;gap:8px}
   const watch=a.alertPhase==="WATCH";const signal=a.signal||"WAIT";const sig=$("signal");sig.textContent=signal;sig.className="signal "+(watch?"watch":signal==="CALL"?"call":signal==="PUT"?"put":"");
   show("phase",watch?"● เตือนเฝ้าระวัง — ยังไม่ใช่สัญญาณเข้า":a.alertPhase==="ANALYZE"?"กำลังวิเคราะห์ไส้เทียนในกรอบสีเหลือง":a.signalVisible?"สัญญาณค้างแสดงไม่เกิน 20 วินาที":s.reason||"รอแท่งเทียนในกรอบสีเหลือง");
   show("trend",s.pressureRatio>0?"แรงซื้อ":s.pressureRatio<0?"แรงขาย":"สมดุล");show("setup",s.setup||s.status||"—");
-  show("support",fmt(w.upperTotal));show("resistance",fmt(w.lowerTotal));show("upper",s.detectedCandles??0);show("lower",fmt(s.coveredPrice));
-  show("frames",d.receivedFrames??0);show("candles",(s.detectedCandles??0)+" (ในกรอบ)");
+  show("support",fmt(w.upperTotal));show("resistance",fmt(w.lowerTotal));
+  show("upper",s.roiCandleCount??s.detectedCandles??0);show("lower",fmt(s.coveredPrice));
+  show("frames",d.receivedFrames??0);show("candles",s.analyzedCandles??s.detectedCandles??0);
+  show("filtered",s.filteredCandles??0);
   const expiry=a.signalExpiresAt?Math.max(0,Math.ceil((Date.parse(a.signalExpiresAt)-Date.now())/1000))+" วินาที":"—";show("expiry",expiry);
   const watchKey=a.cycleId||a.secondsToNextCandle;if(watch&&watchKey!==lastWatch){beep(880,.16);if(tg&&tg.HapticFeedback)tg.HapticFeedback.impactOccurred("light");lastWatch=watchKey;}
   const exp=a.signalExpiresAt||"";if(["CALL","PUT"].includes(signal)&&a.signalVisible&&(signal!==lastSignal||exp!==lastSignalExpiry)){beep(signal==="CALL"?1120:440,.24);if(tg&&tg.HapticFeedback)tg.HapticFeedback.notificationOccurred(signal==="CALL"?"success":"warning");lastSignal=signal;lastSignalExpiry=exp;}
