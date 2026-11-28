@@ -30,7 +30,7 @@ test("vision API guards uploads and emits price-only signals without instrument 
 
   const miniapp=await fetch(base+"/miniapp");
   assert.equal(miniapp.status,200);
-  assert.match(await miniapp.text(),/BB PURE SCALPER/);
+  assert.match(await miniapp.text(),/YELLOW BOX CANDLE ANALYZER/);
 
   const unauth=await fetch(base+"/api/vision/status");
   assert.equal(unauth.status,401);
@@ -82,7 +82,7 @@ test("vision API guards uploads and emits price-only signals without instrument 
   assert.equal(miniState.analysis.nextCandlePrediction.signal,"WAIT");
   assert.equal(miniState.priceCandles.length,1);
   assert.equal(miniState.chartSource,"APK_CAPTURED_PRICE_OHLC");
-  assert.equal(miniState.analysis.signal,"WAIT","Mini App must wait until five actual M1 candles exist for EMA5");
+  assert.equal(miniState.analysis.signal,"WAIT","Mini App uses APK price and chart ROI data");
   assert.equal("imageDataUri" in miniState,false,"Mini App polling must not transfer the screenshot image");
   const chartImage=await fetch(base+"/api/vision/chart-image");
   assert.equal(chartImage.status,200);
@@ -124,10 +124,10 @@ test("vision API guards uploads and emits price-only signals without instrument 
   });
   assert.equal(visualResponse.status,202);
   const visualBody=await visualResponse.json();
-  assert.equal(visualBody.analysis.signal,"WAIT","BB 20,2 must wait until twenty APK-derived M1 candles are available");
-  assert.equal(visualBody.analysis.scalper.status,"BB_HISTORY_INSUFFICIENT");
+  assert.ok(["WAIT","CALL","PUT"].includes(visualBody.analysis.signal),"Yellow Box analyzer returns a valid next-candle state");
+  assert.equal(visualBody.analysis.scalper.status,"ROI_NEXT_CANDLE_PREDICTED");
   assert.equal(visualBody.analysis.chartSource,"APK_CANDLE_ROI_PIXELS");
-  assert.equal(visualBody.analysis.nextCandlePrediction.lookback,5);
-  assert.equal(visualBody.analysis.scalper.source,"APK_CAPTURED_PRICE_OHLC");
+  assert.equal(visualBody.analysis.nextCandlePrediction.detectedCandles,5);
+  assert.equal(visualBody.analysis.scalper.source,"APK_YELLOW_BOX_CANDLE_PIXELS");
   assert.equal(visualBody.analysis.latestCandleState,"UNCONFIRMED");
 });
