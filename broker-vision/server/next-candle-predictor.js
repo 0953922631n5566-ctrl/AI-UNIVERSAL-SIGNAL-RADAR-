@@ -101,9 +101,10 @@ export function predictFromVisualCandles({ candles, region, lookback = 10, price
     // The candle's center and its complete wick/body must fit inside the ROI.
     const xLeft=finite(c.xLeft)?Number(c.xLeft):x;
     const xRight=finite(c.xRight)?Number(c.xRight):x;
-    // APK pixel-width metadata distinguishes a candle body from 1-2px color noise.
-    // Keep compatibility with older/test payloads that do not include width metadata.
-    const pixelWidth=finite(c.pixelWidth)?Number(c.pixelWidth):(xRight-xLeft+1);
+    // Explicit APK pixel-width metadata distinguishes a candle body from 1-2px color noise.
+    // Older payloads with only a candle center have no measurable width; preserve compatibility.
+    const hasExplicitWidth=finite(c.pixelWidth)||(finite(c.xLeft)&&finite(c.xRight));
+    const pixelWidth=finite(c.pixelWidth)?Number(c.pixelWidth):(hasExplicitWidth?xRight-xLeft+1:3);
     if (pixelWidth < 3) return false;
     if (bounds && !(xLeft >= bounds.left && xRight <= bounds.right &&
       high >= bounds.top && low <= bounds.bottom)) return false;
