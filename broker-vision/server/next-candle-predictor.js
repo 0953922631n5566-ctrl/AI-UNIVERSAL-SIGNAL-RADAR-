@@ -75,69 +75,76 @@ export function evaluateOpenBias({open,price,precision=5}) {
  * The rightmost bar is deliberately labelled unconfirmed: a still image alone cannot
  * prove whether the broker has closed that candle or is still drawing it.
  */
-export function predictFromVisualCandles({ candles, lookback = 5 }) {
-  const requested = Number(lookback) === 10 ? 10 : 5;
-  const valid = (Array.isArray(candles) ? candles : []).filter(c =>
-    c && ["GREEN", "RED"].includes(String(c.color).toUpperCase()) &&
-    [c.openY, c.closeY, c.highY, c.lowY].every(finite) &&
-    Number(c.highY) <= Math.min(Number(c.openY), Number(c.closeY)) &&
-    Number(c.lowY) >= Math.max(Number(c.openY), Number(c.closeY))
-  ).sort((a, b) => Number(a.x) - Number(b.x)).slice(-requested);
-  if (valid.length < requested) {
-    return {
-      signal: "WAIT", status: "CANDLE_HISTORY_INSUFFICIENT",
-      reason: `กรอบภาพอ่านแท่งเทียนได้ ${valid.length}/${requested} แท่ง ต้องอ่านครบก่อน`,
-      lookback: requested, detectedCandles: valid.length,
-      source: "APK_CANDLE_ROI_PIXELS", latestCandleState: "UNCONFIRMED"
-    };
-  }
+/**
+ * Analyze candle geometry strictly inside the user's yellow-box ROI.
+ * Coordinates are APK screenshot pixels; the yellow rectangle is a boundary only,
+ * never candle evidence. A small number of detected candles is usable immediately.
+ */
+export function predictFromVisualCandles({ candles, region, lookback = 10, price = null }) {
+  const bounds = region && ["left", "top", "right", "bottom"].every(k => finite(region[k]))
+    ? { left:Number(region.left), top:Number(region.top), right:Number(region.right), bottom:Number(region.bottom) }
+    : null;
+  const requested = Math.max(1, Math.min(100, Number(lookback) || 10));
+  const valid = (Array.isArray(candles) ? candles : []).filter(c => {
+    if (!c || !["GREEN", "RED"].includes(String(c.color).toUpperCase()) ||
+      !["x", "openY", "closeY", "highY", "lowY"].every(k => finite(c[k]))) return false;
+    const x=Number(c.x), open=Number(c.openY), close=Number(c.closeY), high=Number(c.highY), low=Number(c.lowY);
+    if (!(high <= Math.min(open,close) && low >= Math.max(open,close) && high <= low)) return false;
+    // The candle's center and its complete wick/body must fit inside the ROI.
+    if (bounds && !(x >= bounds.left && x <= bounds.right &&
+      high >= bounds.top && low <= bounds.bottom)) return false;
+    return true;
+  }).sort((a,b)=>Number(a.x)-Number(b.x)).slice(-requested);
 
-  const stats = valid.map(c => {
-    const open = Number(c.openY), close = Number(c.closeY);
-    const high = Number(c.highY), low = Number(c.lowY);
-    const body = Math.abs(close - open);
-    const range = Math.max(1, low - high);
-    const upperWick = Math.max(0, Math.min(open, close) - high);
-    const lowerWick = Math.max(0, low - Math.max(open, close));
-    const direction = String(c.color).toUpperCase() === "GREEN" ? 1 : -1;
-    return { direction, body, range, upperWick, lowerWick,
-      bodyRatio: body / range, upperRatio: upperWick / range, lowerRatio: lowerWick / range };
+  if (!valid.length) return {
+    signal:"WAIT", status:"ROI_NO_CANDLES",
+    reason: bounds ? "ยังตรวจไม่พบแท่งเทียนที่อยู่ภายในกรอบสีเหลือง" : "ยังไม่ได้รับพิกัดกรอบสีเหลืองจาก APK",
+    detectedCandles:0, roi:bounds, source:"APK_YELLOW_BOX_CANDLE_PIXELS",
+    latestCandleState:"UNCONFIRMED"
+  };
+
+  const stats=valid.map(c=>{
+    const open=Number(c.openY), close=Number(c.closeY), high=Number(c.highY), low=Number(c.lowY);
+    const body=Math.abs(close-open), range=Math.max(1,low-high);
+    const upperWick=Math.max(0,Math.min(open,close)-high);
+    const lowerWick=Math.max(0,low-Math.max(open,close));
+    const direction=String(c.color).toUpperCase()==="GREEN"?1:-1;
+    return {direction,body,range,upperWick,lowerWick,
+      bodyRatio:body/range,upperRatio:upperWick/range,lowerRatio:lowerWick/range};
   });
-  const up = stats.filter(c => c.direction > 0).length;
-  const down = stats.length - up;
-  const majority = up === down ? 0 : up > down ? 1 : -1;
-  const majorityCount = Math.max(up, down);
-  const last = stats.at(-1);
-  const upperReject = last.upperRatio >= 0.45 && last.upperWick > last.lowerWick * 1.25;
-  const lowerReject = last.lowerRatio >= 0.45 && last.lowerWick > last.upperWick * 1.25;
-  let signal = "WAIT";
-  let setup = "MIXED_OR_WEAK_CANDLE_STRUCTURE";
-  if (last.bodyRatio < 0.12) {
-    setup = "LATEST_CANDLE_INDECISION";
-  } else if (upperReject) {
-    signal = "PUT"; setup = "LATEST_CANDLE_UPPER_WICK_REJECTION";
-  } else if (lowerReject) {
-    signal = "CALL"; setup = "LATEST_CANDLE_LOWER_WICK_REJECTION";
-  } else if (majority !== 0 && majorityCount / requested >= 0.6 && last.direction === majority) {
-    signal = majority > 0 ? "CALL" : "PUT";
-    setup = majority > 0 ? "BULLISH_CANDLE_SEQUENCE" : "BEARISH_CANDLE_SEQUENCE";
-  }
+  const up=stats.filter(c=>c.direction>0).length, down=stats.length-up;
+  const latest=stats.at(-1);
+  const upperReject=latest.upperRatio>=0.32 && latest.upperWick>=latest.lowerWick*1.15;
+  const lowerReject=latest.lowerRatio>=0.32 && latest.lowerWick>=latest.upperWick*1.15;
+  const bullishPressure=stats.reduce((s,c)=>s+c.direction*(c.body/Math.max(1,c.range)),0);
+  const pressureRatio=bullishPressure/stats.length;
+  let signal="WAIT", setup="MIXED_CANDLE_PRESSURE";
+  if (latest.bodyRatio<0.08 && !upperReject && !lowerReject) setup="LATEST_CANDLE_INDECISION";
+  else if (upperReject) { signal="PUT"; setup="UPPER_WICK_PRICE_REJECTION"; }
+  else if (lowerReject) { signal="CALL"; setup="LOWER_WICK_PRICE_REJECTION"; }
+  else if (pressureRatio>=0.18 && latest.direction>0) { signal="CALL"; setup="BULLISH_BODY_PRESSURE"; }
+  else if (pressureRatio<=-0.18 && latest.direction<0) { signal="PUT"; setup="BEARISH_BODY_PRESSURE"; }
 
-  const reason = signal === "CALL"
-    ? (setup.includes("WICK") ? "แท่งล่าสุดมีไส้ล่างเด่น บ่งชี้แรงปฏิเสธราคาต่ำ" : "แท่งส่วนใหญ่เป็นขาขึ้นและแท่งล่าสุดไปในทิศทางเดียวกัน")
-    : signal === "PUT"
-      ? (setup.includes("WICK") ? "แท่งล่าสุดมีไส้บนเด่น บ่งชี้แรงปฏิเสธราคาสูง" : "แท่งส่วนใหญ่เป็นขาลงและแท่งล่าสุดไปในทิศทางเดียวกัน")
-      : "รูปแบบแท่งเทียนยังไม่ชัดเจนพอ จึงรอสัญญาณ";
+  const totalRange=stats.reduce((s,c)=>s+c.range,0);
+  const upperWickTotal=stats.reduce((s,c)=>s+c.upperWick,0);
+  const lowerWickTotal=stats.reduce((s,c)=>s+c.lowerWick,0);
   return {
-    signal, status: signal === "WAIT" ? "VISUAL_PATTERN_WAIT" : "VISUAL_NEXT_CANDLE_PREDICTED",
-    target: "NEXT_CANDLE", setup, reason, lookback: requested,
-    detectedCandles: valid.length, bullishCandles: up, bearishCandles: down,
-    latestCandleState: "UNCONFIRMED",
-    latestCandleNote: "ภาพนิ่งระบุการปิดแท่งไม่ได้แน่นอน จึงถือแท่งขวาสุดเป็นแท่งที่ยังไม่ยืนยัน",
-    source: "APK_CANDLE_ROI_PIXELS"
+    signal, status:signal==="WAIT"?"ROI_PATTERN_WAIT":"ROI_NEXT_CANDLE_PREDICTED",
+    target:"NEXT_CANDLE", setup,
+    reason:signal==="CALL"?(setup.includes("WICK")?"พบไส้ล่างเด่น แสดงแรงปฏิเสธราคาต่ำ":"แรงแท่งเขียวภายในกรอบเด่นกว่า")
+      :signal==="PUT"?(setup.includes("WICK")?"พบไส้บนเด่น แสดงแรงปฏิเสธราคาสูง":"แรงแท่งแดงภายในกรอบเด่นกว่า")
+      :"ข้อมูลในกรอบยังไม่ชี้ทิศทางชัดเจน",
+    detectedCandles:valid.length, bullishCandles:up, bearishCandles:down,
+    pressureRatio:Number(pressureRatio.toFixed(4)),
+    wickAnalysis:{upperTotal:upperWickTotal,lowerTotal:lowerWickTotal,
+      upperShare:Number((upperWickTotal/Math.max(1,totalRange)).toFixed(4)),
+      lowerShare:Number((lowerWickTotal/Math.max(1,totalRange)).toFixed(4))},
+    roi:bounds, coveredPrice:finite(price)?Number(price):null,
+    latestCandleState:"UNCONFIRMED",
+    latestCandleNote:"แท่งขวาสุดอาจยังไม่ปิด จึงใช้เป็นข้อมูลสดสำหรับคาดการณ์แท่งถัดไป",
+    source:"APK_YELLOW_BOX_CANDLE_PIXELS"
   };
 }
-
 
 /** BB Pure Scalper 20,2 using APK-derived M1 OHLC only. */
 export function calculateBollingerBands(values, period = 20, deviation = 2) {
