@@ -26,25 +26,25 @@ header{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .warn{color:#ffd66b}.good{color:#62e6a4}.bad{color:#ff8995}
 </style></head>
 <body><main>
-<header><div><div class="brand">◈ UNIVERSAL BROKER VISION</div><div class="sub">BB PURE SCALPER · APK PRICE ONLY</div></div><div id="connection" class="pill">กำลังเชื่อมต่อ</div></header>
+<header><div><div class="brand">◈ UNIVERSAL BROKER VISION</div><div class="sub">YELLOW BOX CANDLE ANALYZER · APK ONLY</div></div><div id="connection" class="pill">กำลังเชื่อมต่อ</div></header>
 <section class="panel pricebox"><div><div class="muted">ราคาล่าสุดจาก APK</div><div id="price" class="price">—</div><div id="age" class="muted">รอข้อมูลจาก APK</div></div><div><div class="muted" style="text-align:right">เวลาถึงแท่งถัดไป</div><div id="timer" class="timer">—</div><div id="timeframe" class="muted" style="text-align:right">M1</div></div></section>
 <section class="panel"><div class="muted" style="text-align:center">สัญญาณแท่งถัดไป</div><div id="signal" class="signal">WAIT</div><div id="phase" class="phase">รอข้อมูลราคาและแท่งเทียนจาก APK</div></section>
 <section class="panel"><div class="grid">
-<div class="metric"><div class="muted">แนวโน้ม</div><b id="trend">—</b></div>
-<div class="metric"><div class="muted">สถานะ BB20,2</div><b id="setup">—</b></div>
-<div class="metric"><div class="muted">แนวรับ</div><b id="support">—</b></div>
-<div class="metric"><div class="muted">แนวต้าน</div><b id="resistance">—</b></div>
-<div class="metric"><div class="muted">BB Upper</div><b id="upper">—</b></div>
-<div class="metric"><div class="muted">BB Lower</div><b id="lower">—</b></div>
+<div class="metric"><div class="muted">แรงซื้อ / แรงขาย</div><b id="trend">—</b></div>
+<div class="metric"><div class="muted">รูปแบบแท่งเทียนในกรอบ</div><b id="setup">—</b></div>
+<div class="metric"><div class="muted">ไส้เทียนบนรวม</div><b id="support">—</b></div>
+<div class="metric"><div class="muted">ไส้เทียนล่างรวม</div><b id="resistance">—</b></div>
+<div class="metric"><div class="muted">จำนวนแท่งในกรอบ</div><b id="upper">—</b></div>
+<div class="metric"><div class="muted">ราคาที่ครอบอยู่</div><b id="lower">—</b></div>
 </div></section>
 <section class="panel"><div class="grid">
 <div class="metric"><div class="muted">ภาพที่รับได้</div><b id="frames">0</b></div>
-<div class="metric"><div class="muted">แท่ง M1 สะสม</div><b id="candles">0 / 20</b></div>
+<div class="metric"><div class="muted">แท่งในกรอบเหลือง</div><b id="candles">0</b></div>
 <div class="metric"><div class="muted">แหล่งข้อมูล</div><b>APK เท่านั้น</b></div>
 <div class="metric"><div class="muted">อายุสัญญาณ</div><b id="expiry">—</b></div>
 </div></section>
 <section class="panel actions"><button id="sound">เปิดเสียงเตือน</button><button id="refresh">รีเฟรชข้อมูล</button></section>
-<div class="note">ไฟเหลืองและเสียงเตือน = เฝ้าระวังเท่านั้น · วิเคราะห์ใน 5 วินาทีสุดท้าย · สัญญาณแสดงสูงสุด 20 วินาที · ไม่มีการส่งคำสั่งซื้อขายอัตโนมัติ</div>
+<div class="note">กรอบสีเหลืองคือพื้นที่วิเคราะห์ · ใช้เฉพาะแท่งและไส้เทียนที่อยู่ภายในกรอบ · วิเคราะห์ใน 5 วินาทีสุดท้าย · สัญญาณแสดงสูงสุด 20 วินาที · ไม่มีการส่งคำสั่งซื้อขายอัตโนมัติ</div>
 </main>
 <script>
 (()=> {
@@ -56,15 +56,15 @@ header{display:flex;align-items:center;justify-content:space-between;gap:8px}
  $("refresh").onclick=()=>poll();
  function show(id,v){$(id).textContent=v===null||v===undefined||v===""?"—":v;}
  async function poll(){try{
-  const r=await fetch("/api/vision/miniapp",{cache:"no-store"});if(!r.ok)throw Error("API "+r.status);const d=await r.json(),a=d.analysis||{},s=a.scalper||{},bb=s.bollinger||{};
+  const r=await fetch("/api/vision/miniapp",{cache:"no-store"});if(!r.ok)throw Error("API "+r.status);const d=await r.json(),a=d.analysis||{},s=a.scalper||{},w=s.wickAnalysis||{};
   $("connection").textContent="API LIVE";$("connection").className="pill live";
   show("price",d.price===null?"—":Number(d.price).toFixed(d.pricePrecision??5));show("age",d.captureLatencyMs===null?"รับข้อมูลแล้ว":("ดีเลย์ "+d.captureLatencyMs+" ms"));
   show("timer",Number.isFinite(a.secondsToNextCandle)?String(a.secondsToNextCandle).padStart(2,"0")+"s":"—");show("timeframe",d.timeframe||"M1");
   const watch=a.alertPhase==="WATCH";const signal=a.signal||"WAIT";const sig=$("signal");sig.textContent=signal;sig.className="signal "+(watch?"watch":signal==="CALL"?"call":signal==="PUT"?"put":"");
-  show("phase",watch?"● เตือนเฝ้าระวัง — ยังไม่ใช่สัญญาณเข้า":a.alertPhase==="ANALYZE"?"กำลังวิเคราะห์เงื่อนไข BB20,2":a.signalVisible?"สัญญาณค้างแสดงไม่เกิน 20 วินาที":s.reason||"รอเงื่อนไข");
-  show("trend",({UP:"ขาขึ้น",DOWN:"ขาลง",SIDEWAYS:"Sideway"})[s.trend]||"—");show("setup",s.setup||s.status||"—");
-  show("support",fmt(s.support));show("resistance",fmt(s.resistance));show("upper",fmt(bb.upper));show("lower",fmt(bb.lower));
-  show("frames",d.receivedFrames??0);show("candles",(s.candleCount??d.priceCandles?.length??0)+" / 20");
+  show("phase",watch?"● เตือนเฝ้าระวัง — ยังไม่ใช่สัญญาณเข้า":a.alertPhase==="ANALYZE"?"กำลังวิเคราะห์ไส้เทียนในกรอบสีเหลือง":a.signalVisible?"สัญญาณค้างแสดงไม่เกิน 20 วินาที":s.reason||"รอแท่งเทียนในกรอบสีเหลือง");
+  show("trend",s.pressureRatio>0?"แรงซื้อ":s.pressureRatio<0?"แรงขาย":"สมดุล");show("setup",s.setup||s.status||"—");
+  show("support",fmt(w.upperTotal));show("resistance",fmt(w.lowerTotal));show("upper",s.detectedCandles??0);show("lower",fmt(s.coveredPrice));
+  show("frames",d.receivedFrames??0);show("candles",(s.detectedCandles??0)+" (ในกรอบ)");
   const expiry=a.signalExpiresAt?Math.max(0,Math.ceil((Date.parse(a.signalExpiresAt)-Date.now())/1000))+" วินาที":"—";show("expiry",expiry);
   const watchKey=a.cycleId||a.secondsToNextCandle;if(watch&&watchKey!==lastWatch){beep(880,.16);if(tg&&tg.HapticFeedback)tg.HapticFeedback.impactOccurred("light");lastWatch=watchKey;}
   const exp=a.signalExpiresAt||"";if(["CALL","PUT"].includes(signal)&&a.signalVisible&&(signal!==lastSignal||exp!==lastSignalExpiry)){beep(signal==="CALL"?1120:440,.24);if(tg&&tg.HapticFeedback)tg.HapticFeedback.notificationOccurred(signal==="CALL"?"success":"warning");lastSignal=signal;lastSignalExpiry=exp;}
