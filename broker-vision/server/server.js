@@ -1,5 +1,5 @@
 import express from "express";
-import { predictNextCandle, predictFromVisualCandles, getM1CycleWindow, evaluateOpenBias } from "./next-candle-predictor.js";
+import { predictNextCandle, predictFromVisualCandles, getM1CycleWindow, evaluateOpenBias, analyzeBbPureScalper } from "./next-candle-predictor.js";
 import path from "node:path";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -99,7 +99,7 @@ function updatePriceCandle(frame) {
   }
 }
 
-function makeAnalysis() {
+let lastScalperAlert = null;\n\nfunction makeAnalysis() {
   const last=frames.at(-1);
   if(!last)return {signal:"WAIT",phase:"WAITING",status:"NO_DATA",reason:"ยังไม่มีภาพจาก APK",source:"APK_CAPTURED_PRICE_OHLC"};
   const ageMs=Date.now()-Date.parse(last.receivedAt);
@@ -119,13 +119,13 @@ function makeAnalysis() {
   const chartCandles=priceCandles.slice(-100);
   const captureMs=finite(last.deviceTime)?Number(last.deviceTime):Date.parse(last.receivedAt);
   // Countdown uses the live server clock so OCR/upload processing time is not added to the timer.
-  const cycle=getM1CycleWindow(Date.now());
+  const cycle=getM1CycleWindow(Date.now());\n  const alertPhase=cycle.secondsToNextCandle<=10&&cycle.secondsToNextCandle>=6?"WATCH"\n    :cycle.secondsToNextCandle<=5&&cycle.secondsToNextCandle>=1?"ANALYZE":"MONITOR";
   const prediction=predictNextCandle({
     candles:chartCandles,
     price:readable?price:null,
     priceHistory:recent.map(frame=>Number(frame.price))
   });
-  const visualPrediction=predictFromVisualCandles({candles:last.candles,lookback:last.candleLookback});
+  const visualPrediction=predictFromVisualCandles({candles:last.candles,lookback:last.candleLookback});\n  const bbScalper=analyzeBbPureScalper({candles:chartCandles,price:readable?price:null});
   const useVisualCandles=Boolean(last.candleRegion);
   const selectedPrediction=useVisualCandles?visualPrediction:prediction;
   const currentCandle=chartCandles.at(-1);
@@ -133,7 +133,7 @@ function makeAnalysis() {
   const reason=useVisualCandles?visualPrediction.reason:(!readable?"ยังไม่ได้รับราคาตัวเลขจาก APK":prediction.reason||"วิเคราะห์จาก EMA5 เท่านั้น");
 
   return {
-    signal,phase:"LIVE",cyclePhase:cycle.phase,cycleId:cycle.cycleId,elapsedSeconds:cycle.elapsedSeconds,
+    signal,phase:"LIVE",cyclePhase:cycle.phase,alertPhase,alertColor:alertPhase==="WATCH"?"YELLOW":signal==="CALL"?"GREEN":signal==="PUT"?"RED":"OFF",\n    soundAlert:alertPhase==="WATCH",signalVisible:Boolean(lastScalperAlert&&Date.now()<lastScalperAlert.expiresAt),\n    signalExpiresAt:lastScalperAlert?new Date(lastScalperAlert.expiresAt).toISOString():null,\n    scalper:bbScalper,cycleId:cycle.cycleId,elapsedSeconds:cycle.elapsedSeconds,
     secondsToNextCandle:cycle.secondsToNextCandle,
     currentCandleOpen:finite(currentCandle?.open)?Number(currentCandle.open):null,
     status:useVisualCandles?(signal==="CALL"||signal==="PUT"?"VISUAL_LIVE_SIGNAL":"VISUAL_LIVE_WAIT")
@@ -154,7 +154,7 @@ function makeAnalysis() {
       passed:["CALL","PUT"].includes(signal)
     },
     reason,analyzedAt:new Date().toISOString(),
-    note:useVisualCandles?"วิเคราะห์รูปแบบแท่งเทียนจากกรอบภาพ APK ที่ผู้ใช้กำหนด · ใช้แท่ง 5/10 ตามโหมด · ไม่มีข้อมูลราคาภายนอก · ไม่มีคำสั่งซื้อขาย":"วิเคราะห์ทุกครั้งที่ได้รับราคาจาก APK · ราคาเหนือ EMA5 = CALL · ราคาต่ำกว่า EMA5 = PUT · ใช้ราคา APK เท่านั้น"
+    note:"BB Pure Scalper 20,2 · ใช้ราคาและ OHLC ที่สร้างจาก APK เท่านั้น · เตือนสีเหลือง 10 วินาทีสุดท้าย · วิเคราะห์สัญญาณ 5 วินาทีสุดท้าย · ค้างสัญญาณ 20 วินาที · ไม่มีคำสั่งซื้อขายอัตโนมัติ"
   };
 }
 
