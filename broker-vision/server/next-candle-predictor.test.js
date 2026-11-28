@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { predictNextCandle, getM1CycleWindow, evaluateOpenBias, calculateEma, calculateBollingerBands, analyzeBbPureScalper } from "./next-candle-predictor.js";
+import { predictNextCandle, getM1CycleWindow, evaluateOpenBias, calculateEma, calculateBollingerBands, analyzeBbPureScalper, predictFromVisualCandles } from "./next-candle-predictor.js";
 
 const risingCandles = Array.from({length:24},(_,i)=>({epoch:i*60000,open:1.10000+i*.00010,high:1.10016+i*.00010,low:1.09998+i*.00010,close:1.10012+i*.00010}));
 const fallingCandles = Array.from({length:24},(_,i)=>({epoch:i*60000,open:1.10200-i*.00010,high:1.10202-i*.00010,low:1.10184-i*.00010,close:1.10188-i*.00010}));
@@ -66,4 +66,25 @@ test("BB Pure Scalper reports trend and support/resistance from APK candles",()=
  assert.ok(["UP","DOWN","SIDEWAYS"].includes(result.trend));
  assert.ok(Number.isFinite(result.support));assert.ok(Number.isFinite(result.resistance));
  assert.equal(result.source,"APK_CAPTURED_PRICE_OHLC");
+});
+
+const roiCandles=[
+ {x:20,color:"GREEN",openY:60,closeY:40,highY:35,lowY:70},
+ {x:40,color:"RED",openY:45,closeY:58,highY:30,lowY:75},
+ {x:60,color:"GREEN",openY:60,closeY:35,highY:30,lowY:80}
+];
+test("Yellow Box analysis accepts even one candle without waiting for a fixed history",()=>{
+ const result=predictFromVisualCandles({candles:roiCandles.slice(-1),region:{left:10,top:10,right:70,bottom:90},lookback:100,price:1.2345});
+ assert.equal(result.detectedCandles,1);
+ assert.equal(result.source,"APK_YELLOW_BOX_CANDLE_PIXELS");
+ assert.equal(result.coveredPrice,1.2345);
+});
+test("Yellow Box analysis excludes candles and wicks outside the selected ROI",()=>{
+ const result=predictFromVisualCandles({candles:roiCandles,region:{left:30,top:10,right:50,bottom:90},lookback:100});
+ assert.equal(result.detectedCandles,1);
+});
+test("Yellow Box analysis ignores a candle whose wick crosses outside ROI",()=>{
+ const result=predictFromVisualCandles({candles:[{...roiCandles[0],highY:5}],region:{left:10,top:10,right:70,bottom:90}});
+ assert.equal(result.detectedCandles,0);
+ assert.equal(result.status,"ROI_NO_CANDLES");
 });
