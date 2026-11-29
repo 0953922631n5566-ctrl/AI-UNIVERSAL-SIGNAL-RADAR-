@@ -3,7 +3,7 @@ name: Android APK Build
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/broker-candle-vision-v3-roi]
     paths:
       - "android/**"
       - ".github/workflows/android-apk.yml"
@@ -53,7 +53,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ai-universal-signal-radar-debug-apk
+          name: broker-candle-vision-v3-roi-apk
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/debug/SHA256SUMS.txt
