@@ -24,6 +24,24 @@ export function getM1AlertPhase(secondsToNextCandle) {
   return "MONITOR";
 }
 
+export function createM1HeldSignal(signal, cycleId, nowMs, holdMs = 30_000) {
+  if (!["CALL", "PUT"].includes(signal) || !finite(nowMs) || !finite(holdMs) || Number(holdMs) <= 0) return null;
+  return {
+    signal,
+    cycleId,
+    triggeredAt: Number(nowMs),
+    expiresAt: Number(nowMs) + Number(holdMs)
+  };
+}
+
+export function getActiveM1HeldSignal(heldSignal, nowMs) {
+  if (!heldSignal || !finite(nowMs) || Number(nowMs) >= Number(heldSignal.expiresAt)) return null;
+  return {
+    ...heldSignal,
+    remainingHoldSec: Math.max(0, Math.ceil((Number(heldSignal.expiresAt) - Number(nowMs)) / 1000))
+  };
+}
+
 export function calculateEma(values, period=5) {
   const series=(Array.isArray(values)?values:[]).filter(finite).map(Number);
   if(!Number.isInteger(period)||period<1||series.length<period)return null;
