@@ -3,6 +3,14 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
+import { evaluateM1TickDirection } from "./next-candle-predictor.js";
+
+test("M1 order direction follows the supplied last-three-tick rule",()=>{
+  assert.equal(evaluateM1TickDirection({open:1.12000,ticks:[1.12001,1.12002,1.12003]}).order,"CALL");
+  assert.equal(evaluateM1TickDirection({open:1.12003,ticks:[1.12002,1.12001,1.12000]}).order,"PUT");
+  assert.equal(evaluateM1TickDirection({open:1.12000,ticks:[1.12002,1.12000,1.12001]}).order,"CALL");
+  assert.equal(evaluateM1TickDirection({open:1.12003,ticks:[1.12001,1.12003,1.12002]}).order,"PUT");
+});
 
 test("Broker Vision analyzes only live numeric price supplied by APK V1", async (t) => {
   const probe=net.createServer();
@@ -64,8 +72,9 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(accepted.analysis.price,prices.at(-1));
   assert.equal(accepted.analysis.priceFeed.source,"APK_V1_PRICE_ONLY");
   assert.equal(accepted.analysis.nextCandlePrediction.source,"APK_V1_PRICE_ONLY");
-  assert.equal(accepted.analysis.scalper.signal,"CALL");
-  assert.equal(accepted.analysis.scalper.status,"MOMENTUM_FALLBACK_SIGNAL");
+  assert.equal(accepted.analysis.scalper.signal,"WAIT");
+  assert.equal(accepted.analysis.scalper.status,"WAITING_FOR_FINAL_5_SECOND_TICK");
+  assert.equal(accepted.analysis.signalVisible,false);
   assert.equal(accepted.analysis.signalConditions.source,"APK_V1_PRICE_ONLY");
   assert.equal(accepted.analysis.candleFeed,undefined);
   assert.equal(accepted.analysis.visualCandlePrediction,undefined);
@@ -74,7 +83,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(mini.price,prices.at(-1));
   assert.equal(mini.chartSource,"APK_V1_PRICE_TICKS");
   assert.equal(mini.receivedCandleFrames,0);
-  assert.equal(mini.analysis.scalper.signal,"CALL");
+  assert.equal(mini.analysis.scalper.signal,"WAIT");
   assert.equal(mini.ocrLatencyMs,31);
   assert.equal((await fetch(base+"/api/vision/chart-image")).status,204);
 
