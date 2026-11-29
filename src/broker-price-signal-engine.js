@@ -114,7 +114,7 @@ class BrokerPriceSignalEngine {
     }
 
     return {
-      mode, signal, watchScreen, screenNotice, remainingSecInCandle: remainingSec,
+      mode, watchScreen, screenNotice, remainingSecInCandle: remainingSec,
       signal: active ? active.order : "STANDBY",
       order: active ? active.order : null,
       color: active ? active.color : null,
