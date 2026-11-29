@@ -943,7 +943,7 @@ app.get("/api/vision/miniapp", async (_req, res) => {
     const data = await upstream.json();
     const analysis = data.analysis || {};
     const prediction = analysis.nextCandlePrediction || null;
-    const predictionSourceValid = ["APK_CAPTURED_PRICE_OHLC", "APK_YELLOW_BOX_CANDLE_PIXELS"].includes(prediction?.source);
+    const predictionSourceValid = ["APK_CAPTURED_PRICE_OHLC", "APK_YELLOW_BOX_CANDLE_PIXELS", "APK_CAPTURED_PRICE_ONLY"].includes(prediction?.source);
     const receivedAt = data.lastFrameAt || null;
     const ageSeconds = receivedAt ? Math.max(0, (Date.now() - Date.parse(receivedAt)) / 1000) : null;
     const fresh = Number.isFinite(ageSeconds) && ageSeconds <= 10;
@@ -958,6 +958,7 @@ app.get("/api/vision/miniapp", async (_req, res) => {
       frameFresh: fresh,
       phase,
       alertPhase: analysis.alertPhase || "MONITOR",
+      entryWindowOpen: Boolean(analysis.entryWindowOpen),
       signalVisible: Boolean(analysis.signalVisible),
       signalExpiresAt: analysis.signalExpiresAt || null,
       cycleId: analysis.cycleId ?? null,
@@ -996,6 +997,7 @@ app.get("/api/vision/miniapp", async (_req, res) => {
         cycleId: analysis.cycleId ?? null,
         secondsToNextCandle: analysis.secondsToNextCandle ?? null,
         elapsedSeconds: analysis.elapsedSeconds ?? null,
+        entryWindowOpen: Boolean(analysis.entryWindowOpen),
         currentCandleOpen: analysis.currentCandleOpen ?? null,
         openDelta: analysis.openDelta ?? null,
         openDirection: analysis.openDirection || "WAIT",
@@ -1004,12 +1006,14 @@ app.get("/api/vision/miniapp", async (_req, res) => {
         priceChange: Number.isFinite(Number(analysis.priceMomentum?.priceChange)) ? Number(analysis.priceMomentum.priceChange) : null,
         directionalConsistency: Number(analysis.priceMomentum?.directionalConsistency || 0),
         tickSize: Number.isFinite(Number(analysis.priceMomentum?.tickSize)) ? Number(analysis.priceMomentum.tickSize) : null,
+        sampleCount: Number(prediction?.sampleCount || 0),
+        strategy: analysis.signalConditions?.strategy || "APK_INTRABAR_PULLBACK_M1_FIRST_25S",
         calibratedCandles: Number(prediction?.calibratedCandles || 0),
         ema5: prediction?.ema5 !== null && prediction?.ema5 !== undefined && Number.isFinite(Number(prediction.ema5)) ? Number(prediction.ema5) : null,
         nextCandlePrediction: predictionSourceValid ? prediction : null,
         signalConditions: analysis.signalConditions || null,
         analyzedAt: analysis.analyzedAt || null,
-        note: "วิเคราะห์เฉพาะแท่งเทียนที่ตรวจพบภายในกรอบสีเหลืองจาก APK · MANUAL ONLY"
+        note: "ตรวจจับแรงส่ง–ย่อตัว–กลับทิศจากราคา APK ภายใน 25 วินาทีแรกของแท่ง M1 · MANUAL ONLY"
       },
       updatedAt: new Date().toISOString()
     });
