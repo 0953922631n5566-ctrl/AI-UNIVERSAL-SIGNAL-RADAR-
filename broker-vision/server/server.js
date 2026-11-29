@@ -1,5 +1,5 @@
 import express from "express";
-import { predictNextCandle, predictFromVisualCandles, getM1CycleWindow, analyzeIntrabarPullback } from "./next-candle-predictor.js";
+import { predictNextCandle, predictFromVisualCandles, getM1CycleWindow, analyzeIntrabarPullback, isWithinM1EarlyEntryWindow } from "./next-candle-predictor.js";
 import path from "node:path";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -126,7 +126,7 @@ function makeAnalysis() {
     recent.unshift(cycleSamples[i]);
   }
   const chartCandles=priceCandles.slice(-100);
-  const alertPhase=cycle.elapsedSeconds<=25?"EARLY_ENTRY":"CLOSED";
+  const alertPhase=isWithinM1EarlyEntryWindow(cycle.elapsedSeconds)?"EARLY_ENTRY":"CLOSED";
   const currentCandle=chartCandles.at(-1);
   const prediction=analyzeIntrabarPullback({
     priceHistory:recent.map(frame=>Number(frame.price)),
@@ -136,7 +136,7 @@ function makeAnalysis() {
   const visualPrediction=predictFromVisualCandles({candles:last.candles,region:last.candleRegion,lookback:last.candleLookback??100,price:readable?price:null});
   const useVisualCandles=false;
   const selectedPrediction=prediction;
-  const entryWindowOpen=cycle.elapsedSeconds>=0&&cycle.elapsedSeconds<=25;
+  const entryWindowOpen=isWithinM1EarlyEntryWindow(cycle.elapsedSeconds);
   const signalNow=entryWindowOpen&&readable&&["CALL","PUT"].includes(prediction.signal)?prediction.signal:"WAIT";
   if(signalNow!=="WAIT"&&lastScalperAlert?.cycleId!==cycle.cycleId){
     lastScalperAlert={signal:signalNow,cycleId:cycle.cycleId,expiresAt:Date.now()+5000};
