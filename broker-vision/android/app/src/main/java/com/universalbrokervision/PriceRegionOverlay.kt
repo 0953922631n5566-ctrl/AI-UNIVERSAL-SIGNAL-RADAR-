@@ -13,12 +13,12 @@ import android.view.View
 import android.view.WindowManager
 
 /**
- * User-positioned transparent price-reading window.
+ * One transparent, user-positioned ROI containing both the live-price label and candle chart.
  * Coordinates are stored as screen-relative fractions so they survive resolution changes.
  */
 class PriceRegionOverlay(private val context: Context) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    private val prefs = context.getSharedPreferences("vision_price_region", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("vision_single_roi_v3", Context.MODE_PRIVATE)
     private var overlayView: RegionView? = null
     private var params: WindowManager.LayoutParams? = null
     private var screenWidth = context.resources.displayMetrics.widthPixels
