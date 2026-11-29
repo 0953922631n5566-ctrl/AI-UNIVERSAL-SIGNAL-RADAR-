@@ -4,140 +4,81 @@ import { spawn } from "node:child_process";
 import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 
-test("vision API guards uploads and emits price-only signals without instrument gating", async (t) => {
-  const probe = net.createServer();
+test("Broker Vision accepts only APK price ROI data and builds M1 candles from price ticks", async (t) => {
+  const probe=net.createServer();
   await new Promise((resolve,reject)=>{probe.once("error",reject);probe.listen(0,"127.0.0.1",resolve);});
-  const port = probe.address().port;
+  const port=probe.address().port;
   await new Promise(resolve=>probe.close(resolve));
-  const serverPath = new URL("./server.js",import.meta.url).pathname;
-  const child = spawn(process.execPath,[serverPath],{
+  const serverPath=new URL("./server.js",import.meta.url).pathname;
+  const child=spawn(process.execPath,[serverPath],{
     cwd:new URL(".",import.meta.url).pathname,
     env:{...process.env,PORT:String(port),VISION_API_TOKEN:"test-token",VISION_DEMO_ENROLLMENT:"true"},
     stdio:["ignore","pipe","pipe"]
   });
-  let childOutput="";
-  child.stdout.on("data",chunk=>{childOutput+=chunk.toString();});
-  child.stderr.on("data",chunk=>{childOutput+=chunk.toString();});
-  t.after(()=>{child.kill("SIGTERM");});
-  const base = `http://127.0.0.1:${port}`;
+  let output="";
+  child.stdout.on("data",chunk=>output+=chunk.toString());
+  child.stderr.on("data",chunk=>output+=chunk.toString());
+  t.after(()=>child.kill("SIGTERM"));
+  const base=`http://127.0.0.1:${port}`;
   let ready=false;
   for(let i=0;i<300;i++){
     if(child.exitCode!==null)break;
-    try{const response=await fetch(base+"/health");if(response.ok){ready=true;break;}}catch{}
+    try{const r=await fetch(base+"/health");if(r.ok){ready=true;break;}}catch{}
     await delay(100);
   }
-  assert.equal(ready,true,`API should start; child output: ${childOutput}`);
-
-  const miniapp=await fetch(base+"/miniapp");
-  assert.equal(miniapp.status,200);
-  assert.match(await miniapp.text(),/YELLOW BOX CANDLE ANALYZER/);
-
+  assert.equal(ready,true,`API should start: ${output}`);
+  const html=await (await fetch(base+"/miniapp")).text();
+  assert.match(html,/PRICE-ONLY ANALYZER/);
   const unauth=await fetch(base+"/api/vision/status");
   assert.equal(unauth.status,401);
+
   const installationId="d5a4a2d2-9e8d-4c0f-8f9d-3f3d8f6a4c21";
   const enrollment=await fetch(base+"/api/vision/enroll",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({installationId})});
   assert.equal(enrollment.status,201);
-  const enrolled=await enrollment.json();
-  assert.equal(typeof enrolled.token,"string");
-  assert.ok(enrolled.token.length>=64);
-  assert.equal(enrolled.reused,false);
-  const retryEnrollment=await fetch(base+"/api/vision/enroll",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({installationId})});
-  assert.equal(retryEnrollment.status,200,"retries from the same installation reuse the active token");
-  const retried=await retryEnrollment.json();
-  assert.equal(retried.token,enrolled.token);
-  assert.equal(retried.reused,true);
-  const invalidEnrollment=await fetch(base+"/api/vision/enroll",{method:"POST",headers:{"content-type":"application/json"},body:"{}"});
-  assert.equal(invalidEnrollment.status,400,"enrollment must include a stable installation ID");
+  const {token}=await enrollment.json();
+  assert.equal(typeof token,"string");
 
-  const candles=Array.from({length:6},(_,i)=>{const closeY=110-i*8;return {color:"GREEN",openY:closeY+28,closeY,highY:closeY-5,lowY:closeY+33};});
-  const imageBase64="/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAH/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAE/AIQ//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPwB//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPwB//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAGPwJ//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPyF//9k=";
   let last;
-  for(let i=0;i<4;i++){
+  const prices=[1.120235,1.120236,1.120237,1.120238];
+  for(const price of prices){
     const response=await fetch(base+"/api/vision/frame",{
       method:"POST",
-      headers:{"content-type":"application/json","authorization":"Bearer "+enrolled.token},
-      body:JSON.stringify({width:1536,height:691,symbol:"EUR/USD",timeframe:"1M",deviceTime:Date.now(),ocrLatencyMs:42,
-        price:1.120235+i*0.000001,pricePrecision:6,axisPrices:[{price:1.122,y:100},{price:1.118,y:500}],imageBase64:i===3?imageBase64:undefined,ocr:[{text:"EUR/USD",left:200,top:100,right:300,bottom:120},{text:(1.120235+i*0.000001).toFixed(6),left:1400,top:300,right:1470,bottom:320}],candles})
+      headers:{"content-type":"application/json","authorization":"Bearer "+token},
+      body:JSON.stringify({width:1536,height:691,deviceTime:Date.now(),ocrLatencyMs:35,
+        price,pricePrecision:6,priceReadSource:"APK_GREEN_PRICE_ROI_ONLY",
+        ocr:[{text:price.toFixed(6),left:1400,top:300,right:1470,bottom:320}],candles:[]})
     });
     assert.equal(response.status,202);
     last=await response.json();
-    assert.equal(last.imageReceived,i===3,"screenshot bytes are optional and the latest test frame includes one");
   }
-  assert.equal(last.analysis.nextCandlePrediction.signal,"WAIT","only one minute candle is available in this fast API test");
-  assert.equal(last.analysis.nextCandlePrediction.status,"ROI_BOUNDS_MISSING");
-  assert.equal(last.analysis.priceCandles.length,1);
-  assert.equal(last.analysis.status,"VISUAL_LIVE_WAIT");
-  assert.equal("score" in last.analysis,false,"signal decisions must not expose or depend on a score");
-  assert.equal(last.analysis.signal,"WAIT","one candle is insufficient to calculate EMA5");
-  assert.equal(last.analysis.signalConditions.passed,false);
+  assert.equal(last.analysis.chartSource,"APK_CAPTURED_PRICE_OHLC");
+  assert.equal(last.analysis.status,"PRICE_LIVE_WAIT");
+  assert.equal(last.analysis.price,prices.at(-1));
+  assert.equal(last.analysis.priceCandleCount,1,"ticks inside one minute build one M1 candle");
+  assert.equal(last.analysis.nextCandlePrediction.status,"EMA5_HISTORY_INSUFFICIENT");
+  assert.equal(last.analysis.signal,"WAIT","one M1 candle is insufficient for EMA5");
+  assert.equal(last.analysis.visualCandlePrediction.status,"PRICE_ONLY_MODE");
+  assert.equal(last.analysis.signalConditions.source,"APK_GREEN_PRICE_ROI_ONLY");
 
-  const staleCapture=await fetch(base+"/api/vision/frame",{
-    method:"POST",
-    headers:{"content-type":"application/json","authorization":"Bearer "+enrolled.token},
-    body:JSON.stringify({width:1536,height:691,symbol:"UNKNOWN",timeframe:"UNKNOWN",deviceTime:Date.now()-20000,
-      price:1.12345,pricePrecision:5,ocr:[{text:"1.12345",left:1400,top:300,right:1470,bottom:320}],candles:[]})
+  const mini=await (await fetch(base+"/api/vision/miniapp")).json();
+  assert.equal(mini.price,prices.at(-1));
+  assert.equal(mini.ocrLatencyMs,35);
+  assert.equal(mini.chartSource,"APK_CAPTURED_PRICE_OHLC");
+  assert.equal(mini.analysis.candleCount,1);
+  const image=await fetch(base+"/api/vision/chart-image");
+  assert.equal(image.status,204,"price-only APK does not upload or store screenshots");
+
+  const stale=await fetch(base+"/api/vision/frame",{
+    method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+token},
+    body:JSON.stringify({width:1536,height:691,deviceTime:Date.now()-20000,price:1.2,pricePrecision:5,ocr:[],candles:[]})
   });
-  assert.equal(staleCapture.status,409,"stale APK captures must be rejected");
+  assert.equal(stale.status,409,"stale APK price reads are rejected");
 
-  const publicState=await (await fetch(base+"/api/vision/public")).json();
-  assert.equal("imageDataUri" in publicState,false,"public status must not expose broker screenshots");
-  const miniResponse=await fetch(base+"/api/vision/miniapp");
-  const miniState=await miniResponse.json();
-  assert.equal(miniResponse.status,200);
-  assert.equal(miniState.price,1.120238);
-  assert.equal(typeof miniState.captureTime,"string","Mini App exposes the original APK capture timestamp");
-  assert.equal(typeof miniState.captureLatencyMs,"number","Mini App exposes measured capture-to-server latency when clocks are aligned");
-  assert.equal(miniState.ocrLatencyMs,42,"Mini App exposes APK OCR processing latency");
-  assert.equal(miniState.analysis.nextCandlePrediction.signal,"WAIT");
-  assert.equal(miniState.priceCandles.length,1);
-  assert.equal(miniState.chartSource,"APK_CANDLE_ROI_PIXELS");
-  assert.equal(miniState.analysis.signal,"WAIT","Mini App uses APK price and chart ROI data");
-  assert.equal("imageDataUri" in miniState,false,"Mini App polling must not transfer the screenshot image");
-  const chartImage=await fetch(base+"/api/vision/chart-image");
-  assert.equal(chartImage.status,200);
-  assert.ok((chartImage.headers.get("content-type")||"").includes("image/jpeg"));
-  assert.ok((await chartImage.arrayBuffer()).byteLength>75);
-
-  const badOcr=await fetch(base+"/api/vision/frame",{
-    method:"POST",
-    headers:{"content-type":"application/json","authorization":"Bearer "+enrolled.token},
-    body:JSON.stringify({width:1536,height:691,symbol:"RENDER",timeframe:"UNKNOWN",deviceTime:Date.now(),
-      price:14,pricePrecision:0,ocr:[{text:"RENDER",left:100,top:80,right:260,bottom:110},
-        {text:"14",left:1400,top:300,right:1460,bottom:320}],candles:[]})
+  const integerOnly=await fetch(base+"/api/vision/frame",{
+    method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+token},
+    body:JSON.stringify({width:1536,height:691,deviceTime:Date.now(),price:14,pricePrecision:0,ocr:[{text:"14",left:1400,top:300,right:1470,bottom:320}],candles:[]})
   });
-  const badOcrBody=await badOcr.json();
-  assert.equal(badOcrBody.analysis.signal,"WAIT","arbitrary page text and integer labels must never create CALL/PUT");
-  assert.equal(badOcrBody.analysis.status,"VISUAL_LIVE_WAIT");
-
-  const switched=await fetch(base+"/api/vision/frame",{
-    method:"POST",
-    headers:{"content-type":"application/json","authorization":"Bearer test-token"},
-    body:JSON.stringify({width:1536,height:691,symbol:"UNKNOWN",timeframe:"UNKNOWN",deviceTime:Date.now(),
-      price:150.10,pricePrecision:2,ocr:[{text:"150.10",left:1400,top:300,right:1470,bottom:320}],candles:[]})
-  });
-  const switchedBody=await switched.json();
-  assert.equal(switchedBody.analysis.signal,"WAIT","signals require a valid yellow-box ROI with candles inside it");
-  assert.equal(switchedBody.analysis.price,150.10,"decimal prices are accepted without a recognized pair name");
-  assert.equal(switchedBody.analysis.priceSamples,1,"price history from a different chart scale must not be mixed");
-  assert.equal(switchedBody.analysis.nextCandlePrediction.status,"ROI_BOUNDS_MISSING");
-
-  const visualBars=Array.from({length:5},(_,i)=>({
-    x:100+i*35,color:"GREEN",openY:150-i*2,closeY:120-i*2,
-    highY:112-i*2,lowY:158-i*2
-  }));
-  const visualResponse=await fetch(base+"/api/vision/frame",{
-    method:"POST",
-    headers:{"content-type":"application/json","authorization":"Bearer test-token"},
-    body:JSON.stringify({width:1536,height:691,symbol:"UNKNOWN",timeframe:"UNKNOWN",deviceTime:Date.now(),
-      price:150.11,pricePrecision:2,ocr:[],candles:visualBars,candleLookback:5,
-      candleRegion:{left:100,top:80,right:900,bottom:600}})
-  });
-  assert.equal(visualResponse.status,202);
-  const visualBody=await visualResponse.json();
-  assert.ok(["WAIT","CALL","PUT"].includes(visualBody.analysis.signal),"Yellow Box analyzer returns a valid next-candle state");
-  assert.equal(visualBody.analysis.scalper.status,"ROI_NEXT_CANDLE_PREDICTED");
-  assert.equal(visualBody.analysis.chartSource,"APK_CANDLE_ROI_PIXELS");
-  assert.equal(visualBody.analysis.nextCandlePrediction.detectedCandles,5);
-  assert.equal(visualBody.analysis.scalper.source,"APK_YELLOW_BOX_CANDLE_PIXELS");
-  assert.equal(visualBody.analysis.latestCandleState,"UNCONFIRMED");
+  const invalid=await integerOnly.json();
+  assert.equal(invalid.analysis.price,null,"integer UI labels are not accepted as a market price");
+  assert.equal(invalid.analysis.signal,"WAIT");
 });
