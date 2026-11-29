@@ -67,7 +67,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
 <body>
 <main>
   <header class="top">
-    <div><div class="brand">◈ UNIVERSAL BROKER VISION</div><div class="subtitle">LIVE PRICE · APK ONLY · M1</div></div>
+    <div><div class="brand">◈ UNIVERSAL BROKER VISION</div><div class="subtitle">APK1 LIVE PRICE + APK2 CANDLE ROI · M1</div></div>
     <div id="connection" class="connection"><i class="led"></i><span id="connectionText">รอราคา</span></div>
   </header>
 
@@ -156,13 +156,17 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   if(live){
    const precision=Number.isInteger(Number(d.pricePrecision))?Math.max(0,Math.min(10,Number(d.pricePrecision))):5;
    $("price").textContent=Number(d.price).toFixed(precision);
-   $("priceState").textContent="รับราคาจริงแล้ว";
+   $("priceState").textContent="APK 1 · ราคาสด";
    $("priceState").style.color="#72edb5";
-   $("latency").textContent="ดีเลย์ "+(Number.isFinite(Number(d.captureLatencyMs))?d.captureLatencyMs+" ms":"กำลังวัด");
+   const syncMs=Number(a.candleFeed?.syncDeltaMs??d.candleFeed?.syncDeltaMs);
+   $("latency").textContent="ดีเลย์ "+(Number.isFinite(Number(d.captureLatencyMs))?d.captureLatencyMs+" ms":"กำลังวัด")+(Number.isFinite(syncMs)?" · Sync "+syncMs+" ms":"");
+   const pStatus=a.priceFeed?.status||d.priceFeed?.status||(priceLive?"LIVE":"WAIT");
+   const cStatus=a.candleFeed?.status||d.candleFeed?.status||"NO_DATA";
+   $("source").textContent="APK1 PRICE · "+pStatus+"  |  APK2 CANDLES · "+cStatus;
    $("updated").textContent="รับล่าสุด "+new Date(d.lastFrameAt||d.captureTime).toLocaleTimeString("th-TH");
   }else{
    $("price").textContent="—";$("priceState").textContent="ไม่มีราคาสด";$("priceState").style.color="#ff8a99";
-   $("latency").textContent="ดีเลย์ —";$("updated").textContent="รอข้อมูลจาก APK";
+   $("latency").textContent="ดีเลย์ —";$("source").textContent="APK1 PRICE · WAIT  |  APK2 CANDLES · WAIT";$("updated").textContent="รอข้อมูลจาก APK";
   }
   const secs=Number.isFinite(Number(a.secondsToNextCandle))?Math.max(0,Number(a.secondsToNextCandle)):null;
   $("clock").textContent=secs===null?"—:—":fmtTime(secs);
