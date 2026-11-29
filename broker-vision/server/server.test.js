@@ -66,7 +66,7 @@ test("vision API guards uploads and emits price-only signals without instrument 
   assert.equal(last.analysis.nextCandlePrediction.signal,"CALL","three aligned APK price samples enable the short-term momentum fallback");
   assert.equal(last.analysis.nextCandlePrediction.status,"MOMENTUM_FALLBACK_SIGNAL");
   assert.equal(last.analysis.priceCandles.length,1);
-  assert.equal(last.analysis.status,"LIVE_WAIT");
+  assert.equal(last.analysis.status,last.analysis.entryWindowOpen?"LIVE_SIGNAL":"LIVE_WAIT");
   assert.equal("score" in last.analysis,false,"signal decisions must not expose or depend on a score");
   assert.equal(last.analysis.signal,last.analysis.entryWindowOpen?"CALL":"WAIT","manual signal is gated by the first 25 seconds of the M1 candle");
   assert.equal(last.analysis.signalConditions.passed,last.analysis.entryWindowOpen);
