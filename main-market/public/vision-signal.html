@@ -53,21 +53,25 @@ header{padding:4px 2px 12px}
 .countdown-card span{font-size:11px;color:#a4b8c6}
 .countdown-card b{font-size:25px;font-weight:850;color:#f2c96d;font-variant-numeric:tabular-nums}
 .alert-enable{margin-top:2px;border-radius:14px;padding:13px;font-size:12px}
-.chart-panel,.metrics,.details,.note{display:none!important}
+.chart-panel,.details,.note{display:none!important}
+.metrics{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.metric{padding:9px 10px;border-radius:12px}
+.metric span{font-size:8px;letter-spacing:.04em}
+.metric b{font-size:19px;margin-top:4px}
 .footer{margin-top:auto;padding:10px 3px 0;border-top:1px solid #1c2d3b}
 @media(max-height:650px){main{gap:8px}.market{padding:13px 15px}.signal-panel{padding:14px}.signal-lamp{width:60px;height:60px}.signal-lamp span{width:34px;height:34px}.countdown-card{padding:8px 12px}.countdown-card b{font-size:21px}}
 </style></head>
 <body><main>
-<header><div class="brand"><div class="mark">◈</div><div><b>UNIVERSAL BROKER VISION</b><small>APK PRICE ONLY · LIVE SCREEN READING</small></div></div><div id="api" class="api">CONNECTING</div></header>
+<header><div class="brand"><div class="mark">◈</div><div><b>UNIVERSAL BROKER VISION</b><small>APK YELLOW BOX · CANDLE-ONLY ANALYSIS</small></div></div><div id="api" class="api">CONNECTING</div></header>
 <section class="panel market"><div class="tag">LIVE PRICE · READ FROM BROKER SCREEN</div><div id="pair" class="pair">UNKNOWN</div><div id="tf" class="tf">UNKNOWN</div><div class="price-label">BROKER PRICE</div><div id="price" class="price">—</div><div id="age" class="price-meta">รอภาพจาก APK Broker Vision</div></section>
 <section class="panel chart-panel"><div class="chart-heading"><span>LIVE M1 CANDLES · APK OHLC · pinch zoom / drag เลื่อนกราฟ</span><div class="chart-controls"><b id="chartLive">WAITING</b><button id="zoomOut" type="button" aria-label="ซูมออก">−</button><button id="zoomIn" type="button" aria-label="ซูมเข้า">+</button><button id="chartReset" type="button" aria-label="รีเซ็ตกราฟ">↺</button></div></div><div class="chart-viewport"><canvas id="priceChart" role="img" aria-label="กราฟแท่งเทียน M1 ที่สร้างจากราคาจริงซึ่ง APK จับได้"></canvas><div id="chartPlaceholder" class="chart-placeholder">รอราคาจริงจาก APK เพื่อสร้างแท่งเทียน M1</div></div></section>
 <button id="alerts" class="alert-enable" type="button">เปิดเสียง + สั่นแจ้งเตือน</button>
 <section class="panel signal-panel"><div class="signal-label">สัญญาณแท่งถัดไป · NEXT M1</div><div id="signalLamp" class="signal-lamp wait"><span></span></div><div id="signal" class="signal wait">WAIT</div><div id="reason" class="reason">รอข้อมูลราคาจริงจาก APK</div><div class="countdown-card"><span>แท่ง M1 ปิดใน</span><b id="countdown">—</b></div></section>
-<section class="metrics">
-<div class="metric"><span>CALIBRATED CANDLES</span><b id="calibrated">—</b></div>
-<div class="metric"><span>ANALYZER MODE</span><b id="confidence">—</b></div>
-<div class="metric"><span>FRAMES RECEIVED</span><b id="frames">0</b></div>
-<div class="metric"><span>LIVE PRICE</span><b id="livePriceMetric">—</b></div>
+<section class="metrics" aria-label="ผลตรวจจับแท่งเทียนในกรอบเหลือง">
+<div class="metric"><span>พบวัตถุในกรอบ</span><b id="roiCount">0</b></div>
+<div class="metric"><span>ยืนยันเป็นแท่งเทียน</span><b id="confirmedCount">0</b></div>
+<div class="metric"><span>นำไปวิเคราะห์จริง</span><b id="analyzedCount">0</b></div>
+<div class="metric"><span>กรองสิ่งรบกวนออก</span><b id="filteredCount">0</b></div>
 </section>
 <section class="panel details">
 <div class="detail"><span>สถานะการวิเคราะห์</span><b id="analysisStatus">WAITING</b></div>
@@ -83,7 +87,7 @@ header{padding:4px 2px 12px}
 <div class="detail"><span>เงื่อนไขสัญญาณ</span><b id="conditions">—</b></div>
 <div class="detail"><span>เวลารับภาพล่าสุด</span><b id="receivedAt">—</b></div>
 </section>
-<div class="note">กราฟและการวิเคราะห์ใช้ราคาจริงจาก APK · วิเคราะห์ด้วย EMA5 เพียงตัวเดียว · ราคาเหนือ EMA5 = CALL / ต่ำกว่า EMA5 = PUT · ไม่มีคะแนน · MANUAL ONLY</div>
+<div class="note">วิเคราะห์เฉพาะแท่งเทียนจริงภายในกรอบสีเหลืองจาก APK · MANUAL ONLY</div>
 <footer class="footer"><span>VISION PRIMARY · MINI APP</span><span id="updated">—</span></footer>
 </main>
 <script>
@@ -233,21 +237,23 @@ function paint(d){
  const signalTone=displaySignal==="CALL"?"call":displaySignal==="PUT"?"put":displaySignal==="WATCH"?"watch":"wait";
  $("signal").className="signal "+signalTone;$("signalLamp").className="signal-lamp "+signalTone;
  $("signal").textContent=displaySignal;
- $("signalHold").textContent=displaySignal==="CALL"||displaySignal==="PUT"?"แสดงตาม EMA5 สด":"รอสัญญาณ";
+ $("signalHold").textContent=displaySignal==="CALL"||displaySignal==="PUT"?"สัญญาณจากแท่งในกรอบเหลือง":"รอสัญญาณยืนยัน";
  $("reason").textContent=holdActive?"คงไฟ "+(displaySignal==="CALL"?"เขียว CALL":"แดง PUT")+" ไว้ภายในรอบแท่งนี้":trustedPrediction?(a.reason||p.reason||"รอข้อมูลแท่งเทียน"):a.reason||d.error||"รอภาพจากโบรกเกอร์";
- $("phase").textContent=phase==="LIVE"?"วิเคราะห์สดทุกเฟรมราคา · EMA5 ONLY":"รอข้อมูลราคาจาก APK";
+ $("phase").textContent=phase==="LIVE"?"วิเคราะห์แท่งเทียนจากกรอบสีเหลือง":"รอข้อมูลราคาจาก APK";
  updateCountdownDisplay();
- $("calibrated").textContent=Number.isFinite(a.calibratedCandles)?a.calibratedCandles:Number(p.calibratedCandles||0);
- $("confidence").textContent=trustedPrediction?"EMA5 ONLY":"—";
+ $("roiCount").textContent=Number(d.roiCandleCount||0);
+ $("confirmedCount").textContent=Number(d.detectedCandles||0);
+ $("analyzedCount").textContent=Number(d.analyzedCandles||0);
+ $("filteredCount").textContent=Number(d.filteredCandles||0);
  $("frames").textContent=Number(d.receivedFrames||0);
  $("livePriceMetric").textContent=fmt(d.price,precision);
  $("analysisStatus").textContent=a.status||"WAITING";
- $("sampleCount").textContent=Number.isFinite(a.calibratedCandles)?a.calibratedCandles:Number(p.calibratedCandles||0);
+ $("sampleCount").textContent=Number(d.analyzedCandles||0);
  const diag=d.priceDiagnostics||{};
  $("ocrStatus").textContent=diag.priceReadStatus||"รอข้อมูล";
  $("target").textContent=trustedPrediction?"สัญญาณสำหรับแท่ง M1 ถัดไป":"รอข้อมูล";
- $("ema5").textContent=trustedPrediction?fmt(p.ema5,precision):"—";
- $("conditions").textContent=signal==="CALL"?"ราคาปัจจุบันอยู่เหนือ EMA5 = CALL":signal==="PUT"?"ราคาปัจจุบันอยู่ต่ำกว่า EMA5 = PUT":"เทียบราคาปัจจุบันกับ EMA5 เท่านั้น";
+ $("ema5").textContent="ไม่ใช้ EMA5";
+ $("conditions").textContent=a.reason||d.candleDetectionStatus||"รอการยืนยันแท่งเทียนในกรอบเหลือง";
  $("receivedAt").textContent=d.lastFrameAt?new Date(d.lastFrameAt).toLocaleTimeString("th-TH"):"—";
  $("updated").textContent=new Date().toLocaleTimeString("th-TH");
 }
