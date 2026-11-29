@@ -171,7 +171,7 @@ test("Yellow Box does not issue PUT when bullish in-box pressure conflicts with 
  assert.equal(result.setup,"DIRECTION_CONFLICT_WAIT");
 });
 
-import { analyzeIntrabarPullback } from "./next-candle-predictor.js";
+import { analyzeIntrabarPullback, isWithinM1EarlyEntryWindow } from "./next-candle-predictor.js";
 
 test("M1 pullback strategy confirms CALL after an upward impulse and a downward retracement",()=>{
  const result=analyzeIntrabarPullback({priceHistory:[1.10000,1.10003,1.10006,1.10004,1.10002,1.10003,1.10005],price:1.10006,precision:5});
@@ -188,4 +188,12 @@ test("M1 pullback strategy waits when the retracement has not reversed",()=>{
 test("M1 pullback strategy waits for enough current-candle APK samples",()=>{
  const result=analyzeIntrabarPullback({priceHistory:[1.1,1.10001,1.10002],price:1.10003,precision:5});
  assert.equal(result.signal,"WAIT");assert.equal(result.status,"PULLBACK_SAMPLES_INSUFFICIENT");
+});
+
+test("M1 manual entry window is open from second 0 through 25 only",()=>{
+ assert.equal(isWithinM1EarlyEntryWindow(0),true);
+ assert.equal(isWithinM1EarlyEntryWindow(25),true);
+ assert.equal(isWithinM1EarlyEntryWindow(26),false);
+ assert.equal(isWithinM1EarlyEntryWindow(-1),false);
+ assert.equal(isWithinM1EarlyEntryWindow(null),false);
 });
