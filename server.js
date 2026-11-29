@@ -1,17 +1,19 @@
 const express = require('express');
 const path = require('path');
+const { BrokerPriceSignalEngine } = require('./src/broker-price-signal-engine');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const MAX_HISTORY = 300;
 const MAX_AGE_MS = 30000;
-const MIN_POINTS = 5;
-const REFRESH_SECONDS = 2;
+const MIN_POINTS = 2;
+const REFRESH_SECONDS = 1;
 
 app.use(express.json({ limit: '256kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // OCR is the only market-price source. No provider API, generated price, or fallback feed.
+const m1Engine = new BrokerPriceSignalEngine();
 let priceHistory = [];
 let lastUploadAt = null;
 let lastUploadSource = null;
@@ -20,7 +22,7 @@ let rejectedUploads = 0;
 
 function normalizePrice(value) {
   const n = Number(value);
-  return Number.isFinite(n) && n > 0 && n < 1000000 ? n : null;
+  return Number.isFinite(n) && n > 0 && n < 1e12 ? n : null;
 }
 
 function getSignal() {
@@ -29,15 +31,15 @@ function getSignal() {
   const ageMs = latest ? now - latest.receivedAt : Infinity;
   const fresh = !!latest && ageMs >= 0 && ageMs <= MAX_AGE_MS;
   const base = {
-    symbol: 'EUR/USD',
-    market: 'OCR',
+    symbol: 'BROKER_PRICE',
+    market: 'BROKER_PRICE',
     timeframe: 'M1',
     source: 'ANDROID_OCR',
     apiStatus: fresh ? 'connected' : 'waiting',
     feedStatus: fresh ? 'LIVE' : 'WAITING_FOR_OCR',
     signal: 'STANDBY',
     regime: fresh ? 'MODEL_NOT_CONFIGURED' : 'NO FRESH OCR DATA',
-    price: latest && fresh ? latest.price.toFixed(5) : '—',
+    price: latest && fresh ? String(latest.price) : '—',
     priceTimestamp: latest ? new Date(latest.timestamp).toISOString() : null,
     receivedAt: latest ? new Date(latest.receivedAt).toISOString() : null,
     dataAgeSeconds: latest ? Math.max(0, Math.floor(ageMs / 1000)) : null,
@@ -49,18 +51,25 @@ function getSignal() {
   if (!fresh) {
     return {
       ...base,
+      mode: 'WAITING_FOR_APK', watchScreen: false, remainingSecInCandle: null,
+      signalExpiresAt: null, signalRemainingSec: 0, candle: null,
       apiStatus: 'waiting',
       feedStatus: 'STALE_OR_MISSING',
       reason: latest ? 'ราคาจาก APK เก่าเกิน 30 วินาที · หยุดออกสัญญาณ' : 'ยังไม่ได้รับราคาจาก APK OCR'
     };
   }
 
-  // OCR price extraction is not chart perception. Keep all directional outputs
-  // disabled until a real perception + decision model has been configured and evaluated.
+  // M1 timing and direction are derived only from timestamped APK price readings.
+  const timing = m1Engine.getState(now);
   return {
     ...base,
-    signal: 'STANDBY',
-    reason: 'รับราคา OCR แล้ว แต่ยังไม่มี perception และ decision model ที่ผ่านการประเมิน · ปิด CALL/PUT ไว้'
+    ...timing,
+    signal: timing.signal,
+    regime: timing.mode,
+    reason: timing.reason,
+    source: 'ANDROID_APK_PRICE_ONLY',
+    manualOnly: true,
+    automaticBrokerOrders: false
   };
 }
 app.get('/health', (_req, res) => {
@@ -91,11 +100,7 @@ app.post('/api/upload-screen', (req, res) => {
     rejectedUploads++;
     return res.status(401).json({ status: 'error', message: 'Unauthorized OCR uploader' });
   }
-  const symbol = String(req.body && req.body.symbol || 'EUR/USD').replace(/\s/g, '').toUpperCase();
-  if (symbol !== 'EUR/USD') {
-    rejectedUploads++;
-    return res.status(400).json({ status: 'error', message: 'Only EUR/USD is enabled' });
-  }
+  // Pair labels are intentionally ignored: analyze only the numeric APK price stream.
   const price = normalizePrice(req.body && req.body.detectedPrice);
   if (price === null) {
     rejectedUploads++;
@@ -118,27 +123,38 @@ app.post('/api/upload-screen', (req, res) => {
   const previous = priceHistory[priceHistory.length - 1];
   // Drop exact duplicate frames; they must not manufacture momentum.
   if (previous && previous.price === price && Math.abs(previous.timestamp - parsedTimestamp) < 1000) {
-    return res.json({ status: 'duplicate_ignored', price: price.toFixed(5), readingsLoaded: priceHistory.length });
+    // Keep the feed fresh and update candle timing, but do not add a second history sample.
+    previous.timestamp = parsedTimestamp;
+    previous.receivedAt = receivedAt;
+    previous.source = item.source;
+    m1Engine.recordTick(price, parsedTimestamp, receivedAt);
+    lastUploadAt = receivedAt;
+    lastUploadTimestamp = parsedTimestamp;
+    lastUploadSource = item.source;
+    return res.json({ status: 'duplicate_ignored', price: String(price), readingsLoaded: priceHistory.length });
   }
   priceHistory.push(item);
+  m1Engine.recordTick(price, parsedTimestamp, receivedAt);
   if (priceHistory.length > MAX_HISTORY) priceHistory = priceHistory.slice(-MAX_HISTORY);
   lastUploadAt = receivedAt;
   lastUploadTimestamp = parsedTimestamp;
   lastUploadSource = item.source;
   const result = getSignal();
-  return res.json({ status: 'success', price: price.toFixed(5), signal: 'STANDBY',
+  return res.json({ status: 'success', price: String(price), signal: result.signal,
     reason: result.reason, readingsLoaded: priceHistory.length, receivedAt: new Date(receivedAt).toISOString() });
 });
 
 app.get('/api/signal', (_req, res) => res.json(getSignal()));
 
 app.get('/api/config', (_req, res) => res.json({
-  symbol: 'EUR/USD', market: 'OCR', timeframe: 'M1',
-  priceSource: 'ANDROID_OCR_ONLY', externalMarketApis: false,
+  symbol: 'BROKER_PRICE', market: 'BROKER_PRICE', timeframe: 'M1',
+  externalMarketApis: false,
   manualOnly: true, automaticBrokerOrders: false,
   staleAfterSeconds: MAX_AGE_MS / 1000,
   minimumReadings: MIN_POINTS,
-  refreshIntervalSeconds: REFRESH_SECONDS
+  refreshIntervalSeconds: REFRESH_SECONDS,
+  signalTiming: { candleSeconds: 60, watchFromSeconds: 10, orderFromSeconds: 5, holdSeconds: 30 },
+  priceSource: 'ANDROID_APK_ONLY'
 }));
 
 app.listen(PORT, () => {
