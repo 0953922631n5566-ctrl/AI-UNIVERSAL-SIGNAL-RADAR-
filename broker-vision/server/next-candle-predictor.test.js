@@ -133,7 +133,7 @@ test("Yellow Box does not issue PUT when bullish in-box pressure conflicts with 
   {x:20,color:"GREEN",openY:70,closeY:35,highY:25,lowY:80,bodyHeight:35},
   {x:40,color:"GREEN",openY:72,closeY:32,highY:22,lowY:82,bodyHeight:40},
   {x:60,color:"GREEN",openY:68,closeY:30,highY:20,lowY:78,bodyHeight:38},
-  {x:80,color:"GREEN",openY:65,closeY:28,highY:10,lowY:78,bodyHeight:37}
+  {x:80,color:"GREEN",openY:65,closeY:28,highY:5,lowY:78,bodyHeight:37}
  ];
  const result=predictFromVisualCandles({candles,region:{left:10,top:5,right:90,bottom:90}});
  assert.equal(result.pressureRatio>0,true);
