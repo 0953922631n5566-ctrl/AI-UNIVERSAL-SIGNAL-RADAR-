@@ -114,10 +114,17 @@ function makeAnalysis() {
   const captureMs=finite(last.deviceTime)?Number(last.deviceTime):Date.parse(last.receivedAt);
   const cycle=getM1CycleWindow(captureMs);
   // Only price ticks captured during this exact M1 candle may form the pullback.
-  const recent=frames.slice(-240).filter(frame =>
+  const cycleSamples=frames.slice(-240).filter(frame =>
     finite(frame.price) && Number(frame.price)>0 && finite(frame.deviceTime) &&
     Math.floor(Number(frame.deviceTime)/60000)===cycle.cycleId
   ).sort((a,b)=>Number(a.deviceTime)-Number(b.deviceTime));
+  const recent=[];
+  for(let i=cycleSamples.length-1;i>=0;i--){
+    const current=Number(cycleSamples[i].price);
+    const nextPrice=recent[0]?Number(recent[0].price):null;
+    if(nextPrice!==null&&Math.abs(current-nextPrice)/Math.max(Math.abs(current),Math.abs(nextPrice))>0.05)break;
+    recent.unshift(cycleSamples[i]);
+  }
   const chartCandles=priceCandles.slice(-100);
   const alertPhase=cycle.elapsedSeconds<=25?"EARLY_ENTRY":"CLOSED";
   const currentCandle=chartCandles.at(-1);
