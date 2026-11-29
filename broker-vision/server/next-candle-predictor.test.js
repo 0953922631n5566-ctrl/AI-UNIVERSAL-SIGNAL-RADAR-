@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { predictNextCandle, getM1CycleWindow, evaluateOpenBias, calculateEma, calculateBollingerBands, analyzeBbPureScalper, predictFromVisualCandles } from "./next-candle-predictor.js";
+import { predictNextCandle, getM1CycleWindow, getM1AlertPhase, evaluateOpenBias, calculateEma, calculateBollingerBands, analyzeBbPureScalper, predictFromVisualCandles } from "./next-candle-predictor.js";
 
 const risingCandles = Array.from({length:24},(_,i)=>({epoch:i*60000,open:1.10000+i*.00010,high:1.10016+i*.00010,low:1.09998+i*.00010,close:1.10012+i*.00010}));
 const fallingCandles = Array.from({length:24},(_,i)=>({epoch:i*60000,open:1.10200-i*.00010,high:1.10202-i*.00010,low:1.10184-i*.00010,close:1.10188-i*.00010}));
@@ -55,6 +55,14 @@ test("cycle timing remains available for the M1 countdown while analysis is LIVE
  assert.equal(getM1CycleWindow(base+50_000).phase,"LIVE");
  assert.equal(getM1CycleWindow(base+55_000).phase,"LIVE");
  assert.equal(getM1CycleWindow(base+60_000).cycleId,getM1CycleWindow(base+60_000).cycleId);
+});
+test("M1 final analysis window is the last five seconds before the next candle",()=>{
+ assert.equal(getM1AlertPhase(10),"WATCH");
+ assert.equal(getM1AlertPhase(6),"WATCH");
+ assert.equal(getM1AlertPhase(5),"ANALYZE");
+ assert.equal(getM1AlertPhase(1),"ANALYZE");
+ assert.equal(getM1AlertPhase(0),"MONITOR");
+ assert.equal(getM1AlertPhase(11),"MONITOR");
 });
 test("current M1 price can still be compared with APK candle Open",()=>{
  const up=evaluateOpenBias({open:1.10000,price:1.10002,precision:5});
