@@ -68,7 +68,14 @@ class CandleCaptureService:Service(){
   val groups=mutableListOf<MutableList<Col>>();cols.forEach{c->val g=groups.lastOrNull();if(g!=null&&c.x-g.last().x<=3)g.add(c)else groups.add(mutableListOf(c))}
   groups.forEach{g->val color=g.groupingBy{it.color}.eachCount().maxByOrNull{it.value}?.key?:return@forEach;val same=g.filter{it.color==color};if(same.size<3)return@forEach
    val left=same.minOf{it.x};val right=same.maxOf{it.x};val top=same.minOf{it.top};val bottom=same.maxOf{it.bottom};if(bottom-top<2)return@forEach
-   out.put(JSONObject().put("x",(left+right)/2).put("xLeft",left).put("xRight",right).put("color",color).put("bodyTopY",top).put("bodyBottomY",bottom).put("openY",if(color=="GREEN")bottom else top).put("closeY",if(color=="GREEN")top else bottom).put("highY",top).put("lowY",bottom).put("bodyHeight",bottom-top))
+   // Extend the detected body to its same-color upper/lower wick inside this candle's columns.
+   var wickTop=top;var wickBottom=bottom
+   for(x in left..right)for(y in 0 until h){
+    val p=b.getPixel(x,y);val red=Color.red(p);val green=Color.green(p);val blue=Color.blue(p)
+    val sameColor=if(color=="GREEN")green>red*1.18&&green>blue*1.05&&green>65 else red>green*1.18&&red>blue*1.05&&red>70
+    if(sameColor){wickTop=minOf(wickTop,y);wickBottom=maxOf(wickBottom,y)}
+   }
+   out.put(JSONObject().put("x",(left+right)/2).put("xLeft",left).put("xRight",right).put("pixelWidth",right-left+1).put("color",color).put("bodyTopY",top).put("bodyBottomY",bottom).put("openY",if(color=="GREEN")bottom else top).put("closeY",if(color=="GREEN")top else bottom).put("highY",wickTop).put("lowY",wickBottom).put("bodyHeight",bottom-top))
   };return out
  }
  private fun upload(body:JSONObject){Thread{var c:HttpURLConnection?=null;try{val bytes=body.toString().toByteArray();c=(URL("$endpoint/api/vision/candle-frame").openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=3000;readTimeout=3000;doOutput=true;setRequestProperty("Content-Type","application/json");setRequestProperty("Authorization","Bearer $token")};c.outputStream.use{it.write(bytes)};android.util.Log.i("CandleAPK2","upload HTTP ${c.responseCode}")}catch(e:Exception){android.util.Log.w("CandleAPK2","upload failed ${e.message}")}finally{c?.disconnect();busy.set(false)}}.start()}
