@@ -148,7 +148,7 @@ class CaptureService : Service() {
             val rect = selectedRoi(fullBitmap)
             roiBitmap = Bitmap.createBitmap(fullBitmap, rect.left, rect.top, rect.width(), rect.height())
             fullBitmap.recycle()
-            val bitmap = roiBitmap
+            val bitmap = roiBitmap!!
             recognizer.process(InputImage.fromBitmap(bitmap, 0)).addOnSuccessListener { result ->
                 val chartLines = result.textBlocks.flatMap { it.lines }.filter { line ->
                     line.boundingBox != null
