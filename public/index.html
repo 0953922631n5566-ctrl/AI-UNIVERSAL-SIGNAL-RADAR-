@@ -11,7 +11,7 @@ header{display:flex;align-items:center;justify-content:space-between}.brand{font
 .badge{font-size:10px;font-weight:900;color:#ffc76b}.badge.live{color:#45e6ad}.market{display:flex;justify-content:space-between;align-items:center}.pair{font-size:18px;font-weight:900}.muted{font-size:9px;color:#91a4bf}.price{text-align:right;font-size:19px;font-weight:900;font-variant-numeric:tabular-nums}
 .radar{flex:1;min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid #2b405d;border-radius:17px;background:radial-gradient(circle,#172e49,#0d1726 70%);padding:18px}
 .signal{font-size:38px;font-weight:1000;letter-spacing:2px;margin:16px 0 8px;color:#ffc76b}.signal.CALL{color:#45e6ad;text-shadow:0 0 20px #45e6ad55}.signal.PUT{color:#ff647e;text-shadow:0 0 20px #ff647e55}
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:9px}.stats>div{border:1px solid #26364e;background:#111b2a;border-radius:13px;padding:10px}.stats b{display:block;font-size:13px;margin-top:5px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:9px}.stats>div{border:1px solid #26364e;background:#111b2a;border-radius:13px;padding:10px}.stats b{display:block;font-size:13px;margin-top:5px}.signal.CALL{color:#45e6ad}.signal.PUT{color:#ff647e}
 .note{font-size:11px;line-height:1.55;color:#c4d1e2;min-height:44px}
 button{border:0;border-radius:11px;background:#176fc2;color:white;font-size:12px;font-weight:900;padding:13px;width:100%}
 .footer{display:flex;justify-content:space-between;font-size:9px;color:#7387a2}
@@ -19,8 +19,8 @@ button{border:0;border-radius:11px;background:#176fc2;color:white;font-size:12px
 <main class="app">
 <header><div><div class="brand">◈ AI UNIVERSAL SIGNAL RADAR</div><div class="sub">OCR PRICE INPUT · TELEGRAM MINI APP</div></div><div id="status" class="badge">WAITING APK</div></header>
 <section class="market"><div><div class="muted">OCR MARKET · M1</div><div class="pair">EUR / USD</div><div class="muted">ANDROID SCREEN PRICE</div></div><div><div class="muted" style="text-align:right">LATEST REAL PRICE</div><div id="price" class="price">—</div><div id="age" class="muted">ยังไม่มีข้อมูล</div></div></section>
-<section class="radar"><div class="muted">LIVE OCR SIGNAL</div><div id="signal" class="signal">STANDBY</div><div id="regime" class="muted">รอราคาจริงจาก APK</div></section>
-<section class="stats"><div><div class="muted">OCR READINGS</div><b id="count">0 / 5</b></div><div><div class="muted">SOURCE</div><b>ANDROID APK</b></div><div><div class="muted">LAST RECEIVED</div><b id="received">—</b></div><div><div class="muted">REFRESH</div><b>2 วินาที</b></div></section>
+<section class="radar"><div class="muted">APK PRICE · M1 ORDER TIMING</div><div id="signal" class="signal">STANDBY</div><div id="regime" class="muted">รอราคาจริงจาก APK</div></section>
+<section class="stats"><div><div class="muted">APK PRICE READINGS</div><b id="count">0</b></div><div><div class="muted">SOURCE</div><b>ANDROID APK</b></div><div><div class="muted">LAST RECEIVED</div><b id="received">—</b></div><div><div class="muted">M1 เหลือเวลา</div><b id="candleTime">—</b><div class="muted" style="margin-top:7px">ORDER ค้าง</div><b id="holdTime">—</b></div></section>
 <section class="note" id="reason">ระบบจะไม่สร้างราคาเอง ไม่เรียก Twelve Data หรือ API ตลาดภายนอก และจะรอรับราคา OCR จาก APK เท่านั้น</section>
 <button id="refresh">ตรวจสถานะอีกครั้ง</button>
 <footer class="footer"><span>MANUAL ONLY · NO AUTO ORDERS</span><span id="footer">OCR NOT CONNECTED</span></footer>
@@ -36,8 +36,8 @@ function render(d){
  $('age').textContent=d.dataAgeSeconds==null?'ยังไม่มีข้อมูล':('ข้อมูลอายุ '+d.dataAgeSeconds+' วินาที');
  $('signal').textContent=d.signal||'STANDBY';
  $('signal').className='signal '+(d.signal==='CALL'||d.signal==='PUT'?d.signal:'');
- $('regime').textContent=d.regime||'STANDBY';
- $('count').textContent=(d.readingsLoaded||0)+' / '+(d.minimumReadings||5);
+ $('regime').textContent=d.watchScreen?(d.screenNotice||'เฝ้าระวังหน้าจอ'):(d.mode==='ORDER_SIGNAL'?'ORDER SIGNAL':(d.mode||d.regime||'STANDBY'));\n $('candleTime').textContent=d.remainingSecInCandle==null?'—':(d.remainingSecInCandle+' วินาที');\n $('holdTime').textContent=d.signalRemainingSec>0?(d.signalRemainingSec+' วินาที'):'—';
+ $('count').textContent=(d.readingsLoaded||0)+' / ';
  $('received').textContent=d.receivedAt?new Date(d.receivedAt).toLocaleTimeString('th-TH'):'—';
  $('reason').textContent=d.reason||'รอข้อมูล OCR';
  $('footer').textContent=live?'OCR CONNECTED':'OCR NOT CONNECTED';
