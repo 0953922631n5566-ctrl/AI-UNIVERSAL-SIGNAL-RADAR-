@@ -27,14 +27,20 @@ The APK must send an HTTPS POST to `/api/upload-screen`:
 - Duplicate same-price frames within one second are ignored.
 - No fallback/random price is generated.
 - A price older than 30 seconds causes STANDBY.
-- At least five distinct OCR readings are required before directional momentum is assessed. This is a simple short-term momentum heuristic, not a probability or proven trading strategy.
+- M1 candles are built from the APK capture timestamps; no Twelve Data or external market feed is used.
+- The Mini App shows a watch notice during the final 10–6 seconds, evaluates CALL/PUT during the final 5 seconds, and holds a confirmed direction for 30 seconds.
+- Order evaluation requires a recent APK reading (5 seconds or newer). If price direction is flat/unclear, the engine remains STANDBY rather than inventing a direction.
+- Direction uses candle open/close and the latest price ticks as a simple heuristic, not a probability or proven trading strategy.
 - Manual decision support only; no broker orders are placed.
 
 ## Endpoints
 - `GET /health`: service and OCR freshness status.
 - `GET /api/signal`: current OCR-derived state; does not fetch market data.
 - `POST /api/upload-screen`: accepts APK OCR price readings.
-- `GET /api/config`: server configuration.
+- `GET /api/config`: server configuration, including M1 timing windows.
+
+## M1 signal fields
+`GET /api/signal` also returns `mode`, `watchScreen`, `screenNotice`, `remainingSecInCandle`, `signalRemainingSec`, and the current `candle` OHLC snapshot. CALL/PUT is decision support only; no broker order is submitted.
 
 ## APK integration status
 This server deployment does not itself update the Android APK. The APK must POST OCR results to `/api/upload-screen`. Until that APK change is built and installed, the Mini App correctly remains WAITING APK / STANDBY.
