@@ -117,3 +117,26 @@ test("Yellow Box excludes merged-width and full-height segmentation artifacts",(
  assert.equal(result.detectedCandles,3);
  assert.equal(result.filteredCandles,2);
 });
+
+test("Yellow Box rejects body/wick geometry that extends beyond every ROI edge",()=>{
+ const outside=[
+  {...roiCandles[0],x:20,xLeft:18,xRight:22,pixelWidth:5,bodyHeight:20,highY:5},
+  {...roiCandles[1],x:40,xLeft:38,xRight:42,pixelWidth:5,bodyHeight:13,lowY:95}
+ ];
+ const result=predictFromVisualCandles({candles:outside,region:{left:10,top:10,right:50,bottom:90}});
+ assert.equal(result.detectedCandles,0);
+ assert.equal(result.status,"ROI_NO_CANDLES");
+});
+
+test("Yellow Box does not issue PUT when bullish in-box pressure conflicts with an upper wick",()=>{
+ const candles=[
+  {x:20,color:"GREEN",openY:70,closeY:35,highY:25,lowY:80,bodyHeight:35},
+  {x:40,color:"GREEN",openY:72,closeY:32,highY:22,lowY:82,bodyHeight:40},
+  {x:60,color:"GREEN",openY:68,closeY:30,highY:20,lowY:78,bodyHeight:38},
+  {x:80,color:"GREEN",openY:65,closeY:28,highY:10,lowY:78,bodyHeight:37}
+ ];
+ const result=predictFromVisualCandles({candles,region:{left:10,top:5,right:90,bottom:90}});
+ assert.equal(result.pressureRatio>0,true);
+ assert.notEqual(result.signal,"PUT");
+ assert.equal(result.setup,"DIRECTION_CONFLICT_WAIT");
+});
