@@ -89,7 +89,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
 
   <section class="lights">
     <div id="watchCard" class="light-card">
-      <i class="light"></i><div class="light-copy"><div class="light-title">ENTRY WINDOW · 25s</div><div id="watchDesc" class="light-desc">ตรวจจับจังหวะย่อตัวใน 25 วินาทีแรก</div></div>
+      <i class="light"></i><div class="light-copy"><div class="light-title">WATCH · 10s</div><div id="watchDesc" class="light-desc">เฝ้าระวังหน้าจอใน 10 วินาทีสุดท้าย</div></div>
     </div>
     <div id="orderCard" class="light-card">
       <i class="light"></i><div class="light-copy"><div class="light-title">ORDER · สัญญาณเข้า</div><div id="orderDesc" class="light-desc">รอสัญญาณ CALL / PUT</div></div>
@@ -118,7 +118,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
  const tg=window.Telegram&&window.Telegram.WebApp;
  if(tg){tg.ready();tg.expand();if(tg.setHeaderColor)tg.setHeaderColor("#07111d");if(tg.setBackgroundColor)tg.setBackgroundColor("#07111d");}
  const $=id=>document.getElementById(id);
- let soundOn=false,vibrateOn=true,audio=null,lastWatchCycle=null,lastOrderKey=null,lastState=null;
+ let soundOn=false,vibrateOn=true,audio=null,lastWatchCycle=null,lastOrderKey=null,lastState=null,activeOrderKey=null;
  let latestExpiry=null;
  const fmtTime=seconds=>String(Math.max(0,seconds)).padStart(2,"0")+"s";
  function ensureAudio(){if(!audio){const Ctx=window.AudioContext||window.webkitAudioContext;if(Ctx)audio=new Ctx();}if(audio&&audio.state==="suspended")audio.resume();return audio;}
@@ -170,29 +170,34 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   }
   const secs=Number.isFinite(Number(a.secondsToNextCandle))?Math.max(0,Number(a.secondsToNextCandle)):null;
   $("clock").textContent=secs===null?"—:—":fmtTime(secs);
-  const signal=a.signal||"WAIT",visible=!!a.signalVisible&&["CALL","PUT"].includes(signal)&&live;
-  const entryWindowOpen=d.entryWindowOpen===true||a.entryWindowOpen===true;
-  const watch=entryWindowOpen&&live,analyze=visible&&entryWindowOpen;
-  $("clock").className="clock"+(watch?" watch":analyze?" analyze":"");
-  $("clockCaption").textContent=analyze?"ยืนยันจังหวะย่อตัวแล้ว · ส่งสัญญาณทันที":watch?"กำลังตรวจจับจังหวะย่อ · 25 วินาทีแรก":"หมดช่วงเข้าออเดอร์ของแท่งนี้ · รอแท่งถัดไป";
-  setLight($("watchCard"),watch?"watch-on":"");
-  $("watchDesc").textContent=watch?"กำลังตรวจจับแรงส่งและจังหวะกลับตัว":"ปิดช่วงเข้าออเดอร์แล้ว · รอแท่ง M1 ถัดไป";
+  const signal=a.signal||"WAIT";
   const expiry=a.signalExpiresAt?Date.parse(a.signalExpiresAt):NaN;
+  const candidate=!!a.signalVisible&&["CALL","PUT"].includes(signal)&&live&&Number.isFinite(expiry)&&Date.now()<expiry;
+  const orderKey=candidate?(String(a.cycleId)+":"+signal):null;
+  const orderWasIssued=!!orderKey&&orderKey===activeOrderKey;
+  const orderInFinalFive=candidate&&secs!==null&&secs<=5;
+  const restoredActiveOrder=candidate&&Number.isFinite(expiry)&&Date.now()>=(expiry-30000);
+  const visible=!!(orderInFinalFive||orderWasIssued||restoredActiveOrder);
+  if(visible&&orderKey)activeOrderKey=orderKey;
+  const watch=live&&secs!==null&&secs<=10&&secs>5&&!visible;
+  $("clock").className="clock"+(watch?" watch":visible?" analyze":"");
+  $("clockCaption").textContent=visible?"ORDER · สัญญาณสำหรับแท่งถัดไป · ค้าง 30 วินาที":watch?"WATCH · เฝ้าระวังหน้าจอเท่านั้น · รอ 5 วินาทีสุดท้าย":"รอเข้าสู่ช่วงเฝ้าระวัง 10 วินาทีสุดท้าย";
+  setLight($("watchCard"),watch?"watch-on":"");
+  $("watchDesc").textContent=watch?"เฝ้าระวังหน้าจอเท่านั้น · ยังไม่มี ORDER": "เริ่มเตือนเมื่อเหลือ 10 วินาที · หยุดเมื่อเข้า 5 วินาทีสุดท้าย";
   const remaining=visible&&Number.isFinite(expiry)?Math.max(0,Math.ceil((expiry-Date.now())/1000)):0;
   const mode=visible?(signal==="CALL"?"order-call":"order-put"):"";
   setLight($("orderCard"),mode);
-  $("orderDesc").textContent=visible?(signal==="CALL"?"ไฟเขียวติด · CALL":"ไฟแดงติด · PUT"):"รอสัญญาณที่ผ่านเงื่อนไข";
+  $("orderDesc").textContent=visible?(signal==="CALL"?"ไฟเขียว · ORDER CALL · ค้าง 30 วินาที":"ไฟแดง · ORDER PUT · ค้าง 30 วินาที"):"รอการยืนยันใน 5 วินาทีสุดท้าย";
   $("signal").textContent=visible?signal:"WAIT";
   $("signal").className="order-signal"+(visible?(signal==="CALL"?" call":" put"):"");
   $("orderPanel").className="panel order-panel"+(visible&&signal==="PUT"?" put":"");
   $("orderSeconds").textContent=visible?fmtTime(remaining):"—";
-  $("progressBar").style.width=visible?(Math.min(100,remaining/5*100)+"%"):"0%";
+  $("progressBar").style.width=visible?(Math.min(100,remaining/30*100)+"%"):"0%";
   latestExpiry=visible?expiry:null;
   $("signalExpires").textContent=latestExpiry||"";
   if(watch&&a.cycleId!==lastWatchCycle){playWatch();vibrate([100,70,100],"warning");lastWatchCycle=a.cycleId;}
-  const orderKey=visible?(String(a.cycleId)+":"+signal):null;
-  if(orderKey&&orderKey!==lastOrderKey){playOrder(signal);vibrate([180,80,180,80,320],signal==="CALL"?"success":"warning");lastOrderKey=orderKey;}
-  if(!visible&&lastState==="ORDER")lastOrderKey=null;
+  if(visible&&orderKey&&orderKey!==lastOrderKey){playOrder(signal);vibrate([180,80,180,80,320],signal==="CALL"?"success":"warning");lastOrderKey=orderKey;}
+  if(!visible&&lastState==="ORDER"){lastOrderKey=null;activeOrderKey=null;}
   lastState=visible?"ORDER":watch?"WATCH":"MONITOR";
   const status=a.reason||"รอข้อมูลราคา APK";
   $("reason").innerHTML="<strong>สถานะ:</strong> "+String(status).replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
