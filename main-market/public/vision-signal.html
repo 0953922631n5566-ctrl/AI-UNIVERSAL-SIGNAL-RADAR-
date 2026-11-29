@@ -48,18 +48,20 @@ main{width:100%;max-width:440px;margin:0 auto;display:flex;flex-direction:column
  function tone(freq,duration,delay,gain){
   if(!soundOn)return;const ctx=ensureAudio();if(!ctx)return;
   const start=ctx.currentTime+(delay||0),osc=ctx.createOscillator(),amp=ctx.createGain();
-  osc.type="sine";osc.frequency.setValueAtTime(freq,start);amp.gain.setValueAtTime(.0001,start);
-  amp.gain.exponentialRampToValueAtTime(gain||.34,start+.018);
-  amp.gain.setValueAtTime(gain||.34,start+duration*.65);
+  osc.type="sine";osc.frequency.setValueAtTime(freq,start);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(80,freq*.985),start+duration);
+  amp.gain.setValueAtTime(.0001,start);
+  amp.gain.exponentialRampToValueAtTime(gain||.3,start+.035);
+  amp.gain.setValueAtTime(gain||.3,start+duration*.58);
   amp.gain.exponentialRampToValueAtTime(.0001,start+duration);
-  osc.connect(amp);amp.connect(ctx.destination);osc.start(start);osc.stop(start+duration+.03);
+  osc.connect(amp);amp.connect(ctx.destination);osc.start(start);osc.stop(start+duration+.04);
  }
- // WATCH: one clear, loud chime only; deliberately no vibration.
- function playWatch(){tone(1050,.48,0,.78);}
- // ORDER: extra-loud rapid burst, distinct for CALL/PUT.
+ // WATCH: a single rounded, modern notification chime at the 10-second boundary.
+ function playWatch(){tone(880,.42,0,.48);tone(1175,.52,.055,.28);}
+ // ORDER: a smooth but emphatic rapid six-note signature, unique to CALL/PUT.
  function playOrder(signal){
-  const f=signal==="CALL"?[880,1180,1480,1180,1480,1680]:[1480,1180,880,1180,880,720];
-  f.forEach((hz,i)=>tone(hz,.19,i*.21,.88));
+  const f=signal==="CALL"?[784,988,1175,988,1319,1568]:[1319,1175,988,1175,880,698];
+  f.forEach((hz,i)=>tone(hz,.17,i*.19,.43));
  }
  function vibrate(pattern,kind){
   if(!vibrateOn)return;
@@ -128,6 +130,7 @@ main{width:100%;max-width:440px;margin:0 auto;display:flex;flex-direction:column
   $("lampMainText").textContent=visible?signal:watch?"WATCH":live?"READY":"WAIT";
   $("lampSubText").textContent=visible?(signal==="CALL"?"เขียว · ขึ้น":"แดง · ลง"):watch?fmtTime(secs):live?fmtTime(secs):"NO FEED";
   $("signalHeadline").textContent=visible?(signal==="CALL"?"สัญญาณ ORDER: เขียว (CALL / ขึ้น)":"สัญญาณ ORDER: แดง (PUT / ลง)"):watch?"เฝ้าระวังหน้าจอ (10 วินาทีสุดท้าย)":live?"กำลังวิเคราะห์ราคาเรียลไทม์":"รอรับราคาสดจาก APK";
+  const remaining=visible?Math.max(0,Math.ceil((activeOrderExpiry-Date.now())/1000)):0;
   $("signalDetail").textContent=visible?("ค้างสัญญาณอีก "+remaining+" วินาที แล้วจะดับอัตโนมัติ"):watch?"จับตาดูกราฟเฉยๆ · เตรียมเข้าโซน 5 วินาทีสุดท้าย":live?("เหลือจบแท่ง M1 อีก "+(secs??0)+" วินาที"):"เชื่อมต่อ APK เพื่อรับราคาและเริ่มจับเวลาแท่ง M1";
   $("phaseDot").className=visible?(signal==="CALL"?"dot on":"dot red"):watch?"dot warn":live?"dot on":"dot";
   $("phaseLabel").textContent=visible?("โหมด: ORDER ("+remaining+"s)"):watch?"โหมด: เฝ้าระวัง":live?"โหมด: ปกติ":"โหมด: รอข้อมูล";
@@ -135,7 +138,6 @@ main{width:100%;max-width:440px;margin:0 auto;display:flex;flex-direction:column
   $("clockCaption").textContent=visible?"ORDER · สัญญาณสำหรับแท่งถัดไป · ค้าง 30 วินาที":watch?"WATCH · เฝ้าระวังหน้าจอเท่านั้น · รอ 5 วินาทีสุดท้าย":"รอเข้าสู่ช่วงเฝ้าระวัง 10 วินาทีสุดท้าย";
   setLight($("watchCard"),watch?"watch-on":"");
   $("watchDesc").textContent=watch?"เฝ้าระวังหน้าจอเท่านั้น · ยังไม่มี ORDER":"เริ่มเตือนเมื่อเหลือ 10 วินาที · หยุดเมื่อเข้า 5 วินาทีสุดท้าย";
-  const remaining=visible?Math.max(0,Math.ceil((activeOrderExpiry-Date.now())/1000)):0;
   const mode=visible?(signal==="CALL"?"order-call":"order-put"):"";
   setLight($("orderCard"),mode);
   $("orderDesc").textContent=visible?(signal==="CALL"?"ไฟเขียว · ORDER CALL · ค้าง 30 วินาที":"ไฟแดง · ORDER PUT · ค้าง 30 วินาที"):"รอการยืนยันใน 5 วินาทีสุดท้าย";
