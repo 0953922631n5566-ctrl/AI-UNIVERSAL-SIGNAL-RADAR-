@@ -43,3 +43,13 @@ test('does not emit an order from stale APK ticks', () => {
   const state = engine.getState(start + 55_500);
   assert.notEqual(state.signal, 'CALL');
 });
+
+test('waits through a neutral tick and signals when a later tick resolves direction', () => {
+  const engine = new BrokerPriceSignalEngine();
+  const start = 1_800_000_000_000;
+  engine.recordTick(1.1000, start + 1_000, start + 1_000);
+  engine.recordTick(1.1000, start + 55_000, start + 55_000);
+  assert.equal(engine.getState(start + 56_000).signal, 'STANDBY');
+  engine.recordTick(1.1001, start + 57_000, start + 57_000);
+  assert.equal(engine.getState(start + 57_000).signal, 'CALL');
+});
