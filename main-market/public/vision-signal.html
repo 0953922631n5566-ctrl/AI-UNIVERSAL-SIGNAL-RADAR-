@@ -160,7 +160,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
    $("priceState").style.color="#72edb5";
    const syncMs=Number(a.candleFeed?.syncDeltaMs??d.candleFeed?.syncDeltaMs);
    $("latency").textContent="ดีเลย์ "+(Number.isFinite(Number(d.captureLatencyMs))?d.captureLatencyMs+" ms":"กำลังวัด")+(Number.isFinite(syncMs)?" · Sync "+syncMs+" ms":"");
-   const pStatus=a.priceFeed?.status||d.priceFeed?.status||(priceLive?"LIVE":"WAIT");
+   const pStatus=a.priceFeed?.status||d.priceFeed?.status||(d.priceFeed?.status==="LIVE"?"LIVE":"WAIT");
    const cStatus=a.candleFeed?.status||d.candleFeed?.status||"NO_DATA";
    $("source").textContent="APK1 PRICE · "+pStatus+"  |  APK2 CANDLES · "+cStatus;
    $("updated").textContent="รับล่าสุด "+new Date(d.lastFrameAt||d.captureTime).toLocaleTimeString("th-TH");
