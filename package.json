@@ -1,7 +1,7 @@
 {
   "name": "ai-universal-signal-radar",
   "version": "3.0.0",
-  "description": "AI Universal Signal Radar - Android OCR price ingestion only",
+  "description": "AI Universal Broker Vision - Android APK numeric price ingestion and M1 signal timing",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
