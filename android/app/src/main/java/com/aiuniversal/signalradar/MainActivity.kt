@@ -3,8 +3,10 @@ package com.aiuniversal.signalradar
 import android.app.Activity
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.text.InputType
 import android.view.ViewGroup
 import android.widget.Button
@@ -18,6 +20,7 @@ import java.net.URL
 class MainActivity : Activity() {
     companion object {
         private const val CAPTURE_REQUEST = 4107
+        private const val OVERLAY_REQUEST = 4108
         private const val DEFAULT_ENDPOINT = "https://universal-broker-vision-api.onrender.com"
     }
 
@@ -34,8 +37,11 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("vision_config", MODE_PRIVATE)
         val pad = (20 * resources.displayMetrics.density).toInt()
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad) }
-        root.addView(TextView(this).apply { text = "UNIVERSAL BROKER VISION"; textSize = 22f; setPadding(0, 0, 0, pad / 2) })
-        root.addView(TextView(this).apply { text = "จับภาพหน้าจอโบรกเกอร์ อ่านราคาและแท่งเทียน แล้วส่งเข้า Telegram Mini App"; textSize = 14f })
+        root.addView(TextView(this).apply { text = "BROKER CANDLE VISION V3"; textSize = 22f; setPadding(0, 0, 0, pad / 2) })
+        root.addView(TextView(this).apply {
+            text = "วางกรอบครอบทั้งป้ายราคาและกราฟแท่งเทียน · วิเคราะห์เฉพาะในกรอบ"
+            textSize = 14f
+        })
         endpointInput = EditText(this).apply {
             hint = "Vision API URL"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI; setSingleLine(true)
             setText(prefs.getString("endpoint", DEFAULT_ENDPOINT))
@@ -44,12 +50,15 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply { text = "รอบจับภาพ (มิลลิวินาที) · แนะนำ 300"; textSize = 13f; setPadding(0, pad / 2, 0, 0) })
         intervalInput = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER; setSingleLine(true); setText(prefs.getLong("interval_ms", 300L).toString()) }
         root.addView(intervalInput)
-        status = TextView(this).apply { text = "พร้อมทำงาน · ใช้ราคาและภาพจาก APK เท่านั้น"; textSize = 15f; setPadding(0, pad, 0, pad / 2) }
-        startButton = Button(this).apply { text = "เริ่มจับภาพหน้าจอ" }
+        status = TextView(this).apply {
+            text = "พร้อมทำงาน · ใช้เฉพาะภาพในกรอบที่คุณกำหนด"
+            textSize = 15f; setPadding(0, pad, 0, pad / 2)
+        }
+        startButton = Button(this).apply { text = "เริ่มและกำหนดกรอบวิเคราะห์" }
         stopButton = Button(this).apply { text = "หยุดจับภาพ"; isEnabled = false }
         root.addView(status); root.addView(startButton); root.addView(stopButton)
         root.addView(TextView(this).apply {
-            text = "เมื่ออนุญาตจับภาพแล้ว ให้สลับไปหน้าโบรกเกอร์และเปิด Telegram Mini App ได้"
+            text = "หลังเริ่ม ให้ลากจุดจับ 4 มุมเพื่อปรับกรอบ และลากจุดกลางด้านบนเพื่อย้ายกรอบ จากนั้นสลับไปหน้าโบรกเกอร์ได้ พื้นที่นอกกรอบจะไม่ถูกส่งวิเคราะห์"
             textSize = 12f; setPadding(0, pad / 2, 0, 0)
         })
         setContentView(root)
@@ -62,6 +71,12 @@ class MainActivity : Activity() {
     }
 
     private fun enrollAndRequestCapture() {
+        if (!Settings.canDrawOverlays(this)) {
+            status.text = "กรุณาอนุญาตให้แสดงกรอบทับหน้าโบรกเกอร์"
+            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            startActivityForResult(intent, OVERLAY_REQUEST)
+            return
+        }
         val url = endpointInput.text.toString().trim().trimEnd('/')
         if (!url.startsWith("https://")) { status.text = "กรุณาใส่ Vision API URL ที่ขึ้นต้นด้วย https://"; return }
         val interval = intervalInput.text.toString().toLongOrNull()?.coerceIn(100L, 2000L) ?: 300L
@@ -95,6 +110,11 @@ class MainActivity : Activity() {
     @Deprecated("MediaProjection consent result")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == OVERLAY_REQUEST) {
+            if (Settings.canDrawOverlays(this)) enrollAndRequestCapture()
+            else { status.text = "ยังไม่ได้อนุญาตแสดงกรอบ"; startButton.isEnabled = true }
+            return
+        }
         if (requestCode != CAPTURE_REQUEST) return
         if (resultCode != Activity.RESULT_OK || data == null) {
             status.text = "ไม่ได้อนุญาตให้จับภาพหน้าจอ"; startButton.isEnabled = true; return
@@ -110,7 +130,8 @@ class MainActivity : Activity() {
         }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
-            status.text = "กำลังจับภาพต่อเนื่องทุก ${interval} ms · สลับไปหน้าโบรกเกอร์ได้"; stopButton.isEnabled = true
+            status.text = "เริ่มจับภาพแล้ว · กรอบสีเขียวปรับได้ 4 มุม · วิเคราะห์เฉพาะในกรอบ"
+            stopButton.isEnabled = true
         } catch (e: Exception) {
             status.text = "เริ่มบริการไม่สำเร็จ: ${e.message ?: e.javaClass.simpleName}"
             startButton.isEnabled = true; stopButton.isEnabled = false
