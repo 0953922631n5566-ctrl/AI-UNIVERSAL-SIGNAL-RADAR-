@@ -411,20 +411,68 @@ export function isWithinM1EarlyEntryWindow(elapsedSeconds) {
   return finite(elapsedSeconds) && Number(elapsedSeconds) >= 0 && Number(elapsedSeconds) <= 25;
 }
 
-/** User-defined final-five-second M1 direction rule. Uses only APK V1 price ticks. */
-export function evaluateM1TickDirection({ open, ticks }) {
+/** Multi-indicator M1 decision engine. Every input is derived from APK V1 price ticks. */
+export function evaluateM1TickDirection({ open, ticks, candles = [], precision = 5 }) {
   const series=(Array.isArray(ticks)?ticks:[]).filter(value=>finite(value)&&Number(value)>0).map(Number);
-  if(!finite(open)||Number(open)<=0||!series.length)
-    return {color:"OFF",order:"WAIT",label:"รอราคา",reason:"ยังไม่มีราคา APK V1 ที่ใช้วิเคราะห์"};
-  const recentTicks=series.slice(-3);
-  const average=recentTicks.reduce((sum,value)=>sum+value,0)/recentTicks.length;
-  const close=series.at(-1);
-  const diffFromOpen=close-Number(open);
-  if(diffFromOpen>0&&close>=average)
-    return {color:"GREEN",order:"CALL",label:"เขียว",reason:"ราคาอยู่เหนือราคาเปิดและรักษาแรงซื้อช่วงท้ายแท่ง"};
-  if(diffFromOpen<0&&close<=average)
-    return {color:"RED",order:"PUT",label:"แดง",reason:"ราคาอยู่ต่ำกว่าราคาเปิดและรักษาแรงขายช่วงท้ายแท่ง"};
-  return diffFromOpen>=0
-    ?{color:"GREEN",order:"CALL",label:"เขียว",reason:"ทิศทางสุทธิของแท่งอยู่ฝั่งบวก (เขียว)"}
-    :{color:"RED",order:"PUT",label:"แดง",reason:"ทิศทางสุทธิของแท่งอยู่ฝั่งลบ (แดง)"};
+  const valid=(Array.isArray(candles)?candles:[]).filter(c=>
+    c&&[c.open,c.high,c.low,c.close].every(finite)&&
+    Number(c.high)>=Math.max(Number(c.open),Number(c.close))&&
+    Number(c.low)<=Math.min(Number(c.open),Number(c.close))&&Number(c.high)>=Number(c.low)
+  ).slice(-100);
+  if(!finite(open)||Number(open)<=0||series.length<3||valid.length<5)
+    return {color:"OFF",order:"WAIT",label:"รอข้อมูล",reason:"ต้องสะสมราคา APK V1 อย่างน้อย 5 แท่ง M1 และ 3 tick ก่อนคำนวณสูตรใหม่",scoreCall:0,scorePut:0,availableIndicators:0};
+  const digits=Math.max(1,Math.min(10,Math.round(Number(precision)||5)));
+  const tickSize=10**(-digits);
+  const price=series.at(-1);
+  const closes=valid.map(c=>Number(c.close));
+  closes[closes.length-1]=price;
+  const ema5=calculateWarmupEma(closes,5);
+  const ema13=calculateWarmupEma(closes,13);
+  const emaDirection=ema5>ema13&&price>=ema5?"CALL":ema5<ema13&&price<=ema5?"PUT":"WAIT";
+
+  const macdValues=[];
+  for(let i=0;i<closes.length;i++){
+    const slice=closes.slice(0,i+1);
+    if(slice.length>=5)macdValues.push(calculateWarmupEma(slice,5)-calculateWarmupEma(slice,13));
+  }
+  const macdSignal=calculateWarmupEma(macdValues,4);
+  const macdLine=macdValues.at(-1);
+  const macdDirection=finite(macdLine)&&finite(macdSignal)
+    ?macdLine>macdSignal?"CALL":macdLine<macdSignal?"PUT":"WAIT":"WAIT";
+
+  const changes=closes.slice(-8).slice(1).map((v,i)=>v-closes.slice(-8)[i]);
+  const gains=changes.filter(v=>v>0).reduce((a,b)=>a+b,0);
+  const losses=changes.filter(v=>v<0).reduce((a,b)=>a-b,0);
+  const rsi=changes.length>=7?(losses===0?100:gains===0?0:100-(100/(1+gains/7)/(1))):null;
+  const rsiDirection=finite(rsi)?rsi>=52?"CALL":rsi<=48?"PUT":"WAIT":"WAIT";
+
+  const bands=calculateBollingerBands(closes,20,2);
+  const bbDirection=bands?price>bands.middle?"CALL":price<bands.middle?"PUT":"WAIT":"WAIT";
+  const recent=series.slice(-5);
+  const momentum=recent.at(-1)-recent[0];
+  const positiveSteps=recent.slice(1).filter((v,i)=>v>recent[i]).length;
+  const negativeSteps=recent.slice(1).filter((v,i)=>v<recent[i]).length;
+  const momentumDirection=Math.abs(momentum)>=tickSize*2&&positiveSteps>=2?"CALL"
+    :Math.abs(momentum)>=tickSize*2&&negativeSteps>=2?"PUT":"WAIT";
+
+  const votes=[emaDirection,macdDirection,rsiDirection,bbDirection,momentumDirection].filter(v=>v!=="WAIT");
+  const scoreCall=votes.filter(v=>v==="CALL").length;
+  const scorePut=votes.filter(v=>v==="PUT").length;
+  const availableIndicators=votes.length;
+  const requiredScore=Math.max(2,Math.ceil(availableIndicators*0.6));
+  const order=availableIndicators>=3&&scoreCall>=requiredScore&&scoreCall>scorePut?"CALL"
+    :availableIndicators>=3&&scorePut>=requiredScore&&scorePut>scoreCall?"PUT":"WAIT";
+  const indicators={ema5:Number(ema5.toFixed(digits)),ema13:Number(ema13.toFixed(digits)),
+    emaDirection,macdLine:finite(macdLine)?Number(macdLine.toFixed(digits+2)):null,
+    macdSignal:finite(macdSignal)?Number(macdSignal.toFixed(digits+2)):null,macdDirection,
+    rsi7:finite(rsi)?Number(rsi.toFixed(2)):null,rsiDirection,
+    bollinger:bands?{upper:Number(bands.upper.toFixed(digits)),middle:Number(bands.middle.toFixed(digits)),lower:Number(bands.lower.toFixed(digits))}:null,
+    bollingerDirection:bbDirection,momentum:Number(momentum.toFixed(digits)),momentumDirection};
+  const reason=order==="CALL"?"คะแนนฝั่งซื้อผ่านเกณฑ์จากอินดิเคเตอร์และแรงราคาที่คำนวณจาก APK V1 · CALL แท่งถัดไป"
+    :order==="PUT"?"คะแนนฝั่งขายผ่านเกณฑ์จากอินดิเคเตอร์และแรงราคาที่คำนวณจาก APK V1 · PUT แท่งถัดไป"
+    :"คะแนนยืนยันยังไม่ถึงเกณฑ์หรือสัญญาณหลายตัวขัดแย้งกัน · WAIT";
+  return {color:order==="CALL"?"GREEN":order==="PUT"?"RED":"OFF",order,
+    label:order==="CALL"?"เขียว":order==="PUT"?"แดง":"รอยืนยัน",reason,
+    scoreCall,scorePut,availableIndicators,requiredScore,indicators,
+    source:"APK_V1_PRICE_DERIVED_M1",target:"NEXT_M1_CANDLE",sampleCount:series.length};
 }
