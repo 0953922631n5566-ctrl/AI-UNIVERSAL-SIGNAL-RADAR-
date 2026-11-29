@@ -197,3 +197,12 @@ test("M1 manual entry window is open from second 0 through 25 only",()=>{
  assert.equal(isWithinM1EarlyEntryWindow(-1),false);
  assert.equal(isWithinM1EarlyEntryWindow(null),false);
 });
+
+test("M1 strategy falls back to APK short-term momentum CALL when no pullback is detected",()=>{
+ const result=analyzeIntrabarPullback({priceHistory:[1.10000,1.10001,1.10002,1.10003,1.10004,1.10005],price:1.10006,precision:5});
+ assert.equal(result.signal,"CALL");assert.equal(result.status,"MOMENTUM_FALLBACK_SIGNAL");
+});
+test("M1 strategy falls back to APK short-term momentum PUT when no pullback is detected",()=>{
+ const result=analyzeIntrabarPullback({priceHistory:[1.10006,1.10005,1.10004,1.10003,1.10002,1.10001],price:1.10000,precision:5});
+ assert.equal(result.signal,"PUT");assert.equal(result.status,"MOMENTUM_FALLBACK_SIGNAL");
+});
