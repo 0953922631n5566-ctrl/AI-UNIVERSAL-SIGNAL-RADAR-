@@ -1,5 +1,5 @@
 import express from "express";
-import { predictNextCandle, predictFromVisualCandles, getM1CycleWindow, getM1AlertPhase, analyzeIntrabarPullback } from "./next-candle-predictor.js";
+import { predictNextCandle, predictFromVisualCandles, getM1CycleWindow, getM1AlertPhase, createM1HeldSignal, getActiveM1HeldSignal, analyzeIntrabarPullback } from "./next-candle-predictor.js";
 import path from "node:path";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -167,13 +167,12 @@ function makeAnalysis() {
   // Emit only inside the final five seconds. Once created, keep the order visible
   // for 30 seconds even when the next M1 candle has already started.
   if(signalNow!=="WAIT"&&(!lastScalperAlert||nowMs>=lastScalperAlert.expiresAt)){
-    lastScalperAlert={signal:signalNow,cycleId:cycle.cycleId,triggeredAt:nowMs,expiresAt:nowMs+30000};
+    lastScalperAlert=createM1HeldSignal(signalNow,cycle.cycleId,nowMs,30000);
     signalTriggeredNow=true;
   }
-  if(lastScalperAlert&&nowMs>=lastScalperAlert.expiresAt)lastScalperAlert=null;
-  const activeScalperAlert=lastScalperAlert&&nowMs<lastScalperAlert.expiresAt?lastScalperAlert:null;
+  const activeScalperAlert=getActiveM1HeldSignal(lastScalperAlert,nowMs);
   const signal=signalNow!=="WAIT"?signalNow:(activeScalperAlert?.signal||"WAIT");
-  const signalRemainingSec=activeScalperAlert?Math.max(0,Math.ceil((activeScalperAlert.expiresAt-nowMs)/1000)):0;
+  const signalRemainingSec=activeScalperAlert?.remainingHoldSec||0;
   const reason=signalNow!=="WAIT"
     ?`ราคา APK 1 และรูปแบบแท่งเทียน APK 2 ยืนยันทิศทางเดียวกันในช่วงท้ายแท่ง · ${signalNow}`
     :activeScalperAlert?`สัญญาณ ORDER ${activeScalperAlert.signal} กำลังแสดง คงเหลือ ${signalRemainingSec} วินาที`
@@ -217,7 +216,7 @@ function makeAnalysis() {
       detectedCandles:candleFrame?.candles?.length||0,source:"APK2_CANDLE_ONLY"},
     signalConditions:{readablePrice:readable,priceSignal,candleSignal,signalsAgree,
       entryWindowOpen,watchScreen,target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
-      price:readable?price:null,strategy:"APK1_PRICE_AND_APK2_VISUAL_CONFIRMATION_M1_FIRST_25S",
+      price:readable?price:null,strategy:"APK1_PRICE_AND_APK2_VISUAL_CONFIRMATION_M1_FINAL_5S",
       source:"APK1_PLUS_APK2",passed:signal!=="WAIT"},
     reason,analyzedAt:new Date().toISOString(),
     note:"ราคาใช้จาก APK 1 เท่านั้น · แท่งเทียนใช้จาก APK 2 เท่านั้น · ต้องยืนยันทิศทางตรงกันและเวลาตรงกัน · WATCH 10–6 วินาทีสุดท้าย · ORDER 5–1 วินาทีสุดท้าย · ค้างสัญญาณ 30 วินาที · ไม่มีคำสั่งซื้อขายอัตโนมัติ"
