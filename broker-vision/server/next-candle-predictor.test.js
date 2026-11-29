@@ -170,3 +170,22 @@ test("Yellow Box does not issue PUT when bullish in-box pressure conflicts with 
  assert.notEqual(result.signal,"PUT");
  assert.equal(result.setup,"DIRECTION_CONFLICT_WAIT");
 });
+
+import { analyzeIntrabarPullback } from "./next-candle-predictor.js";
+
+test("M1 pullback strategy confirms CALL after an upward impulse and a downward retracement",()=>{
+ const result=analyzeIntrabarPullback({priceHistory:[1.10000,1.10003,1.10006,1.10004,1.10002,1.10003,1.10005],price:1.10006,precision:5});
+ assert.equal(result.signal,"CALL");assert.equal(result.status,"INTRABAR_PULLBACK_CONFIRMED");
+});
+test("M1 pullback strategy confirms PUT after a downward impulse and an upward bounce",()=>{
+ const result=analyzeIntrabarPullback({priceHistory:[1.10010,1.10007,1.10004,1.10006,1.10008,1.10007,1.10005],price:1.10004,precision:5});
+ assert.equal(result.signal,"PUT");assert.equal(result.status,"INTRABAR_PULLBACK_CONFIRMED");
+});
+test("M1 pullback strategy waits when the retracement has not reversed",()=>{
+ const result=analyzeIntrabarPullback({priceHistory:[1.10000,1.10003,1.10006,1.10004,1.10002,1.10001,1.10000],price:1.09999,precision:5});
+ assert.equal(result.signal,"WAIT");
+});
+test("M1 pullback strategy waits for enough current-candle APK samples",()=>{
+ const result=analyzeIntrabarPullback({priceHistory:[1.1,1.10001,1.10002],price:1.10003,precision:5});
+ assert.equal(result.signal,"WAIT");assert.equal(result.status,"PULLBACK_SAMPLES_INSUFFICIENT");
+});
