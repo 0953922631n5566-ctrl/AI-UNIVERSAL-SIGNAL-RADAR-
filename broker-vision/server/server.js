@@ -122,12 +122,15 @@ function makeAnalysis() {
   const chartCandles=priceCandles.slice(-100);
   const captureMs=finite(last.deviceTime)?Number(last.deviceTime):Date.parse(last.receivedAt);
   // Countdown uses the live server clock so OCR/upload processing time is not added to the timer.
-  const cycle=getM1CycleWindow(Date.now());
+  // Align the final signal window with the APK timestamp used to build M1 candles.
+  const cycle=getM1CycleWindow(captureMs);
   const alertPhase=cycle.secondsToNextCandle<=10&&cycle.secondsToNextCandle>=5?"WATCH"
     :cycle.secondsToNextCandle<=4&&cycle.secondsToNextCandle>=1?"ANALYZE":"MONITOR";
+  const currentCandle=chartCandles.at(-1);
   const prediction=predictNextCandle({
     candles:chartCandles,
     price:readable?price:null,
+    currentCandleOpen:currentCandle?.open??null,
     priceHistory:recent.map(frame=>Number(frame.price))
   });
   const visualPrediction=predictFromVisualCandles({candles:last.candles,region:last.candleRegion,lookback:last.candleLookback??100,price:readable?price:null});
@@ -135,7 +138,6 @@ function makeAnalysis() {
   // keep the system on WAIT instead of falling back to whole-chart price indicators.
   const useVisualCandles=false;
   const selectedPrediction=useVisualCandles?visualPrediction:prediction;
-  const currentCandle=chartCandles.at(-1);
   const signalNow=alertPhase==="ANALYZE"&&["CALL","PUT"].includes(prediction.signal)?prediction.signal:"WAIT";
   if(signalNow!=="WAIT"&&lastScalperAlert?.cycleId!==cycle.cycleId){
     lastScalperAlert={signal:signalNow,cycleId:cycle.cycleId,expiresAt:Date.now()+30000};
