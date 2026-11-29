@@ -28,7 +28,7 @@ test("returns WAIT when price is exactly on EMA5",()=>{
 test("waits when EMA5 direction conflicts with both M1 price confirmations",()=>{
  const result=predictNextCandle({candles:risingCandles,price:1.10240,currentCandleOpen:1.10250});
  assert.equal(result.signal,"WAIT");
- assert.equal(result.setup,"PRICE_MOMENTUM_NOT_CONFIRMED");
+ assert.equal(result.setup,"PRICE_CONFIRMATION_CONFLICT");
  assert.equal(result.source,"APK_CAPTURED_PRICE_OHLC");
 });
 test("confirms CALL when EMA5 and at least one M1 price confirmation agree",()=>{
