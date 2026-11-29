@@ -145,14 +145,15 @@ function makeAnalysis() {
   const captureDeltaMs=candleFrame&&finite(candleFrame.deviceTime)
     ?Math.abs(Number(candleFrame.deviceTime)-captureMs):Infinity;
   const candleFresh=Number.isFinite(candleAgeMs)&&candleAgeMs>=0&&candleAgeMs<=5000;
-  const streamsSynchronized=Number.isFinite(captureDeltaMs)&&captureDeltaMs<=2500;
+  const sameM1Cycle=Boolean(candleFrame&&finite(candleFrame.deviceTime)&&Math.floor(Number(candleFrame.deviceTime)/60000)===cycle.cycleId);
+  const streamsSynchronized=Number.isFinite(captureDeltaMs)&&captureDeltaMs<=2500&&sameM1Cycle;
   const candleReady=Boolean(candleFrame&&candleFresh&&streamsSynchronized);
   const visualPrediction=candleReady
     ?predictFromVisualCandles({candles:candleFrame.candles,
       region:{left:0,top:0,right:candleFrame.width,bottom:candleFrame.height},
       lookback:candleFrame.candles.length,price:readable?price:null})
     :{signal:"WAIT",status:!candleFrame?"APK2_NOT_CONNECTED":!candleFresh?"APK2_STALE":"APK_STREAMS_OUT_OF_SYNC",
-      reason:!candleFrame?"รอภาพแท่งเทียนจาก APK 2":!candleFresh?"ภาพแท่งเทียนจาก APK 2 เก่าเกิน 5 วินาที":"เวลาภาพ APK 1 และ APK 2 ต่างกันเกิน 2.5 วินาที",
+      reason:!candleFrame?"รอภาพแท่งเทียนจาก APK 2":!candleFresh?"ภาพแท่งเทียนจาก APK 2 เก่าเกิน 5 วินาที":!sameM1Cycle?"ภาพ APK 1 และ APK 2 อยู่คนละรอบแท่ง M1":"เวลาภาพ APK 1 และ APK 2 ต่างกันเกิน 2.5 วินาที",
       detectedCandles:0,analyzedCandles:0,latestCandleState:"UNCONFIRMED",source:"APK2_CANDLE_ROI"};
   const entryWindowOpen=isWithinM1EarlyEntryWindow(cycle.elapsedSeconds);
   const priceSignal=["CALL","PUT"].includes(prediction.signal)?prediction.signal:"WAIT";
@@ -196,7 +197,7 @@ function makeAnalysis() {
       source:"APK1_PRICE_ONLY",price},
     candleFeed:{status:!candleFrame?"NO_DATA":!candleFresh?"STALE":!streamsSynchronized?"OUT_OF_SYNC":"LIVE",
       ageMs:Number.isFinite(candleAgeMs)?Math.round(candleAgeMs):null,
-      syncDeltaMs:Number.isFinite(captureDeltaMs)?Math.round(captureDeltaMs):null,
+      syncDeltaMs:Number.isFinite(captureDeltaMs)?Math.round(captureDeltaMs):null,sameM1Cycle,
       receivedAt:candleFrame?.receivedAt||null,deviceTime:candleFrame?.deviceTime||null,
       detectedCandles:candleFrame?.candles?.length||0,source:"APK2_CANDLE_ONLY"},
     signalConditions:{readablePrice:readable,priceSignal,candleSignal,signalsAgree,
