@@ -53,7 +53,7 @@ header{padding:4px 2px 12px}
 .countdown-card span{font-size:11px;color:#a4b8c6}
 .countdown-card b{font-size:25px;font-weight:850;color:#f2c96d;font-variant-numeric:tabular-nums}
 .alert-enable{margin-top:2px;border-radius:14px;padding:13px;font-size:12px}
-.chart-panel,.details,.note{display:none!important}
+.chart-panel{display:block!important}.details,.note{display:none!important}
 .metrics{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .metric{padding:9px 10px;border-radius:12px}
 .metric span{font-size:8px;letter-spacing:.04em}
@@ -63,7 +63,7 @@ header{padding:4px 2px 12px}
 </style></head>
 <body><main>
 <header><div class="brand"><div class="mark">◈</div><div><b>UNIVERSAL BROKER VISION</b><small>APK YELLOW BOX · CANDLE-ONLY ANALYSIS</small></div></div><div id="api" class="api">CONNECTING</div></header>
-<section class="panel market"><div class="tag">LIVE PRICE · READ FROM BROKER SCREEN</div><div id="pair" class="pair">UNKNOWN</div><div id="tf" class="tf">UNKNOWN</div><div class="price-label">BROKER PRICE</div><div id="price" class="price">—</div><div id="age" class="price-meta">รอภาพจาก APK Broker Vision</div></section>
+<section class="panel market"><div class="tag">LIVE PRICE · READ FROM BROKER SCREEN</div><div id="pair" class="pair">UNKNOWN</div><div id="tf" class="tf">UNKNOWN</div><div id="priceLabel" class="price-label">BROKER PRICE</div><div id="price" class="price">—</div><div id="age" class="price-meta">รอภาพจาก APK Broker Vision</div></section>
 <section class="panel chart-panel"><div class="chart-heading"><span>LIVE M1 CANDLES · APK OHLC · pinch zoom / drag เลื่อนกราฟ</span><div class="chart-controls"><b id="chartLive">WAITING</b><button id="zoomOut" type="button" aria-label="ซูมออก">−</button><button id="zoomIn" type="button" aria-label="ซูมเข้า">+</button><button id="chartReset" type="button" aria-label="รีเซ็ตกราฟ">↺</button></div></div><div class="chart-viewport"><canvas id="priceChart" role="img" aria-label="กราฟแท่งเทียน M1 ที่สร้างจากราคาจริงซึ่ง APK จับได้"></canvas><div id="chartPlaceholder" class="chart-placeholder">รอราคาจริงจาก APK เพื่อสร้างแท่งเทียน M1</div></div></section>
 <button id="alerts" class="alert-enable" type="button">เปิดเสียง + สั่นแจ้งเตือน</button>
 <section class="panel signal-panel"><div class="signal-label">สัญญาณแท่งถัดไป · NEXT M1</div><div id="signalLamp" class="signal-lamp wait"><span></span></div><div id="signal" class="signal wait">WAIT</div><div id="reason" class="reason">รอข้อมูลราคาจริงจาก APK</div><div class="countdown-card"><span>แท่ง M1 ปิดใน</span><b id="countdown">—</b></div></section>
@@ -207,10 +207,10 @@ $("alerts").addEventListener("click",async()=>{
 function paint(d){
  window.__lastVisionData=d;
  const a=d.analysis||{},p=a.nextCandlePrediction||{},online=d.connected===true;
- const chartFrameKey=String(d.receivedFrames??d.lastFrameAt??"");
- if(chartFrameKey!==lastChartFrame){lastChartFrame=chartFrameKey;updateBrokerChart(d);}
  const frameFresh=online&&d.frameFresh===true;
  lastFrameFresh=frameFresh;
+ const chartFrameKey=String(d.receivedFrames??d.lastFrameAt??"");
+ if(chartFrameKey!==lastChartFrame){lastChartFrame=chartFrameKey;updateBrokerChart(d);}
  $("chartLive").textContent=frameFresh?"LIVE":d.lastFrameAt?"STALE":"WAITING";
  const trustedPrediction=frameFresh&&["APK_CAPTURED_PRICE_OHLC","APK_YELLOW_BOX_CANDLE_PIXELS"].includes(p.source);
  const phase=trustedPrediction?(a.phase||d.phase||"LIVE"):"WAITING";
@@ -229,7 +229,12 @@ function paint(d){
  $("api").textContent=frameFresh?"APK LIVE":online?"API ONLINE · WAIT FRAME":"VISION OFFLINE";
  $("pair").textContent=d.symbol||"UNKNOWN";$("tf").textContent=d.timeframe||"UNKNOWN";
  const precision=Number.isInteger(d.pricePrecision)?Math.max(1,Math.min(10,d.pricePrecision)):6;
- $("price").textContent=fmt(d.price,precision);$("candleOpen").textContent=fmt(a.currentCandleOpen,precision);
+ const latestPriceCandle=Array.isArray(d.priceCandles)?d.priceCandles.at(-1):null;
+ const shownPrice=d.price!==null&&d.price!==undefined&&Number.isFinite(Number(d.price))?Number(d.price):
+  latestPriceCandle&&Number.isFinite(Number(latestPriceCandle.close))?Number(latestPriceCandle.close):null;
+ $("price").textContent=fmt(shownPrice,precision);
+ $("priceLabel").textContent=frameFresh?"LIVE BROKER PRICE":"LAST CAPTURED PRICE · STALE";
+ $("candleOpen").textContent=fmt(a.currentCandleOpen,precision);
  const latencyParts=[];
  if(Number.isFinite(d.ocrLatencyMs))latencyParts.push("OCR "+Math.round(d.ocrLatencyMs)+"ms");
  if(Number.isFinite(d.captureLatencyMs))latencyParts.push("ส่งถึง API "+Math.round(d.captureLatencyMs)+"ms");
@@ -245,8 +250,6 @@ function paint(d){
  $("confirmedCount").textContent=Number(d.detectedCandles||0);
  $("analyzedCount").textContent=Number(d.analyzedCandles||0);
  $("filteredCount").textContent=Number(d.filteredCandles||0);
- $("frames").textContent=Number(d.receivedFrames||0);
- $("livePriceMetric").textContent=fmt(d.price,precision);
  $("analysisStatus").textContent=a.status||"WAITING";
  $("sampleCount").textContent=Number(d.analyzedCandles||0);
  const diag=d.priceDiagnostics||{};
