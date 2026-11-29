@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { predictNextCandle, getM1CycleWindow, getM1AlertPhase, evaluateOpenBias, calculateEma, calculateBollingerBands, analyzeBbPureScalper, predictFromVisualCandles } from "./next-candle-predictor.js";
+import { predictNextCandle, getM1CycleWindow, getM1AlertPhase, evaluateOpenBias, calculateEma, calculateBollingerBands, analyzeBbPureScalper, predictFromVisualCandles, evaluateM1TickDirection } from "./next-candle-predictor.js";
 
 const risingCandles = Array.from({length:24},(_,i)=>({epoch:i*60000,open:1.10000+i*.00010,high:1.10016+i*.00010,low:1.09998+i*.00010,close:1.10012+i*.00010}));
 const fallingCandles = Array.from({length:24},(_,i)=>({epoch:i*60000,open:1.10200-i*.00010,high:1.10202-i*.00010,low:1.10184-i*.00010,close:1.10188-i*.00010}));
@@ -216,4 +216,22 @@ test("M1 strategy falls back to APK short-term momentum CALL when no pullback is
 test("M1 strategy falls back to APK short-term momentum PUT when no pullback is detected",()=>{
  const result=analyzeIntrabarPullback({priceHistory:[1.10006,1.10005,1.10004,1.10003,1.10002,1.10001],price:1.10000,precision:5});
  assert.equal(result.signal,"PUT");assert.equal(result.status,"MOMENTUM_FALLBACK_SIGNAL");
+});
+
+
+test("new APK V1 multi-indicator engine confirms aligned bullish M1 data",()=>{
+ const result=evaluateM1TickDirection({open:1.10240,ticks:[1.10248,1.10249,1.10250,1.10251],candles:risingCandles,precision:5});
+ assert.equal(result.order,"CALL");assert.equal(result.color,"GREEN");
+ assert.ok(result.scoreCall>=result.requiredScore);assert.equal(result.source,"APK_V1_PRICE_DERIVED_M1");
+ assert.ok(Number.isFinite(result.indicators.ema5));assert.ok(Number.isFinite(result.indicators.ema13));
+ assert.ok(Number.isFinite(result.indicators.rsi7));
+});
+test("new APK V1 multi-indicator engine confirms aligned bearish M1 data",()=>{
+ const result=evaluateM1TickDirection({open:1.09960,ticks:[1.09952,1.09951,1.09950,1.09949],candles:fallingCandles,precision:5});
+ assert.equal(result.order,"PUT");assert.equal(result.color,"RED");
+ assert.ok(result.scorePut>=result.requiredScore);
+});
+test("new APK V1 multi-indicator engine waits for insufficient price history",()=>{
+ const result=evaluateM1TickDirection({open:1.1,ticks:[1.1,1.10001,1.10002],candles:risingCandles.slice(0,4),precision:5});
+ assert.equal(result.order,"WAIT");assert.equal(result.color,"OFF");
 });
