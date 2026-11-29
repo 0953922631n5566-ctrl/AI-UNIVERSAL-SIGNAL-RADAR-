@@ -25,6 +25,7 @@ import java.net.URL
 import java.nio.ByteBuffer
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class CaptureService:Service() {
  companion object {
@@ -316,7 +317,8 @@ class CaptureService:Service() {
  }
  private fun upload(payload:JSONObject,source:Bitmap){
   if(!uploading.compareAndSet(false,true)){busy.set(false);return}
-  // Keep a diagnostic screenshot occasionally, but avoid JPEG/base64 work on every live price frame.
+  // The exact same ROI frame feeds both API streams: price/OCR and visual candles.
+  // The backend synchronizes these two records using the identical deviceTime.
   val now=System.currentTimeMillis()
   if(now-lastImageUploadAt>=5000L){
    try{
@@ -330,26 +332,58 @@ class CaptureService:Service() {
      payload.put("imageMimeType","image/jpeg").put("imageBase64",Base64.encodeToString(jpeg,Base64.NO_WRAP))
      lastImageUploadAt=now
     }
-   }catch(e:Exception){android.util.Log.w("BrokerVision","Optional chart image encoding failed: ${e.message}")}
+   }catch(e:Exception){android.util.Log.w("BrokerVision","Optional ROI image encoding failed: ${e.message}")}
   }
-  Thread{
-   var c:HttpURLConnection?=null
-   try{
-    val body=payload.toString().toByteArray(Charsets.UTF_8)
-    c=(URL("$endpoint/api/vision/frame").openConnection() as HttpURLConnection).apply{
-     requestMethod="POST";connectTimeout=2500;readTimeout=2500;doOutput=true;useCaches=false
-     setRequestProperty("Content-Type","application/json");setRequestProperty("Authorization","Bearer $token")
-     setFixedLengthStreamingMode(body.size)
+
+  val candlePayload=JSONObject()
+   .put("captureSource","APK2_CANDLE_ONLY")
+   .put("width",payload.optInt("width"))
+   .put("height",payload.optInt("height"))
+   .put("deviceTime",payload.optLong("deviceTime"))
+   .put("sessionId","broker-candle-vision-v3")
+   .put("frameId",payload.optLong("deviceTime").toString())
+   .put("candles",payload.optJSONArray("candles")?:JSONArray())
+   .put("candleRegion",payload.optJSONObject("candleRegion")?:JSONObject())
+   .put("roiBoundsOnScreen",payload.optJSONObject("roiBoundsOnScreen")?:JSONObject())
+
+  val requests=listOf(
+   "$endpoint/api/vision/frame" to payload.toString(),
+   "$endpoint/api/vision/candle-frame" to candlePayload.toString()
+  )
+  val remaining=AtomicInteger(requests.size)
+  requests.forEachIndexed{index,item->
+   Thread{
+    try{
+     postJson(item.first,item.second,if(index==0)"price/OCR" else "visual-candle")
+    }finally{
+     if(remaining.decrementAndGet()==0){
+      uploading.set(false)
+      busy.set(false)
+     }
     }
-    c.outputStream.use{it.write(body)}
-    val code=c.responseCode
-    val stream=if(code in 200..299)c.inputStream else c.errorStream
-    val response=stream?.bufferedReader()?.use{it.readText()}.orEmpty()
-    if(code in 200..299)android.util.Log.i("BrokerVision","Frame accepted HTTP $code: $response")
-    else android.util.Log.w("BrokerVision","Frame rejected HTTP $code: $response")
-   }catch(e:Exception){android.util.Log.w("BrokerVision","Upload failed: ${e.message}")}
-   finally{c?.disconnect();uploading.set(false);busy.set(false)}
-  }.start()
+   }.start()
+  }
+ }
+
+ private fun postJson(url:String,json:String,label:String){
+  var c:HttpURLConnection?=null
+  try{
+   val body=json.toByteArray(Charsets.UTF_8)
+   c=(URL(url).openConnection() as HttpURLConnection).apply{
+    requestMethod="POST";connectTimeout=2500;readTimeout=2500;doOutput=true;useCaches=false
+    setRequestProperty("Content-Type","application/json")
+    setRequestProperty("Authorization","Bearer $token")
+    setFixedLengthStreamingMode(body.size)
+   }
+   c.outputStream.use{it.write(body)}
+   val code=c.responseCode
+   val stream=if(code in 200..299)c.inputStream else c.errorStream
+   val response=stream?.bufferedReader()?.use{it.readText()}.orEmpty()
+   if(code in 200..299)android.util.Log.i("BrokerVision","$label frame accepted HTTP $code: $response")
+   else android.util.Log.w("BrokerVision","$label frame rejected HTTP $code: $response")
+  }catch(e:Exception){
+   android.util.Log.w("BrokerVision","$label upload failed: ${e.message}")
+  }finally{c?.disconnect()}
  }
  /** Tear down every object owned by one capture run before starting another run. */
  private fun stopCaptureSession(){
