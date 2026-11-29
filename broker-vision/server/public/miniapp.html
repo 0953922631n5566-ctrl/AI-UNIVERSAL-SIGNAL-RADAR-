@@ -98,7 +98,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
 
   <section id="orderPanel" class="panel order-panel">
     <div><div class="order-name">NEXT CANDLE SIGNAL</div><div id="signal" class="order-signal">WAIT</div></div>
-    <div class="order-time"><div id="orderSeconds" class="order-seconds">—</div><small>วินาทีที่ไฟ ORDER คงอยู่</small></div>
+    <div class="order-time"><div id="orderSeconds" class="order-seconds">—</div><small>ค้างสัญญาณสูงสุด 30 วินาที</small></div>
     <div style="display:none" id="signalExpires"></div>
   </section>
   <div class="progress"><i id="progressBar"></i></div>
@@ -170,7 +170,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   $("clock").className="clock"+(watch?" watch":analyze?" analyze":"");
   $("clockCaption").textContent=watch?"WATCH · เตรียมพร้อม ยังไม่วิเคราะห์":analyze?"กำลังประมวลผลราคาเพื่อแท่งถัดไป":"ระบบติดตามราคาแบบต่อเนื่อง";
   setLight($("watchCard"),watch?"watch-on":"");
-  $("watchDesc").textContent=watch?"ไฟเหลืองติด · เฝ้าระวังเท่านั้น":"เริ่มเตือนเมื่อเหลือ 10 วินาที";
+  $("watchDesc").textContent=watch?"ไฟเหลืองติด · เฝ้าระวังเท่านั้น":"เริ่มเตือนเมื่อเหลือ 10 วินาที (ยังไม่ส่ง Order)";
   const signal=a.signal||"WAIT",visible=!!a.signalVisible&&["CALL","PUT"].includes(signal)&&live;
   const expiry=a.signalExpiresAt?Date.parse(a.signalExpiresAt):NaN;
   const remaining=visible&&Number.isFinite(expiry)?Math.max(0,Math.ceil((expiry-Date.now())/1000)):0;
@@ -185,7 +185,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   latestExpiry=visible?expiry:null;
   $("signalExpires").textContent=latestExpiry||"";
   if(watch&&a.cycleId!==lastWatchCycle){playWatch();vibrate([100,70,100],"warning");lastWatchCycle=a.cycleId;}
-  const orderKey=visible?(String(a.cycleId)+":"+signal):null;
+  const orderKey=visible?(String(a.signalTriggeredAt||a.signalCycleId||a.cycleId)+":"+signal):null;
   if(orderKey&&orderKey!==lastOrderKey){playOrder(signal);vibrate([180,80,180,80,320],signal==="CALL"?"success":"warning");lastOrderKey=orderKey;}
   if(!visible&&lastState==="ORDER")lastOrderKey=null;
   lastState=visible?"ORDER":watch?"WATCH":"MONITOR";
