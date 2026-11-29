@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/universal-broker-vision-android-20261128
+      - feature/broker-price-only-fast-capture-20261129
     paths:
       - "broker-vision/android/**"
       - ".github/workflows/broker-vision-apk.yml"
