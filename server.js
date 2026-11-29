@@ -1,5 +1,6 @@
 const express = require('express');
 const path = require('path');
+const { BrokerPriceSignalEngine } = require('./src/broker-price-signal-engine');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -12,6 +13,7 @@ app.use(express.json({ limit: '256kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // OCR is the only market-price source. No provider API, generated price, or fallback feed.
+const m1Engine = new BrokerPriceSignalEngine();
 let priceHistory = [];
 let lastUploadAt = null;
 let lastUploadSource = null;
@@ -49,18 +51,25 @@ function getSignal() {
   if (!fresh) {
     return {
       ...base,
+      mode: 'WAITING_FOR_APK', watchScreen: false, remainingSecInCandle: null,
+      signalExpiresAt: null, signalRemainingSec: 0, candle: null,
       apiStatus: 'waiting',
       feedStatus: 'STALE_OR_MISSING',
       reason: latest ? 'ราคาจาก APK เก่าเกิน 30 วินาที · หยุดออกสัญญาณ' : 'ยังไม่ได้รับราคาจาก APK OCR'
     };
   }
 
-  // OCR price extraction is not chart perception. Keep all directional outputs
-  // disabled until a real perception + decision model has been configured and evaluated.
+  // M1 timing and direction are derived only from timestamped APK price readings.
+  const timing = m1Engine.getState(now);
   return {
     ...base,
-    signal: 'STANDBY',
-    reason: 'รับราคา OCR แล้ว แต่ยังไม่มี perception และ decision model ที่ผ่านการประเมิน · ปิด CALL/PUT ไว้'
+    ...timing,
+    signal: timing.signal,
+    regime: timing.mode,
+    reason: timing.reason,
+    source: 'ANDROID_APK_PRICE_ONLY',
+    manualOnly: true,
+    automaticBrokerOrders: false
   };
 }
 app.get('/health', (_req, res) => {
@@ -121,6 +130,7 @@ app.post('/api/upload-screen', (req, res) => {
     return res.json({ status: 'duplicate_ignored', price: price.toFixed(5), readingsLoaded: priceHistory.length });
   }
   priceHistory.push(item);
+  m1Engine.recordTick(price, parsedTimestamp, receivedAt);
   if (priceHistory.length > MAX_HISTORY) priceHistory = priceHistory.slice(-MAX_HISTORY);
   lastUploadAt = receivedAt;
   lastUploadTimestamp = parsedTimestamp;
@@ -138,7 +148,9 @@ app.get('/api/config', (_req, res) => res.json({
   manualOnly: true, automaticBrokerOrders: false,
   staleAfterSeconds: MAX_AGE_MS / 1000,
   minimumReadings: MIN_POINTS,
-  refreshIntervalSeconds: REFRESH_SECONDS
+  refreshIntervalSeconds: REFRESH_SECONDS,
+  signalTiming: { candleSeconds: 60, watchFromSeconds: 10, orderFromSeconds: 5, holdSeconds: 30 },
+  priceSource: 'ANDROID_APK_ONLY'
 }));
 
 app.listen(PORT, () => {
