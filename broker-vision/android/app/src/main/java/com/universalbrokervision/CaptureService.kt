@@ -130,11 +130,12 @@ class CaptureService:Service() {
   var full:Bitmap?=null
   var roi:Bitmap?=null
   try{
-   full=toBitmap(image)
+   val capturedBitmap=toBitmap(image)
+   full=capturedBitmap
    image.close()
-   val region=PriceRegionOverlay.cropRect(this,full.width,full.height)
-   roi=Bitmap.createBitmap(full,region.left,region.top,region.width(),region.height())
-   val frameBitmap=full
+   val region=PriceRegionOverlay.cropRect(this,capturedBitmap.width,capturedBitmap.height)
+   roi=Bitmap.createBitmap(capturedBitmap,region.left,region.top,region.width(),region.height())
+   val frameBitmap=capturedBitmap
    val roiBitmap=roi
    recognizer.process(InputImage.fromBitmap(roiBitmap,0)).addOnSuccessListener{result->
     try{
