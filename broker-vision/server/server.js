@@ -120,9 +120,11 @@ function makeAnalysis() {
     recent.unshift(rawPriceSamples[i]);
   }
   const chartCandles=priceCandles.slice(-100);
+  // Align the M1 countdown and signal window to the APK capture clock.
+  // Using the Render server clock here can shift CALL/PUT into the wrong candle
+  // when the broker/device clock differs from the backend clock.
   const captureMs=finite(last.deviceTime)?Number(last.deviceTime):Date.parse(last.receivedAt);
-  // Countdown uses the live server clock so OCR/upload processing time is not added to the timer.
-  const cycle=getM1CycleWindow(Date.now());
+  const cycle=getM1CycleWindow(captureMs);
   const alertPhase=cycle.secondsToNextCandle<=10&&cycle.secondsToNextCandle>=6?"WATCH"
     :cycle.secondsToNextCandle<=5&&cycle.secondsToNextCandle>=1?"ANALYZE":"MONITOR";
   const prediction=predictNextCandle({
