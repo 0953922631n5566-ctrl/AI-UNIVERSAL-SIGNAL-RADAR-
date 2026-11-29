@@ -9,16 +9,16 @@ test("calculates EMA5 using the standard smoothing factor",()=>{
  assert.ok(Math.abs(calculateEma([1,2,3,4,5],5)-3)<1e-10);
  assert.ok(Math.abs(calculateEma([1,2,3,4,5,6],5)-4)<1e-10);
 });
-test("emits CALL directly when current APK price is above EMA5",()=>{
+test("emits CALL when EMA5 and M1 price confirmations agree",()=>{
  const result=predictNextCandle({candles:risingCandles,price:1.10252});
  assert.equal(result.signal,"CALL");assert.equal(result.source,"APK_CAPTURED_PRICE_OHLC");
- assert.ok(result.price>result.ema5);assert.equal(result.setup,"PRICE_ABOVE_EMA5");
+ assert.ok(result.price>result.ema5);assert.equal(result.setup,"EMA5_BULLISH_WITH_PRICE_CONFIRMATION");
  assert.equal("score" in result,false);assert.equal("confidence" in result,false);assert.equal("ema20" in result,false);
 });
-test("emits PUT directly when current APK price is below EMA5",()=>{
+test("emits PUT when EMA5 and M1 price confirmations agree",()=>{
  const result=predictNextCandle({candles:fallingCandles,price:1.09948});
  assert.equal(result.signal,"PUT");assert.ok(result.price<result.ema5);
- assert.equal(result.setup,"PRICE_BELOW_EMA5");
+ assert.equal(result.setup,"EMA5_BEARISH_WITH_PRICE_CONFIRMATION");
 });
 test("returns WAIT when price is exactly on EMA5",()=>{
  const previousEma5=calculateEma(risingCandles.slice(0,-1).map(c=>c.close),5);
