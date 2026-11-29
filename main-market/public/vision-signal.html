@@ -212,7 +212,7 @@ function paint(d){
  const frameFresh=online&&d.frameFresh===true;
  lastFrameFresh=frameFresh;
  $("chartLive").textContent=frameFresh?"LIVE":d.lastFrameAt?"STALE":"WAITING";
- const trustedPrediction=frameFresh&&p.source==="APK_CAPTURED_PRICE_OHLC";
+ const trustedPrediction=frameFresh&&["APK_CAPTURED_PRICE_OHLC","APK_YELLOW_BOX_CANDLE_PIXELS"].includes(p.source);
  const phase=trustedPrediction?(a.phase||d.phase||"LIVE"):"WAITING";
  const cycleKey=String(a.cycleId??d.cycleId??"unknown");
  if(cycleKey!==latchedCycle){latchedCycle=cycleKey;latchedSignal="";lastSignalKey="";}
