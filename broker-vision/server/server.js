@@ -105,7 +105,7 @@ function updatePriceCandle(frame) {
 let lastScalperAlert = null;
 
 function makeAnalysis() {
-  const last=[...frames].reverse().find(frame=>finite(frame.price)&&Number(frame.price)>0);
+  const last=frames.at(-1);
   const candleFrame=candleFrames.at(-1)||null;
   if(!last)return {signal:"WAIT",phase:"WAITING",status:"NO_PRICE_FROM_APK1",
     reason:"ยังไม่มีราคาสดจาก APK 1",priceFeed:{status:"NO_DATA"},candleFeed:{status:candleFrame?"RECEIVED":"NO_DATA"},
@@ -118,6 +118,10 @@ function makeAnalysis() {
       source:"APK1_PRICE_PLUS_APK2_CANDLES"};
   const price=Number(last.price);
   const readable=finite(price)&&price>0;
+  if(!readable)return {signal:"WAIT",phase:"LIVE",status:"PRICE_UNREADABLE",
+    reason:"APK 1 ส่งภาพล่าสุดมาแต่ยังอ่านราคาไม่ได้ · WAIT",
+    priceFeed:{status:"UNREADABLE"},candleFeed:{status:candleFrames.length?"RECEIVED":"NO_DATA"},
+    price:null,source:"APK1_PRICE_PLUS_APK2_CANDLES"};
   const captureMs=finite(last.deviceTime)?Number(last.deviceTime):Date.parse(last.receivedAt);
   const cycle=getM1CycleWindow(captureMs);
   const cycleSamples=frames.slice(-240).filter(frame=>
@@ -183,7 +187,7 @@ function makeAnalysis() {
     candleCount:visualPrediction.detectedCandles||0,priceCandleCount:chartCandles.length,
     priceSamples:recent.length,calibratedCandles:prediction.sampleCount||0,
     signalEligible:entryWindowOpen&&activeSignal,
-    nextCandlePrediction:{...prediction,signal:signalNow,source:"APK1_PRICE_PLUS_APK2_CANDLE_CONFIRMATION"},
+    nextCandlePrediction:{...prediction,source:"APK1_PRICE_PLUS_APK2_CANDLE_CONFIRMATION"},
     visualCandlePrediction:visualPrediction,candleLookback:candleFrame?.candles?.length||0,
     latestCandleState:visualPrediction.latestCandleState||"UNCONFIRMED",
     ema5:null,priceCandles:chartCandles,visualCandles:candleFrame?.candles||[],
@@ -243,7 +247,7 @@ app.get("/api/vision/chart-image", (_req,res)=>{
 });
 app.get("/api/vision/miniapp", (_req,res)=>{
   res.setHeader("Cache-Control","no-store, no-cache, max-age=0, must-revalidate");
-  const last=[...frames].reverse().find(frame=>finite(frame.price)&&Number(frame.price)>0);
+  const last=frames.at(-1);
   const candleLast=candleFrames.at(-1)||null;
   const analysis=makeAnalysis();
   const visual=analysis.visualCandlePrediction||{};
