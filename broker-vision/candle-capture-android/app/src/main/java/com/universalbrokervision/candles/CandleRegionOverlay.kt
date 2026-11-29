@@ -19,7 +19,7 @@ class CandleRegionOverlay(private val context:Context){
  fun show(){
   if(!Settings.canDrawOverlays(context)||view!=null)return
   val w=(prefs.getFloat("w",.72f)*sw).toInt().coerceIn(140,sw);val h=(prefs.getFloat("h",.58f)*sh).toInt().coerceIn(100,sh)
-  val p=WindowManager.LayoutParams(w,h,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.LEFT;x=(prefs.getFloat("x",.14f)*sw).toInt().coerceIn(0,sw-w);y=(prefs.getFloat("y",.18f)*sh).toInt().coerceIn(0,sh-h)}
+  val p=WindowManager.LayoutParams(w,h,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_SECURE,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.LEFT;x=(prefs.getFloat("x",.14f)*sw).toInt().coerceIn(0,sw-w);y=(prefs.getFloat("y",.18f)*sh).toInt().coerceIn(0,sh-h)}
   val v=RegionView(context);wm.addView(v,p);params=p;view=v
  }
  fun remove(){view?.let{try{wm.removeView(it)}catch(_:Exception){}};view=null;params=null}
