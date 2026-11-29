@@ -350,11 +350,31 @@ export function analyzeIntrabarPullback({ priceHistory, price, precision = 5 }) 
       }
     }
   }
-  if (!best) return {
-    signal: "WAIT", status: "PULLBACK_NOT_CONFIRMED",
-    reason: "ยังไม่พบรูปแบบแรงส่ง–ย่อตัว–กลับทิศที่ยืนยันด้วยราคา 2 จุดล่าสุด",
-    sampleCount: samples.length, tickSize: tick, source: "APK_CAPTURED_PRICE_ONLY"
-  };
+  if (!best) {
+    // Practical fallback: when a clean pullback pattern is absent, use short-term
+    // APK price momentum so the system is not silent throughout the entry window.
+    const lookbackStart = Math.max(0, last - 3);
+    const momentum = samples[last] - samples[lookbackStart];
+    const d1 = samples[last - 1] - samples[last - 2];
+    const d2 = samples[last] - samples[last - 1];
+    const aligned = momentum > 0 ? (d1 > 0 || d2 > 0) : (d1 < 0 || d2 < 0);
+    if (Math.abs(momentum) >= minMove && aligned) {
+      const signal = momentum > 0 ? "CALL" : "PUT";
+      return {
+        signal, status: "MOMENTUM_FALLBACK_SIGNAL", target: "NEXT_M1_CANDLE",
+        reason: signal === "CALL"
+          ? "ไม่พบจังหวะย่อชัดเจน ใช้โมเมนตัมราคาจาก APK ระยะสั้น · CALL"
+          : "ไม่พบจังหวะย่อชัดเจน ใช้โมเมนตัมราคาจาก APK ระยะสั้น · PUT",
+        momentum, sampleCount: samples.length, tickSize: tick,
+        source: "APK_CAPTURED_PRICE_ONLY"
+      };
+    }
+    return {
+      signal: "WAIT", status: "PULLBACK_NOT_CONFIRMED",
+      reason: "ราคา APK ยังไม่มีทิศทางชัดพอสำหรับสัญญาณ",
+      sampleCount: samples.length, tickSize: tick, source: "APK_CAPTURED_PRICE_ONLY"
+    };
+  }
   return {
     ...best, status: "INTRABAR_PULLBACK_CONFIRMED",
     target: "NEXT_M1_CANDLE",
