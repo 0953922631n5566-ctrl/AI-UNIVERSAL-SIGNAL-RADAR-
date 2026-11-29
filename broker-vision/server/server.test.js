@@ -88,7 +88,7 @@ test("vision API guards uploads and emits price-only signals without instrument 
   assert.equal(typeof miniState.captureTime,"string","Mini App exposes the original APK capture timestamp");
   assert.equal(typeof miniState.captureLatencyMs,"number","Mini App exposes measured capture-to-server latency when clocks are aligned");
   assert.equal(miniState.ocrLatencyMs,42,"Mini App exposes APK OCR processing latency");
-  assert.equal(miniState.analysis.nextCandlePrediction.signal,"WAIT");
+  assert.equal(miniState.analysis.nextCandlePrediction.signal,"CALL","Mini App forwards the early momentum prediction even after the entry window closes");
   assert.equal(miniState.priceCandles.length,1);
   assert.equal(miniState.chartSource,"APK_CAPTURED_PRICE_OHLC");
   assert.equal(miniState.analysis.signal,"WAIT","Mini App uses APK price and chart ROI data");
