@@ -1,5 +1,5 @@
 import express from "express";
-import { getM1CycleWindow, getM1AlertPhase, createM1HeldSignal, getActiveM1HeldSignal, analyzeIntrabarPullback } from "./next-candle-predictor.js";
+import { getM1CycleWindow, getM1AlertPhase, evaluateM1TickDirection } from "./next-candle-predictor.js";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 
@@ -75,25 +75,14 @@ function updatePriceCandle(frame) {
 }
 
 const heldSignals = new Map();
-function evaluateOrderDirection(candle) {
-  const recentTicks=candle.ticks.slice(-3);
-  const average=recentTicks.reduce((sum,value)=>sum+value,0)/recentTicks.length;
-  const diffFromOpen=candle.close-candle.open;
-  if(diffFromOpen>0&&candle.close>=average)
-    return {color:"GREEN",order:"CALL",label:"เขียว",reason:"ราคาอยู่เหนือราคาเปิดและรักษาแรงซื้อช่วงท้ายแท่ง"};
-  if(diffFromOpen<0&&candle.close<=average)
-    return {color:"RED",order:"PUT",label:"แดง",reason:"ราคาอยู่ต่ำกว่าราคาเปิดและรักษาแรงขายช่วงท้ายแท่ง"};
-  return diffFromOpen>=0
-    ?{color:"GREEN",order:"CALL",label:"เขียว",reason:"ทิศทางสุทธิของแท่งอยู่ฝั่งบวก (เขียว)"}
-    :{color:"RED",order:"PUT",label:"แดง",reason:"ทิศทางสุทธิของแท่งอยู่ฝั่งลบ (แดง)"};
-}
+
 function processOrderTick(frame) {
   const candle=priceCandles.at(-1);
   if(!candle||!finite(frame.price)||!finite(frame.deviceTime))return;
   const cycle=getM1CycleWindow(Number(frame.deviceTime));
   const remaining=cycle.secondsToNextCandle;
   if(remaining>0&&remaining<=5&&!candle.signalSentInThisCandle){
-    const evaluated=evaluateOrderDirection(candle);
+    const evaluated=evaluateM1TickDirection({open:candle.open,ticks:candle.ticks});
     candle.signalSentInThisCandle=true;
     heldSignals.set(frame.symbol||"UNKNOWN",{
       symbol:frame.symbol||"UNKNOWN",color:evaluated.color,order:evaluated.order,
