@@ -1,5 +1,5 @@
 import express from "express";
-import { predictNextCandle, predictFromVisualCandles, getM1CycleWindow, evaluateOpenBias } from "./next-candle-predictor.js";
+import { predictNextCandle, predictFromVisualCandles, getM1CycleWindow, getM1AlertPhase, evaluateOpenBias } from "./next-candle-predictor.js";
 import path from "node:path";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -124,8 +124,7 @@ function makeAnalysis() {
   // Countdown uses the live server clock so OCR/upload processing time is not added to the timer.
   // Align the final signal window with the APK timestamp used to build M1 candles.
   const cycle=getM1CycleWindow(captureMs);
-  const alertPhase=cycle.secondsToNextCandle<=10&&cycle.secondsToNextCandle>=5?"WATCH"
-    :cycle.secondsToNextCandle<=4&&cycle.secondsToNextCandle>=1?"ANALYZE":"MONITOR";
+  const alertPhase=getM1AlertPhase(cycle.secondsToNextCandle);
   const currentCandle=chartCandles.at(-1);
   const prediction=predictNextCandle({
     candles:chartCandles,
@@ -171,7 +170,7 @@ function makeAnalysis() {
       detectedCandles:visualPrediction.detectedCandles||0,passed:signalNow!=="WAIT"
     },
     reason,analyzedAt:new Date().toISOString(),
-    note:"APK price only · ใช้ราคา OCR จาก APK สร้าง OHLC M1 และ EMA5 · WATCH ที่ 10 วินาที · วิเคราะห์ที่ 4 วินาทีสุดท้าย · ค้างไฟ ORDER 30 วินาที · ไม่มีคำสั่งซื้อขายอัตโนมัติ"
+    note:"APK price only · ใช้ราคา OCR จาก APK สร้าง OHLC M1 และ EMA5 · WATCH ที่ 10–6 วินาที · วิเคราะห์และตัดสินใจที่ 5 วินาทีสุดท้าย · ค้างไฟ ORDER 30 วินาที · ไม่มีคำสั่งซื้อขายอัตโนมัติ"
   };
 }
 
