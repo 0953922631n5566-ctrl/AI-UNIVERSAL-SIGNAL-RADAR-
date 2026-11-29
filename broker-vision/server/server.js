@@ -1,20 +1,15 @@
 import express from "express";
-import { predictNextCandle, predictFromVisualCandles, getM1CycleWindow, getM1AlertPhase, createM1HeldSignal, getActiveM1HeldSignal, analyzeIntrabarPullback } from "./next-candle-predictor.js";
-import path from "node:path";
+import { getM1CycleWindow, getM1AlertPhase, createM1HeldSignal, getActiveM1HeldSignal, analyzeIntrabarPullback } from "./next-candle-predictor.js";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 const API_TOKEN = process.env.VISION_API_TOKEN || "";
 const MAX_FRAMES = 240;
 const frames = []; // APK1: live numeric price only
-const candleFrames = []; // APK2: visual candle ROI only
 const MAX_CANDLE_FRAMES = 120;
 const priceCandles = [];
 let lastPriceScale = null;
-let latestFrameImage = null;
-const STORAGE_DIR = process.env.VISION_STORAGE_DIR || "";
 const enrollAttempts = new Map();
 const activeEnrollments = new Map();
 const DEVICE_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
@@ -58,29 +53,6 @@ function summarize(items) {
     ? (delta>0 ? "CALL" : "PUT") : "WAIT";
   return { direction, priceChange:delta, tickSize:tick, directionalConsistency:Math.round(dominance*100),
     reason:direction==="WAIT"?"ราคาเคลื่อนไหวยังไม่ถึงอย่างน้อย 1 tick หรือทิศทางยังไม่สม่ำเสมอ":`ราคาเคลื่อนไหวต่อเนื่องในทิศทาง ${direction}` };
-}
-async function persistLatestFrame(frame, image) {
-  if (!STORAGE_DIR) return;
-  await mkdir(STORAGE_DIR, { recursive: true });
-  await writeFile(path.join(STORAGE_DIR, "latest-frame.jpg"), Buffer.from(image.base64, "base64"));
-  await writeFile(path.join(STORAGE_DIR, "latest-frame.json"), JSON.stringify({ ...frame, image: undefined }));
-}
-async function restoreLatestFrame() {
-  if (!STORAGE_DIR) return;
-  try {
-    const [bytes, metadata] = await Promise.all([
-      readFile(path.join(STORAGE_DIR, "latest-frame.jpg")),
-      readFile(path.join(STORAGE_DIR, "latest-frame.json"), "utf8")
-    ]);
-    const frame = JSON.parse(metadata);
-    frame.receivedAt = frame.receivedAt || new Date().toISOString();
-    frames.push(frame);
-    updatePriceCandle(frame);
-    latestFrameImage = { mimeType: "image/jpeg", base64: bytes.toString("base64") };
-    console.log("Restored latest Broker Vision frame from persistent storage");
-  } catch (error) {
-    if (error.code !== "ENOENT") console.error("Could not restore latest frame:", error.message);
-  }
 }
 function updatePriceCandle(frame) {
   if (!finite(frame?.price) || Number(frame.price) <= 0 || !finite(frame?.deviceTime)) return;
@@ -267,5 +239,4 @@ app.post("/api/vision/frame", auth, (req,res)=>{
 });
 app.get("/api/vision/snapshot", auth, (_req,res)=>res.json({ok:true,analysis:makeAnalysis(),priceFrames:frames.slice(-20),candleFrames:[]}));
 app.get("/api/vision/status", auth, (_req,res)=>res.json({ok:true,priceFrames:frames.length,candleFrames:0,lastPriceFrame:frames.at(-1)?.receivedAt||null,lastCandleFrame:null,analysis:makeAnalysis()}));
-await restoreLatestFrame();
 app.listen(PORT,"0.0.0.0",()=>console.log(`Universal Broker Vision API listening on ${PORT}; persistent storage ${STORAGE_DIR ? "enabled" : "not configured"}`));
