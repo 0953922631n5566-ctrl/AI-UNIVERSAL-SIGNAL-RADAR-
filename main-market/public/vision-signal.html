@@ -113,6 +113,11 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
 
   <section id="reason" class="panel reason"><strong>สถานะระบบ:</strong> รอรับราคาตัวเลขจาก APK เท่านั้น</section>
 </main>
+<div hidden>
+<div id="priceState"></div><div id="latency"></div><div id="source"></div><div id="updated"></div><div id="clockCaption"></div>
+<div id="watchCard"></div><div id="watchDesc"></div><div id="orderCard"></div><div id="orderDesc"></div>
+<div id="orderPanel"></div><div id="signal"></div><div id="orderSeconds"></div><div id="signalExpires"></div><div id="progressBar"></div><div id="reason"></div>
+</div>
 <script>
 (()=>{
  const tg=window.Telegram&&window.Telegram.WebApp;
@@ -148,7 +153,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   $("vibrateButton").classList.toggle("active",vibrateOn);
   if(vibrateOn)vibrate([80,50,80],"heavy");
  };
- function setConnection(live){$("connection").classList.toggle("live",live);$("connectionText").textContent=live?"APK LIVE":"รอราคา APK";}
+ function setConnection(live){$("connection").classList.toggle("live",live);$("connectionText").textContent=live?"APK LIVE":"รอราคา APK";$("feedDot").className=live?"dot on":"dot";}
  function setLight(card,mode){card.className="light-card"+(mode?" "+mode:"");}
  function render(d){
   const a=d.analysis||{},live=d.ok!==false&&d.frameFresh===true&&Number.isFinite(Number(d.price))&&Number(d.price)>0;
@@ -162,10 +167,15 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
    $("latency").textContent="ดีเลย์ "+(Number.isFinite(Number(d.captureLatencyMs))?d.captureLatencyMs+" ms":"กำลังวัด")+(Number.isFinite(syncMs)?" · Sync "+syncMs+" ms":"");
    const pStatus=a.priceFeed?.status||d.priceFeed?.status||(d.priceFeed?.status==="LIVE"?"LIVE":"WAIT");
    const cStatus=a.candleFeed?.status||d.candleFeed?.status||"NO_DATA";
+   $("apk1Dot").className=pStatus==="LIVE"?"dot on":"dot";
+   $("apk1Label").textContent="APK1: "+pStatus;
+   $("apk2Dot").className=cStatus==="LIVE"?"dot on":(cStatus==="WAIT"?"dot warn":"dot");
+   $("apk2Label").textContent="CANDLES: "+cStatus;
+   $("delayLabel").textContent=Number.isFinite(Number(d.captureLatencyMs))?"ดีเลย์ "+d.captureLatencyMs+" ms":"ดีเลย์ —";
    $("source").textContent="APK1 PRICE · "+pStatus+"  |  APK2 CANDLES · "+cStatus;
    $("updated").textContent="รับล่าสุด "+new Date(d.lastFrameAt||d.captureTime).toLocaleTimeString("th-TH");
   }else{
-   $("price").textContent="—";$("priceState").textContent="ไม่มีราคาสด";$("priceState").style.color="#ff8a99";
+   $("price").textContent="—";$("apk1Dot").className="dot";$("apk2Dot").className="dot";$("apk1Label").textContent="APK1: WAIT";$("apk2Label").textContent="CANDLES: WAIT";$("delayLabel").textContent="ดีเลย์ —";$("priceState").textContent="ไม่มีราคาสด";$("priceState").style.color="#ff8a99";
    $("latency").textContent="ดีเลย์ —";$("source").textContent="APK1 PRICE · WAIT  |  APK2 CANDLES · WAIT";$("updated").textContent="รอข้อมูลจาก APK";
   }
   const secs=Number.isFinite(Number(a.secondsToNextCandle))?Math.max(0,Number(a.secondsToNextCandle)):null;
@@ -191,6 +201,13 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   const visible=!!activeOrderSignal&&live&&Date.now()<activeOrderExpiry;
   const signal=visible?activeOrderSignal:"WAIT";
   const watch=live&&secs!==null&&secs<=10&&secs>5&&!visible;
+  $("masterBeacon").className="master-beacon"+(visible?(signal==="CALL"?" mode-green":" mode-red"):watch?" mode-watch":"");
+  $("lampMainText").textContent=visible?signal:watch?"WATCH":live?"READY":"WAIT";
+  $("lampSubText").textContent=visible?(signal==="CALL"?"เขียว · ขึ้น":"แดง · ลง"):watch?fmtTime(secs):live?fmtTime(secs):"NO FEED";
+  $("signalHeadline").textContent=visible?(signal==="CALL"?"สัญญาณ ORDER: เขียว (CALL / ขึ้น)":"สัญญาณ ORDER: แดง (PUT / ลง)"):watch?"เฝ้าระวังหน้าจอ (10 วินาทีสุดท้าย)":live?"กำลังวิเคราะห์ราคาเรียลไทม์":"รอรับราคาสดจาก APK";
+  $("signalDetail").textContent=visible?("ค้างสัญญาณอีก "+remaining+" วินาที แล้วจะดับอัตโนมัติ"):watch?"จับตาดูกราฟเฉยๆ · เตรียมเข้าโซน 5 วินาทีสุดท้าย":live?("เหลือจบแท่ง M1 อีก "+(secs??0)+" วินาที"):"เชื่อมต่อ APK เพื่อรับราคาและเริ่มจับเวลาแท่ง M1";
+  $("phaseDot").className=visible?(signal==="CALL"?"dot on":"dot red"):watch?"dot warn":live?"dot on":"dot";
+  $("phaseLabel").textContent=visible?("โหมด: ORDER ("+remaining+"s)"):watch?"โหมด: เฝ้าระวัง":live?"โหมด: ปกติ":"โหมด: รอข้อมูล";
   $("clock").className="clock"+(watch?" watch":visible?" analyze":"");
   $("clockCaption").textContent=visible?"ORDER · สัญญาณสำหรับแท่งถัดไป · ค้าง 30 วินาที":watch?"WATCH · เฝ้าระวังหน้าจอเท่านั้น · รอ 5 วินาทีสุดท้าย":"รอเข้าสู่ช่วงเฝ้าระวัง 10 วินาทีสุดท้าย";
   setLight($("watchCard"),watch?"watch-on":"");
