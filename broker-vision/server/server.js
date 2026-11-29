@@ -213,6 +213,8 @@ app.get("/api/vision/chart-image", (_req,res)=>{
 app.get("/api/vision/miniapp", (_req,res)=>{
   res.setHeader("Cache-Control","no-store, no-cache, max-age=0, must-revalidate");
   const last=frames.at(-1);
+  const analysis=makeAnalysis();
+  const visual=analysis.visualCandlePrediction||{};
   const receivedAtMs=last?Date.parse(last.receivedAt):NaN;
   const rawCaptureLatencyMs=last&&finite(last.deviceTime)?receivedAtMs-Number(last.deviceTime):NaN;
   const captureLatencyMs=Number.isFinite(rawCaptureLatencyMs)&&rawCaptureLatencyMs>=0&&rawCaptureLatencyMs<=10000?Math.round(rawCaptureLatencyMs):null;
@@ -220,13 +222,20 @@ app.get("/api/vision/miniapp", (_req,res)=>{
     captureTime:last&&finite(last.deviceTime)?new Date(Number(last.deviceTime)).toISOString():null,
     captureLatencyMs,ocrLatencyMs:last?.ocrLatencyMs??null,
     symbol:last?.symbol||"UNKNOWN",timeframe:last?.timeframe||"UNKNOWN",
-    price:last?.price??null,pricePrecision:last?.pricePrecision??null,candleCount:makeAnalysis().candleCount||0,
+    price:last?.price??null,pricePrecision:last?.pricePrecision??null,
+    candleCount:analysis.candleCount||0,
+    roiCandleCount:visual.roiCandleCount??0,
+    detectedCandles:visual.detectedCandles??0,
+    analyzedCandles:visual.analyzedCandles??0,
+    filteredCandles:visual.filteredCandles??0,
+    rawDetectedCandles:visual.rawDetectedCandles??0,
+    candleDetectionStatus:visual.status||"WAITING_FOR_APK_FRAME",
     candleLookback:last?.candleLookback??5,visualCandles:last?.candles||[],
-    visualCandlePrediction:makeAnalysis().visualCandlePrediction,latestCandleState:makeAnalysis().latestCandleState,
-    priceCandles:priceCandles.slice(-100),chartSource:makeAnalysis().chartSource,
+    visualCandlePrediction:visual,latestCandleState:analysis.latestCandleState,
+    priceCandles:priceCandles.slice(-100),chartSource:analysis.chartSource,
     priceDiagnostics:last?{ocrLineCount:last.ocrLineCount??null,priceCandidateCount:last.priceCandidateCount??null,
       axisPriceCount:last.axisPriceCount??null,priceReadStatus:last.priceReadStatus??"UNKNOWN"}:null,
-    analysis:makeAnalysis()});
+    analysis});
 });
 app.get("/api/vision/public", (_req,res)=>{
   const last=frames.at(-1);
