@@ -64,7 +64,7 @@ test("vision API guards uploads and emits price-only signals without instrument 
     assert.equal(last.imageReceived,i===3,"screenshot bytes are optional and the latest test frame includes one");
   }
   assert.equal(last.analysis.nextCandlePrediction.signal,"WAIT","only one minute candle is available in this fast API test");
-  assert.equal(last.analysis.nextCandlePrediction.status,"EMA5_HISTORY_INSUFFICIENT");
+  assert.equal(last.analysis.nextCandlePrediction.status,"PULLBACK_SAMPLES_INSUFFICIENT");
   assert.equal(last.analysis.priceCandles.length,1);
   assert.equal(last.analysis.status,"LIVE_WAIT");
   assert.equal("score" in last.analysis,false,"signal decisions must not expose or depend on a score");
@@ -119,7 +119,7 @@ test("vision API guards uploads and emits price-only signals without instrument 
   assert.equal(switchedBody.analysis.signal,"WAIT","signals require a valid yellow-box ROI with candles inside it");
   assert.equal(switchedBody.analysis.price,150.10,"decimal prices are accepted without a recognized pair name");
   assert.equal(switchedBody.analysis.priceSamples,1,"price history from a different chart scale must not be mixed");
-  assert.equal(switchedBody.analysis.nextCandlePrediction.status,"EMA5_HISTORY_INSUFFICIENT");
+  assert.equal(switchedBody.analysis.nextCandlePrediction.status,"PULLBACK_SAMPLES_INSUFFICIENT");
 
   const visualBars=Array.from({length:5},(_,i)=>({
     x:100+i*35,color:"GREEN",openY:150-i*2,closeY:120-i*2,
@@ -137,7 +137,7 @@ test("vision API guards uploads and emits price-only signals without instrument 
   assert.ok(["WAIT","CALL","PUT"].includes(visualBody.analysis.signal),"Yellow Box analyzer returns a valid next-candle state");
   assert.equal(visualBody.analysis.visualCandlePrediction.status,"ROI_NEXT_CANDLE_PREDICTED");
   assert.equal(visualBody.analysis.chartSource,"APK_CAPTURED_PRICE_OHLC");
-  assert.equal(visualBody.analysis.nextCandlePrediction.status,"EMA5_HISTORY_INSUFFICIENT");
-  assert.equal(visualBody.analysis.scalper.source,"APK_CAPTURED_PRICE_OHLC");
+  assert.equal(visualBody.analysis.nextCandlePrediction.status,"PULLBACK_SAMPLES_INSUFFICIENT");
+  assert.equal(visualBody.analysis.scalper.source,"APK_CAPTURED_PRICE_ONLY");
   assert.equal(visualBody.analysis.latestCandleState,"UNCONFIRMED");
 });
