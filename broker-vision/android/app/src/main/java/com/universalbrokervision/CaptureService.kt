@@ -25,6 +25,7 @@ import java.net.URL
 import java.nio.ByteBuffer
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class CaptureService:Service() {
  companion object {
@@ -40,7 +41,6 @@ class CaptureService:Service() {
  private var lastAt=0L;private var lastImageUploadAt=0L;private val busy=AtomicBoolean(false);private val uploading=AtomicBoolean(false)
  private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
  private var priceOverlay:PriceRegionOverlay?=null
- private var candleOverlay:CandleRegionOverlay?=null
  private var captureWidth=0
  private var captureHeight=0
  private var displayListenerRegistered=false
@@ -60,7 +60,7 @@ class CaptureService:Service() {
   endpoint=intent.getStringExtra(EXTRA_ENDPOINT).orEmpty();token=intent.getStringExtra(EXTRA_TOKEN).orEmpty()
   createChannel()
   val note=NotificationCompat.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_camera)
-   .setContentTitle("Broker Vision AI").setContentText("กำลังจับภาพหน้าจอและอ่านกราฟ").setOngoing(true).build()
+   .setContentTitle("Broker Candle Vision V3").setContentText("กำลังวิเคราะห์เฉพาะกรอบเดียวที่เลือก").setOngoing(true).build()
   if(Build.VERSION.SDK_INT>=29)startForeground(NOTIFICATION_ID,note,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
   else startForeground(NOTIFICATION_ID,note)
   val code=intent.getIntExtra(EXTRA_RESULT_CODE,0)
@@ -73,7 +73,6 @@ class CaptureService:Service() {
  private fun startCapture(){
   val metrics=readDisplayMetrics()
   priceOverlay=PriceRegionOverlay(this).also{it.show(metrics.widthPixels,metrics.heightPixels)}
-  candleOverlay=CandleRegionOverlay(this).also{it.show(metrics.widthPixels,metrics.heightPixels)}
   worker=HandlerThread("vision-frame-reader").also{it.start()};handler=Handler(worker!!.looper)
   // Android 14+ requires a callback to be registered BEFORE createVirtualDisplay().
   projectionCallback=object:MediaProjection.Callback(){override fun onStop(){stopSelf()}}
@@ -111,7 +110,6 @@ class CaptureService:Service() {
   val metrics=readDisplayMetrics()
   if(metrics.widthPixels==captureWidth&&metrics.heightPixels==captureHeight)return
   priceOverlay?.updateDisplaySize(metrics.widthPixels,metrics.heightPixels)
-  candleOverlay?.updateDisplaySize(metrics.widthPixels,metrics.heightPixels)
   try{reader?.close()}catch(_:Exception){}
   reader=null
   captureWidth=metrics.widthPixels
@@ -135,7 +133,6 @@ class CaptureService:Service() {
   try{
    val full=toBitmap(image);bitmap=full;image.close()
    val region=PriceRegionOverlay.cropRect(this,full.width,full.height)
-   val candleRegion=CandleRegionOverlay.cropRect(this,full.width,full.height)
    val roi=Bitmap.createBitmap(full,region.left,region.top,region.width(),region.height());roiBitmap=roi
    recognizer.process(InputImage.fromBitmap(roi,0)).addOnSuccessListener{result->
     try{
@@ -144,8 +141,8 @@ class CaptureService:Service() {
      lines.forEach{line->
       val box=line.boundingBox!!
       ocr.put(JSONObject().put("text",line.text)
-       .put("left",box.left+region.left).put("top",box.top+region.top)
-       .put("right",box.right+region.left).put("bottom",box.bottom+region.top))
+       .put("left",box.left).put("top",box.top)
+       .put("right",box.right).put("bottom",box.bottom))
      }
 
      // OCR is deliberately restricted to the user-positioned ROI. No other screen number is eligible.
@@ -157,7 +154,7 @@ class CaptureService:Service() {
       pricePattern.findAll(raw).mapNotNull{match->
        val value=(match.groupValues[1]+"."+match.groupValues[2]).toDoubleOrNull()
        val precision=match.groupValues[2].length
-       if(value!=null&&value>0) PriceHit(value,precision,box.right,(box.top+box.bottom)/2f+region.top)
+       if(value!=null&&value>0) PriceHit(value,precision,box.right,(box.top+box.bottom)/2f)
        else null
       }.toList()
      }
@@ -166,8 +163,11 @@ class CaptureService:Service() {
      if(selectedPrice!=null) axisPrices.put(JSONObject()
       .put("price",selectedPrice.value).put("y",selectedPrice.y))
 
-     val detectedCandles=detectCandles(full,candleRegion)
-     val payload=JSONObject().put("width",full.width).put("height",full.height)
+     // The candle detector is restricted to the chart portion INSIDE the same user ROI.
+     // The right-side price scale remains available to OCR but is excluded from candle-body scanning.
+     val candleRegion=android.graphics.Rect(0,0,(roi.width*.82f).toInt().coerceIn(1,roi.width),roi.height)
+     val detectedCandles=detectCandles(roi,candleRegion)
+     val payload=JSONObject().put("width",roi.width).put("height",roi.height)
       .put("deviceTime",capturedAt).put("symbol","UNKNOWN").put("timeframe","UNKNOWN")
       .put("price",selectedPrice?.value).put("pricePrecision",selectedPrice?.precision?:0)
       .put("axisPrices",axisPrices).put("ocr",ocr).put("candles",detectedCandles)
@@ -176,13 +176,17 @@ class CaptureService:Service() {
       .put("candleLookback",getSharedPreferences("vision",Context.MODE_PRIVATE).getInt("candle_lookback",5))
       .put("candleRegion",JSONObject().put("left",candleRegion.left).put("top",candleRegion.top)
        .put("right",candleRegion.right).put("bottom",candleRegion.bottom))
+      .put("roiBoundsOnScreen",JSONObject().put("left",region.left).put("top",region.top)
+       .put("right",region.right).put("bottom",region.bottom))
       .put("ocrLatencyMs",(System.currentTimeMillis()-capturedAt).coerceAtLeast(0L))
-      .put("priceReadSource","APK_FLOATING_ROI")
-      .put("chart",JSONObject().put("capture","floating-price-roi")
-       .put("priceRegion",JSONObject().put("left",region.left).put("top",region.top)
-        .put("right",region.right).put("bottom",region.bottom)))
+      .put("priceReadSource","APK_SINGLE_USER_ROI")
+      .put("roiVersion",3)
+      .put("chart",JSONObject().put("capture","single-user-defined-price-and-candle-roi")
+       .put("priceRegion",JSONObject().put("left",0).put("top",0)
+        .put("right",roi.width).put("bottom",roi.height)))
+     // Send the exact same cropped bitmap used by OCR and candle detection.
+     upload(payload,roi)
      roi.recycle();roiBitmap=null
-     upload(payload,full)
      full.recycle();bitmap=null
     }catch(e:Exception){
      android.util.Log.w("BrokerVision","Price ROI processing failed: ${e.message}")
@@ -313,46 +317,73 @@ class CaptureService:Service() {
  }
  private fun upload(payload:JSONObject,source:Bitmap){
   if(!uploading.compareAndSet(false,true)){busy.set(false);return}
-  // Keep a diagnostic screenshot occasionally, but avoid JPEG/base64 work on every live price frame.
+  // The exact same ROI frame feeds both API streams: price/OCR and visual candles.
+  // The backend synchronizes these two records using the identical deviceTime.
   val now=System.currentTimeMillis()
   if(now-lastImageUploadAt>=5000L){
    try{
-    val left=(source.width*.08f).toInt().coerceAtLeast(0)
-    val top=(source.height*.10f).toInt().coerceAtLeast(0)
-    val right=(source.width*.93f).toInt().coerceAtMost(source.width)
-    val bottom=(source.height*.90f).toInt().coerceAtMost(source.height)
-    val crop=Bitmap.createBitmap(source,left,top,(right-left).coerceAtLeast(1),(bottom-top).coerceAtLeast(1))
-    val scale=minOf(1f,960f/crop.width,1200f/crop.height)
-    val resized=if(scale<1f)Bitmap.createScaledBitmap(crop,(crop.width*scale).toInt().coerceAtLeast(1),(crop.height*scale).toInt().coerceAtLeast(1),true) else crop
-    if(resized!==crop)crop.recycle()
+    val scale=minOf(1f,960f/source.width,1200f/source.height)
+    val resized=if(scale<1f)Bitmap.createScaledBitmap(source,(source.width*scale).toInt().coerceAtLeast(1),(source.height*scale).toInt().coerceAtLeast(1),true) else source
     val output=ByteArrayOutputStream()
     resized.compress(Bitmap.CompressFormat.JPEG,55,output)
-    resized.recycle()
+    if(resized!==source)resized.recycle()
     val jpeg=output.toByteArray()
     if(jpeg.isNotEmpty()&&jpeg.size<=3_750_000){
      payload.put("imageMimeType","image/jpeg").put("imageBase64",Base64.encodeToString(jpeg,Base64.NO_WRAP))
      lastImageUploadAt=now
     }
-   }catch(e:Exception){android.util.Log.w("BrokerVision","Optional chart image encoding failed: ${e.message}")}
+   }catch(e:Exception){android.util.Log.w("BrokerVision","Optional ROI image encoding failed: ${e.message}")}
   }
-  Thread{
-   var c:HttpURLConnection?=null
-   try{
-    val body=payload.toString().toByteArray(Charsets.UTF_8)
-    c=(URL("$endpoint/api/vision/frame").openConnection() as HttpURLConnection).apply{
-     requestMethod="POST";connectTimeout=2500;readTimeout=2500;doOutput=true;useCaches=false
-     setRequestProperty("Content-Type","application/json");setRequestProperty("Authorization","Bearer $token")
-     setFixedLengthStreamingMode(body.size)
+
+  val candlePayload=JSONObject()
+   .put("captureSource","APK2_CANDLE_ONLY")
+   .put("width",payload.optInt("width"))
+   .put("height",payload.optInt("height"))
+   .put("deviceTime",payload.optLong("deviceTime"))
+   .put("sessionId","broker-candle-vision-v3")
+   .put("frameId",payload.optLong("deviceTime").toString())
+   .put("candles",payload.optJSONArray("candles")?:JSONArray())
+   .put("candleRegion",payload.optJSONObject("candleRegion")?:JSONObject())
+   .put("roiBoundsOnScreen",payload.optJSONObject("roiBoundsOnScreen")?:JSONObject())
+
+  val requests=listOf(
+   "$endpoint/api/vision/frame" to payload.toString(),
+   "$endpoint/api/vision/candle-frame" to candlePayload.toString()
+  )
+  val remaining=AtomicInteger(requests.size)
+  requests.forEachIndexed{index,item->
+   Thread{
+    try{
+     postJson(item.first,item.second,if(index==0)"price/OCR" else "visual-candle")
+    }finally{
+     if(remaining.decrementAndGet()==0){
+      uploading.set(false)
+      busy.set(false)
+     }
     }
-    c.outputStream.use{it.write(body)}
-    val code=c.responseCode
-    val stream=if(code in 200..299)c.inputStream else c.errorStream
-    val response=stream?.bufferedReader()?.use{it.readText()}.orEmpty()
-    if(code in 200..299)android.util.Log.i("BrokerVision","Frame accepted HTTP $code: $response")
-    else android.util.Log.w("BrokerVision","Frame rejected HTTP $code: $response")
-   }catch(e:Exception){android.util.Log.w("BrokerVision","Upload failed: ${e.message}")}
-   finally{c?.disconnect();uploading.set(false);busy.set(false)}
-  }.start()
+   }.start()
+  }
+ }
+
+ private fun postJson(url:String,json:String,label:String){
+  var c:HttpURLConnection?=null
+  try{
+   val body=json.toByteArray(Charsets.UTF_8)
+   c=(URL(url).openConnection() as HttpURLConnection).apply{
+    requestMethod="POST";connectTimeout=2500;readTimeout=2500;doOutput=true;useCaches=false
+    setRequestProperty("Content-Type","application/json")
+    setRequestProperty("Authorization","Bearer $token")
+    setFixedLengthStreamingMode(body.size)
+   }
+   c.outputStream.use{it.write(body)}
+   val code=c.responseCode
+   val stream=if(code in 200..299)c.inputStream else c.errorStream
+   val response=stream?.bufferedReader()?.use{it.readText()}.orEmpty()
+   if(code in 200..299)android.util.Log.i("BrokerVision","$label frame accepted HTTP $code: $response")
+   else android.util.Log.w("BrokerVision","$label frame rejected HTTP $code: $response")
+  }catch(e:Exception){
+   android.util.Log.w("BrokerVision","$label upload failed: ${e.message}")
+  }finally{c?.disconnect()}
  }
  /** Tear down every object owned by one capture run before starting another run. */
  private fun stopCaptureSession(){
@@ -363,7 +394,6 @@ class CaptureService:Service() {
   try{projectionCallback?.let{projection?.unregisterCallback(it)}}catch(_:Exception){}
   projectionCallback=null
   try{priceOverlay?.remove()}catch(_:Exception){};priceOverlay=null
-  try{candleOverlay?.remove()}catch(_:Exception){};candleOverlay=null
   try{display?.release()}catch(_:Exception){};display=null
   try{reader?.setOnImageAvailableListener(null,null)}catch(_:Exception){}
   try{reader?.close()}catch(_:Exception){};reader=null
