@@ -106,8 +106,13 @@ export function predictFromVisualCandles({ candles, region, lookback = 10, price
     const hasExplicitWidth=finite(c.pixelWidth)||(finite(c.xLeft)&&finite(c.xRight));
     const pixelWidth=finite(c.pixelWidth)?Number(c.pixelWidth):(hasExplicitWidth?xRight-xLeft+1:3);
     if (pixelWidth < 3) return false;
+    // Both body and complete wick must be fully contained by the yellow ROI.
     if (bounds && !(xLeft >= bounds.left && xRight <= bounds.right &&
-      high >= bounds.top && low <= bounds.bottom)) return false;
+      high >= bounds.top && low <= bounds.bottom &&
+      high <= bounds.bottom && low >= bounds.top)) return false;
+    const bodyHeight=finite(c.bodyHeight)?Number(c.bodyHeight):Math.abs(close-open);
+    // Reject tiny colored UI marks (arrows/labels) while retaining thin doji bodies.
+    if (bodyHeight < 3) return false;
     return true;
   }).sort((a,b)=>Number(a.x)-Number(b.x));
 
@@ -159,11 +164,16 @@ export function predictFromVisualCandles({ candles, region, lookback = 10, price
   const bullishPressure=stats.reduce((s,c)=>s+c.direction*(c.body/Math.max(1,c.range)),0);
   const pressureRatio=bullishPressure/stats.length;
   let signal="WAIT", setup="MIXED_CANDLE_PRESSURE";
+  // A single wick must never reverse the direction of the broader in-ROI candle pressure.
+  // Require the latest candle and aggregate body pressure to agree before issuing a signal.
+  const bullishConfirmed=pressureRatio>=0.18 && latest.direction>0;
+  const bearishConfirmed=pressureRatio<=-0.18 && latest.direction<0;
   if (latest.bodyRatio<0.08 && !upperReject && !lowerReject) setup="LATEST_CANDLE_INDECISION";
-  else if (upperReject) { signal="PUT"; setup="UPPER_WICK_PRICE_REJECTION"; }
-  else if (lowerReject) { signal="CALL"; setup="LOWER_WICK_PRICE_REJECTION"; }
-  else if (pressureRatio>=0.18 && latest.direction>0) { signal="CALL"; setup="BULLISH_BODY_PRESSURE"; }
-  else if (pressureRatio<=-0.18 && latest.direction<0) { signal="PUT"; setup="BEARISH_BODY_PRESSURE"; }
+  else if (upperReject && bullishConfirmed) setup="DIRECTION_CONFLICT_WAIT";
+  else if (lowerReject && bearishConfirmed) setup="DIRECTION_CONFLICT_WAIT";
+  else if (bullishConfirmed) { signal="CALL"; setup=lowerReject?"LOWER_WICK_CONFIRMED_CALL":"BULLISH_BODY_PRESSURE"; }
+  else if (bearishConfirmed) { signal="PUT"; setup=upperReject?"UPPER_WICK_CONFIRMED_PUT":"BEARISH_BODY_PRESSURE"; }
+  else if ((upperReject && pressureRatio>0) || (lowerReject && pressureRatio<0)) setup="DIRECTION_CONFLICT_WAIT";
 
   const totalRange=stats.reduce((s,c)=>s+c.range,0);
   const upperWickTotal=stats.reduce((s,c)=>s+c.upperWick,0);
