@@ -943,7 +943,7 @@ app.get("/api/vision/miniapp", async (_req, res) => {
     const data = await upstream.json();
     const analysis = data.analysis || {};
     const prediction = analysis.nextCandlePrediction || null;
-    const predictionSourceValid = ["APK_CAPTURED_PRICE_OHLC", "APK_YELLOW_BOX_CANDLE_PIXELS", "APK_CAPTURED_PRICE_ONLY", "APK1_PRICE_PLUS_APK2_CANDLE_CONFIRMATION"].includes(prediction?.source);
+    const predictionSourceValid = ["APK_V1_PRICE_ONLY", "APK_CAPTURED_PRICE_OHLC", "APK_YELLOW_BOX_CANDLE_PIXELS", "APK_CAPTURED_PRICE_ONLY", "APK1_PRICE_PLUS_APK2_CANDLE_CONFIRMATION"].includes(prediction?.source);
     const receivedAt = data.lastFrameAt || null;
     const ageSeconds = receivedAt ? Math.max(0, (Date.now() - Date.parse(receivedAt)) / 1000) : null;
     const fresh = Number.isFinite(ageSeconds) && ageSeconds <= 10;
@@ -959,8 +959,11 @@ app.get("/api/vision/miniapp", async (_req, res) => {
       phase,
       alertPhase: analysis.alertPhase || "MONITOR",
       entryWindowOpen: Boolean(analysis.entryWindowOpen),
-      signalVisible: Boolean(analysis.signalVisible),
+      signal,
+      signalVisible: fresh && predictionSourceValid && Boolean(analysis.signalVisible) && ["CALL", "PUT"].includes(signal),
       signalExpiresAt: analysis.signalExpiresAt || null,
+      signalTriggeredAt: analysis.signalTriggeredAt || null,
+      signalCycleId: analysis.signalCycleId ?? null,
       cycleId: analysis.cycleId ?? null,
       secondsToNextCandle: analysis.secondsToNextCandle !== null && analysis.secondsToNextCandle !== undefined && Number.isFinite(Number(analysis.secondsToNextCandle)) ? Number(analysis.secondsToNextCandle) : null,
       elapsedSeconds: analysis.elapsedSeconds !== null && analysis.elapsedSeconds !== undefined && Number.isFinite(Number(analysis.elapsedSeconds)) ? Number(analysis.elapsedSeconds) : null,
@@ -997,6 +1000,10 @@ app.get("/api/vision/miniapp", async (_req, res) => {
       priceDiagnostics: data.priceDiagnostics || null,
       analysis: {
         signal,
+        signalVisible: fresh && predictionSourceValid && Boolean(analysis.signalVisible) && ["CALL", "PUT"].includes(signal),
+        signalExpiresAt: analysis.signalExpiresAt || null,
+        signalTriggeredAt: analysis.signalTriggeredAt || null,
+        signalCycleId: analysis.signalCycleId ?? null,
         status: !receivedAt ? "NO_DATA" : !fresh ? "STALE_FRAME" : signal === "CALL" || signal === "PUT" ? "LIVE_SIGNAL" : "LIVE_ANALYSIS",
         phase,
         cycleId: analysis.cycleId ?? null,
