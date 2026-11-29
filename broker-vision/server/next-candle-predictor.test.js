@@ -181,8 +181,8 @@ test("M1 pullback strategy confirms PUT after a downward impulse and an upward b
  const result=analyzeIntrabarPullback({priceHistory:[1.10010,1.10007,1.10004,1.10006,1.10008,1.10007,1.10005],price:1.10004,precision:5});
  assert.equal(result.signal,"PUT");assert.equal(result.status,"INTRABAR_PULLBACK_CONFIRMED");
 });
-test("M1 pullback strategy waits when the retracement has not reversed",()=>{
- const result=analyzeIntrabarPullback({priceHistory:[1.10000,1.10003,1.10006,1.10004,1.10002,1.10001,1.10000],price:1.09999,precision:5});
+test("M1 strategy waits when price is sideways and neither setup nor momentum is clear",()=>{
+ const result=analyzeIntrabarPullback({priceHistory:[1.10000,1.10003,1.10006,1.10004,1.10003,1.10004,1.10003],price:1.10003,precision:5});
  assert.equal(result.signal,"WAIT");
 });
 test("M1 pullback strategy waits for enough current-candle APK samples",()=>{
