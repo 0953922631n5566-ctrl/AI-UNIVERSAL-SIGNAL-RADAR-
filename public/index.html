@@ -37,7 +37,7 @@ function render(d){
  $('signal').textContent=d.signal||'STANDBY';
  $('signal').className='signal '+(d.signal==='CALL'||d.signal==='PUT'?d.signal:'');
  $('regime').textContent=d.watchScreen?(d.screenNotice||'เฝ้าระวังหน้าจอ'):(d.mode==='ORDER_SIGNAL'?'ORDER SIGNAL':(d.mode||d.regime||'STANDBY'));\n $('candleTime').textContent=d.remainingSecInCandle==null?'—':(d.remainingSecInCandle+' วินาที');\n $('holdTime').textContent=d.signalRemainingSec>0?(d.signalRemainingSec+' วินาที'):'—';
- $('count').textContent=(d.readingsLoaded||0)+' / ';
+ $('count').textContent=(d.readingsLoaded||0);
  $('received').textContent=d.receivedAt?new Date(d.receivedAt).toLocaleTimeString('th-TH'):'—';
  $('reason').textContent=d.reason||'รอข้อมูล OCR';
  $('footer').textContent=live?'OCR CONNECTED':'OCR NOT CONNECTED';
