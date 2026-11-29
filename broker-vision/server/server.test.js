@@ -63,13 +63,13 @@ test("vision API guards uploads and emits price-only signals without instrument 
     last=await response.json();
     assert.equal(last.imageReceived,i===3,"screenshot bytes are optional and the latest test frame includes one");
   }
-  assert.equal(last.analysis.nextCandlePrediction.signal,"WAIT","only one minute candle is available in this fast API test");
-  assert.equal(last.analysis.nextCandlePrediction.status,"PULLBACK_SAMPLES_INSUFFICIENT");
+  assert.equal(last.analysis.nextCandlePrediction.signal,"CALL","three aligned APK price samples enable the short-term momentum fallback");
+  assert.equal(last.analysis.nextCandlePrediction.status,"MOMENTUM_FALLBACK_SIGNAL");
   assert.equal(last.analysis.priceCandles.length,1);
   assert.equal(last.analysis.status,"LIVE_WAIT");
   assert.equal("score" in last.analysis,false,"signal decisions must not expose or depend on a score");
-  assert.equal(last.analysis.signal,"WAIT","one candle is insufficient to calculate EMA5");
-  assert.equal(last.analysis.signalConditions.passed,false);
+  assert.equal(last.analysis.signal,last.analysis.entryWindowOpen?"CALL":"WAIT","manual signal is gated by the first 25 seconds of the M1 candle");
+  assert.equal(last.analysis.signalConditions.passed,last.analysis.entryWindowOpen);
 
   const staleCapture=await fetch(base+"/api/vision/frame",{
     method:"POST",
