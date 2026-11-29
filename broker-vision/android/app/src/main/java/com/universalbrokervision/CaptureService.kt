@@ -59,7 +59,7 @@ class CaptureService:Service() {
   endpoint=intent.getStringExtra(EXTRA_ENDPOINT).orEmpty();token=intent.getStringExtra(EXTRA_TOKEN).orEmpty()
   createChannel()
   val note=NotificationCompat.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_camera)
-   .setContentTitle("Broker Vision AI").setContentText("กำลังจับภาพหน้าจอและอ่านกราฟ").setOngoing(true).build()
+   .setContentTitle("Broker Candle Vision V3").setContentText("กำลังวิเคราะห์เฉพาะกรอบเดียวที่เลือก").setOngoing(true).build()
   if(Build.VERSION.SDK_INT>=29)startForeground(NOTIFICATION_ID,note,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
   else startForeground(NOTIFICATION_ID,note)
   val code=intent.getIntExtra(EXTRA_RESULT_CODE,0)
@@ -179,9 +179,10 @@ class CaptureService:Service() {
        .put("right",region.right).put("bottom",region.bottom))
       .put("ocrLatencyMs",(System.currentTimeMillis()-capturedAt).coerceAtLeast(0L))
       .put("priceReadSource","APK_SINGLE_USER_ROI")
+      .put("roiVersion",3)
       .put("chart",JSONObject().put("capture","single-user-defined-price-and-candle-roi")
-       .put("priceRegion",JSONObject().put("left",region.left).put("top",region.top)
-        .put("right",region.right).put("bottom",region.bottom)))
+       .put("priceRegion",JSONObject().put("left",0).put("top",0)
+        .put("right",roi.width).put("bottom",roi.height)))
      // Send the exact same cropped bitmap used by OCR and candle detection.
      upload(payload,roi)
      roi.recycle();roiBitmap=null
