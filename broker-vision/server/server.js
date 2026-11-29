@@ -1,5 +1,5 @@
 import express from "express";
-import { predictNextCandle, predictFromVisualCandles, getM1CycleWindow, evaluateOpenBias } from "./next-candle-predictor.js";
+import { predictNextCandle, getM1CycleWindow } from "./next-candle-predictor.js";
 import path from "node:path";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -104,74 +104,54 @@ let lastScalperAlert = null;
 
 function makeAnalysis() {
   const last=frames.at(-1);
-  if(!last)return {signal:"WAIT",phase:"WAITING",status:"NO_DATA",reason:"ยังไม่มีภาพจาก APK",source:"APK_CAPTURED_PRICE_OHLC"};
+  if(!last)return {signal:"WAIT",phase:"WAITING",status:"NO_DATA",reason:"ยังไม่มีราคาจากกรอบ APK",source:"APK_PRICE_ROI_ONLY"};
   const ageMs=Date.now()-Date.parse(last.receivedAt);
   if(!Number.isFinite(ageMs)||ageMs<0||ageMs>10000)
-    return {signal:"WAIT",phase:"WAITING",status:"STALE_FRAME",reason:"ภาพล่าสุดเก่าเกิน 10 วินาที จึงหยุดสัญญาณ",ageMs:Number.isFinite(ageMs)?ageMs:null,source:"APK_CAPTURED_PRICE_OHLC"};
-
+    return {signal:"WAIT",phase:"WAITING",status:"STALE_PRICE",reason:"ราคาล่าสุดเก่าเกิน 10 วินาที จึงหยุดสัญญาณ",ageMs:Number.isFinite(ageMs)?ageMs:null,source:"APK_PRICE_ROI_ONLY"};
   const price=Number(last.price);
   const readable=finite(price)&&price>0;
-  const rawPriceSamples=frames.slice(-24).filter(frame=>finite(frame.price)&&Number(frame.price)>0);
+  const raw=frames.slice(-40).filter(frame=>finite(frame.price)&&Number(frame.price)>0);
   const recent=[];
-  for(let i=rawPriceSamples.length-1;i>=0;i--){
-    const current=Number(rawPriceSamples[i].price);
-    const nextPrice=recent[0]?Number(recent[0].price):null;
-    if(nextPrice!==null&&Math.abs(current-nextPrice)/Math.max(Math.abs(current),Math.abs(nextPrice))>0.05)break;
-    recent.unshift(rawPriceSamples[i]);
+  for(let i=raw.length-1;i>=0;i--){
+    const current=Number(raw[i].price),next=recent[0]?Number(recent[0].price):null;
+    if(next!==null&&Math.abs(current-next)/Math.max(Math.abs(current),Math.abs(next))>0.05)break;
+    recent.unshift(raw[i]);
   }
-  const chartCandles=priceCandles.slice(-100);
-  // Align the M1 countdown and signal window to the APK capture clock.
-  // Using the Render server clock here can shift CALL/PUT into the wrong candle
-  // when the broker/device clock differs from the backend clock.
+  const candles=priceCandles.slice(-100);
   const captureMs=finite(last.deviceTime)?Number(last.deviceTime):Date.parse(last.receivedAt);
   const cycle=getM1CycleWindow(captureMs);
   const alertPhase=cycle.secondsToNextCandle<=10&&cycle.secondsToNextCandle>=6?"WATCH"
     :cycle.secondsToNextCandle<=5&&cycle.secondsToNextCandle>=1?"ANALYZE":"MONITOR";
-  const prediction=predictNextCandle({
-    candles:chartCandles,
-    price:readable?price:null,
-    priceHistory:recent.map(frame=>Number(frame.price))
-  });
-  const visualPrediction=predictFromVisualCandles({candles:last.candles,region:last.candleRegion,lookback:last.candleLookback??100,price:readable?price:null});
-  // This deployment is ROI-only: if the APK has not supplied a valid yellow box,
-  // keep the system on WAIT instead of falling back to whole-chart price indicators.
-  const useVisualCandles=true;
-  const selectedPrediction=useVisualCandles?visualPrediction:prediction;
-  const currentCandle=chartCandles.at(-1);
-  const signalNow=useVisualCandles&&alertPhase==="ANALYZE"&&["CALL","PUT"].includes(visualPrediction.signal)?visualPrediction.signal:"WAIT";
-  if(signalNow!=="WAIT"&&lastScalperAlert?.cycleId!==cycle.cycleId){
+  const prediction=predictNextCandle({candles,price:readable?price:null});
+  const signalNow=alertPhase==="ANALYZE"&&["CALL","PUT"].includes(prediction.signal)?prediction.signal:"WAIT";
+  if(signalNow!=="WAIT"&&lastScalperAlert?.cycleId!==cycle.cycleId)
     lastScalperAlert={signal:signalNow,cycleId:cycle.cycleId,expiresAt:Date.now()+20000};
-  }
-  const activeScalperAlert=lastScalperAlert&&Date.now()<lastScalperAlert.expiresAt?lastScalperAlert:null;
-  const signal=activeScalperAlert?.signal||"WAIT";
-  const reason=signalNow!=="WAIT"?visualPrediction.reason:visualPrediction.reason||"รอข้อมูลแท่งเทียนภายในกรอบสีเหลือง";
-
+  const active=lastScalperAlert&&Date.now()<lastScalperAlert.expiresAt?lastScalperAlert:null;
+  const signal=active?.signal||"WAIT";
+  const reason=signalNow!=="WAIT"?prediction.reason:prediction.reason||"รอข้อมูลราคา";
   return {
-    signal,phase:"LIVE",cyclePhase:cycle.phase,alertPhase,alertColor:alertPhase==="WATCH"?"YELLOW":signal==="CALL"?"GREEN":signal==="PUT"?"RED":"OFF",
-    soundAlert:alertPhase==="WATCH",signalVisible:Boolean(activeScalperAlert),
-    signalExpiresAt:activeScalperAlert?new Date(activeScalperAlert.expiresAt).toISOString():null,
-    scalper:visualPrediction,cycleId:cycle.cycleId,elapsedSeconds:cycle.elapsedSeconds,
+    signal,phase:"LIVE",cyclePhase:cycle.phase,alertPhase,
+    alertColor:alertPhase==="WATCH"?"YELLOW":signal==="CALL"?"GREEN":signal==="PUT"?"RED":"OFF",
+    soundAlert:alertPhase==="WATCH",signalVisible:Boolean(active),
+    signalExpiresAt:active?new Date(active.expiresAt).toISOString():null,
+    scalper:prediction,cycleId:cycle.cycleId,elapsedSeconds:cycle.elapsedSeconds,
     secondsToNextCandle:cycle.secondsToNextCandle,
-    currentCandleOpen:finite(currentCandle?.open)?Number(currentCandle.open):null,
-    status:useVisualCandles?(signal==="CALL"||signal==="PUT"?"VISUAL_LIVE_SIGNAL":"VISUAL_LIVE_WAIT")
-      :(!readable?"PRICE_UNREADABLE":signal==="CALL"||signal==="PUT"?"LIVE_SIGNAL":"LIVE_WAIT"),
+    currentCandleOpen:finite(candles.at(-1)?.open)?Number(candles.at(-1).open):null,
+    status:signal==="CALL"||signal==="PUT"?"PRICE_LIVE_SIGNAL":"PRICE_LIVE_WAIT",
     price:readable?price:null,pricePrecision:last.pricePrecision??null,
-    candleCount:useVisualCandles?(visualPrediction.detectedCandles||0):chartCandles.length,
-    priceCandleCount:chartCandles.length,priceSamples:recent.length,
+    candleCount:candles.length,priceCandleCount:candles.length,priceSamples:recent.length,
     calibratedCandles:prediction.calibratedCandles||0,signalEligible:["CALL","PUT"].includes(signal),
-    nextCandlePrediction:selectedPrediction,visualCandlePrediction:visualPrediction,
-    candleLookback:last.candleLookback??5,latestCandleState:visualPrediction.latestCandleState??"UNKNOWN",
-    ema5:prediction.ema5??null,priceCandles:chartCandles,visualCandles:last.candles||[],
-    chartSource:useVisualCandles?"APK_CANDLE_ROI_PIXELS":"APK_CAPTURED_PRICE_OHLC",
-    signalConditions:{
-      readablePrice:readable,calibratedCandles:prediction.calibratedCandles||0,
+    nextCandlePrediction:prediction,visualCandlePrediction:{signal:"WAIT",status:"PRICE_ONLY_MODE",
+      reason:"ปิดการวิเคราะห์ภาพแท่งเทียน ใช้เฉพาะประวัติราคาจาก APK"},
+    candleLookback:0,latestCandleState:"NOT_USED",ema5:prediction.ema5??null,
+    priceCandles:candles,visualCandles:[],chartSource:"APK_CAPTURED_PRICE_OHLC",
+    signalConditions:{readablePrice:readable,calibratedCandles:prediction.calibratedCandles||0,
       target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
       ema5:prediction.ema5??null,price:readable?price:null,
-      strategy:"YELLOW_BOX_CANDLE_WICK_ANALYSIS",source:"APK_YELLOW_BOX_CANDLE_PIXELS",
-      detectedCandles:visualPrediction.detectedCandles||0,passed:signalNow!=="WAIT"
-    },
+      strategy:"PRICE_ONLY_EMA5_FROM_APK_M1_OHLC",source:"APK_GREEN_PRICE_ROI_ONLY",
+      passed:signalNow!=="WAIT"},
     reason,analyzedAt:new Date().toISOString(),
-    note:"Yellow Box ROI · วิเคราะห์เฉพาะแท่งและไส้เทียนภายในกรอบสีเหลืองจาก APK · ไม่บังคับจำนวนแท่ง · เฝ้าระวัง 10 วินาทีสุดท้าย · วิเคราะห์ 5 วินาทีสุดท้าย · ค้างสัญญาณ 20 วินาที · ไม่มีคำสั่งซื้อขายอัตโนมัติ"
+    note:"APK green price ROI only · สร้าง OHLC จากราคาที่อ่านต่อเนื่อง · EMA5 จากแท่ง M1 ที่สร้างจากราคา APK · วิเคราะห์ช่วง 5 วินาทีสุดท้าย · ไม่มีการอ่านหรือวิเคราะห์ภาพแท่งเทียน · ไม่มีคำสั่งซื้อขายอัตโนมัติ"
   };
 }
 
@@ -248,8 +228,8 @@ app.get("/api/vision/public", (_req,res)=>{
 });
 app.post("/api/vision/frame", auth, (req,res)=>{
   const b=req.body||{};
-  if (!finite(b.width)||!finite(b.height)||!Array.isArray(b.ocr)||!Array.isArray(b.candles))
-    return res.status(400).json({ok:false,error:"Expected width, height, ocr[], and candles[]"});
+  if (!finite(b.width)||!finite(b.height)||!Array.isArray(b.ocr))
+    return res.status(400).json({ok:false,error:"Expected width, height, and ocr[] from the APK price ROI"});
   // APK sends the OCR-derived price metadata directly; image upload is optional.
   // Reject delayed or future captures so stale screen prices cannot enter the live window.
   const deviceTime=finite(b.deviceTime)?Number(b.deviceTime):NaN;
@@ -301,12 +281,7 @@ app.post("/api/vision/frame", auth, (req,res)=>{
     axisPriceCount:axisPrices.length,
     priceReadStatus,
     axisPrices,
-    ocr:b.ocr.slice(0,100),candles:b.candles,
-    candleLookback:Number(b.candleLookback)===10?10:5,
-    candleRegion:b.candleRegion&&finite(b.candleRegion.left)&&finite(b.candleRegion.top)&&finite(b.candleRegion.right)&&finite(b.candleRegion.bottom)
-      ?{left:clamp(Number(b.candleRegion.left),0,Number(b.width)),top:clamp(Number(b.candleRegion.top),0,Number(b.height)),
-        right:clamp(Number(b.candleRegion.right),0,Number(b.width)),bottom:clamp(Number(b.candleRegion.bottom),0,Number(b.height))}:null,
-    chart:b.chart||null};
+    ocr:b.ocr.slice(0,30),candles:[],chart:b.chart||null};
   frames.push(frame); if(frames.length>MAX_FRAMES) frames.splice(0,frames.length-MAX_FRAMES);
   updatePriceCandle(frame);
   if(imageBytes){
