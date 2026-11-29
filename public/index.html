@@ -48,5 +48,5 @@ async function poll(){
  try{const r=await fetch('/api/signal',{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);render(await r.json());}
  catch(e){$('status').textContent='SERVER ERROR';$('status').className='badge';$('signal').textContent='STANDBY';$('reason').textContent='เชื่อมต่อเซิร์ฟเวอร์ไม่ได้: '+e.message;}
 }
-$('refresh').addEventListener('click',poll);poll();setInterval(poll,2000);
+$('refresh').addEventListener('click',poll);poll();setInterval(poll,1000);
 </script></body></html>
