@@ -7,117 +7,35 @@
 <title>UNIVERSAL BROKER VISION · Telegram Mini App</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#07111d;color:#f4f8ff}
-*{box-sizing:border-box}
-html,body{margin:0;min-height:100%;background:#07111d}
-body{padding:10px 11px calc(12px + env(safe-area-inset-bottom));background:radial-gradient(ellipse at 50% -10%,#173454 0,#0b1b2c 42%,#07111d 78%);font-variant-numeric:tabular-nums}
-main{width:100%;max-width:540px;margin:0 auto;display:grid;gap:10px}
-.top{display:flex;justify-content:space-between;align-items:center;padding:4px 2px 2px}
-.brand{font-size:13px;font-weight:950;letter-spacing:.9px}.subtitle{font-size:9px;color:#8da8c2;margin-top:3px;letter-spacing:.5px}
-.connection{display:flex;align-items:center;gap:7px;border:1px solid #29465b;background:#102638;border-radius:30px;padding:7px 10px;font-size:10px;font-weight:850;color:#9cb3c8}
-.led{width:9px;height:9px;border-radius:50%;background:#718396;display:inline-block;flex:none}
-.connection.live{color:#70f4b5;border-color:#23664d}.connection.live .led{background:#35ed9b;box-shadow:0 0 12px #35ed9b;animation:pulse 1.2s infinite}
-.panel{border:1px solid #233d55;border-radius:17px;background:linear-gradient(145deg,rgba(19,39,59,.97),rgba(11,25,39,.98));box-shadow:0 8px 24px #0003}
-.price-panel{padding:15px 16px 13px;position:relative;overflow:hidden}
-.price-panel:after{content:"";position:absolute;width:170px;height:170px;border-radius:50%;right:-65px;top:-95px;background:#31d99b12;pointer-events:none}
-.kicker{font-size:10px;color:#91a9c2;font-weight:800;letter-spacing:1px}
-.price-row{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:4px}
-.price{font-size:clamp(36px,10vw,54px);line-height:1.06;font-weight:950;letter-spacing:-1.8px;color:#f5fbff;white-space:nowrap}
-.price-meta{text-align:right;min-width:90px;padding-bottom:4px}
-.price-age{font-size:10px;color:#9ab0c6;margin-top:5px}
-.price-delta{font-size:11px;font-weight:850;color:#83e9bb}
-.divider{height:1px;background:#294158;margin:13px 0 10px}
-.market-meta{display:flex;justify-content:space-between;gap:8px;color:#8da6bf;font-size:10px}
-.clock-panel{padding:13px 14px 14px;text-align:center}
-.clock-label{font-size:10px;color:#9ab1c9;font-weight:850;letter-spacing:1.1px}
-.clock{font-size:clamp(46px,13vw,66px);font-weight:950;line-height:1.08;letter-spacing:1px;margin:4px 0 5px;color:#f4f8ff;text-shadow:0 0 22px #8ab8ff24}
-.clock.watch{color:#ffd36a;text-shadow:0 0 24px #ffcb4a55}
-.clock.analyze{color:#8ed4ff;text-shadow:0 0 22px #5ab8ff55}
-.clock-caption{font-size:11px;color:#9ab0c6}
-.lights{display:grid;grid-template-columns:1fr 1fr;gap:9px}
-.light-card{min-height:82px;border:1px solid #294057;border-radius:15px;background:#0d1d2d;padding:11px 12px;display:flex;align-items:center;gap:10px}
-.light{width:17px;height:17px;border-radius:50%;background:#34485b;box-shadow:inset 0 0 0 2px #52697c;flex:none}
-.light-copy{min-width:0}.light-title{font-size:12px;font-weight:950;letter-spacing:.4px}.light-desc{font-size:9px;color:#8fa6bd;margin-top:4px;line-height:1.3}
-.light-card.watch-on{border-color:#9a762d;background:linear-gradient(135deg,#3a2d16,#142131)}
-.light-card.watch-on .light{background:#ffd34d;box-shadow:0 0 8px #ffd34d,0 0 20px #ffd34d88;animation:blink .7s infinite}
-.light-card.order-call{border-color:#25885e;background:linear-gradient(135deg,#103d2c,#102435)}
-.light-card.order-call .light{background:#39f2a0;box-shadow:0 0 9px #39f2a0,0 0 22px #39f2a088;animation:pulse .8s infinite}
-.light-card.order-put{border-color:#9c3e50;background:linear-gradient(135deg,#481e2b,#172333)}
-.light-card.order-put .light{background:#ff5f78;box-shadow:0 0 9px #ff5f78,0 0 22px #ff5f7888;animation:pulse .8s infinite}
-.order-panel{padding:13px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px}
-.order-name{font-size:10px;color:#91a9c2;font-weight:850;letter-spacing:.8px}
-.order-signal{font-size:25px;font-weight:950;margin-top:3px;color:#b5c6d8}
-.order-signal.call{color:#54f0a8}.order-signal.put{color:#ff7187}
-.order-time{text-align:right}.order-seconds{font-size:29px;font-weight:950;line-height:1}.order-time small{display:block;font-size:9px;color:#91a9c2;margin-top:5px}
-.progress{height:5px;border-radius:9px;background:#24394d;overflow:hidden;margin-top:10px}
-.progress>i{display:block;height:100%;width:0;background:#4ce8a5;transition:width .2s linear}
-.order-panel.put .progress>i{background:#ff667e}
-.bottom{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.controls{display:flex;gap:7px;flex:1}
-button{border:1px solid #34516b;background:#142b40;color:#eaf4ff;border-radius:11px;padding:10px 12px;font-size:10px;font-weight:850;min-height:38px}
-button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
-.feed{font-size:9px;color:#839bb3;text-align:right;line-height:1.45}
-.reason{padding:10px 12px;font-size:10px;line-height:1.5;color:#9eb3c9}
-.reason strong{color:#dceaff}
-@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
-@keyframes pulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.55)}}
-@media(max-height:700px){body{padding-top:7px}main{gap:7px}.price-panel{padding:11px 13px}.clock-panel{padding:10px}.light-card{min-height:68px}.order-panel{padding:10px 12px}}
+:root{--bg:#060b12;--panel:#0c1522;--border:rgba(148,163,184,.16);--text:#f8fafc;--muted:#94a3b8;--idle:#64748b;--watch:#f59e0b;--green:#10b981;--red:#ef4444;--cyan:#22d3ee}
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+html,body{min-height:100%;background:var(--bg)}body{padding:14px;background:radial-gradient(circle at top,#0f1d31 0%,var(--bg) 65%);color:var(--text);font-variant-numeric:tabular-nums}
+main{width:100%;max-width:440px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.header-card,.price-strip{background:rgba(12,21,34,.9);border:1px solid var(--border);border-radius:16px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.title{font-size:14px;font-weight:800;letter-spacing:.4px}.subtitle{font-size:11px;color:var(--muted);margin-top:3px}
+.status-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 8px;border-radius:999px;background:rgba(30,41,59,.75);color:#e2e8f0;font-size:10px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--idle);flex:none}.dot.on{background:var(--green);box-shadow:0 0 8px var(--green)}.dot.warn{background:var(--watch);box-shadow:0 0 8px var(--watch)}.dot.red{background:var(--red);box-shadow:0 0 8px var(--red)}
+#connection.live{border:1px solid #23664d;color:#70f4b5}#connection.live .dot{background:#35ed9b;box-shadow:0 0 12px #35ed9b;animation:pulse 1.2s infinite}
+.price-label{font-size:11px;color:var(--muted)}.price-value{font-size:clamp(25px,7vw,32px);font-weight:900;color:#34d399;margin-top:2px;white-space:nowrap}.clock-box{text-align:right}.clock-num{font-size:24px;font-weight:900;color:var(--cyan)}
+.master-beacon{background:linear-gradient(180deg,rgba(15,26,42,.96),rgba(8,15,25,.98));border:2px solid var(--idle);border-radius:22px;padding:17px 15px;display:flex;flex-direction:column;align-items:center;gap:12px;box-shadow:0 0 24px rgba(100,116,139,.14);transition:border-color .2s,box-shadow .2s,background .2s}
+.master-beacon.mode-watch{border-color:var(--watch);box-shadow:0 0 32px rgba(245,158,11,.28)}.master-beacon.mode-green{border-color:var(--green);background:linear-gradient(180deg,rgba(6,44,33,.95),rgba(8,18,24,.98));box-shadow:0 0 38px rgba(16,185,129,.36)}.master-beacon.mode-red{border-color:var(--red);background:linear-gradient(180deg,rgba(56,14,20,.95),rgba(18,10,16,.98));box-shadow:0 0 38px rgba(239,68,68,.36)}
+.big-lamp-wrap{width:132px;height:132px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#94a3b8,#334155 70%,#1e293b);display:flex;flex-direction:column;align-items:center;justify-content:center;border:4px solid rgba(255,255,255,.14);box-shadow:inset 0 0 20px #0008,0 0 24px rgba(148,163,184,.25);transition:all .2s}
+.mode-watch .big-lamp-wrap{background:radial-gradient(circle at 35% 30%,#fde68a,#f59e0b 68%,#b45309);box-shadow:0 0 36px rgba(245,158,11,.65);animation:pulseLamp .7s infinite alternate}.mode-green .big-lamp-wrap{background:radial-gradient(circle at 35% 30%,#a7f3d0,#10b981 65%,#047857);box-shadow:0 0 42px rgba(16,185,129,.75);animation:pulseLamp .85s infinite alternate}.mode-red .big-lamp-wrap{background:radial-gradient(circle at 35% 30%,#fecaca,#ef4444 65%,#991b1b);box-shadow:0 0 42px rgba(239,68,68,.75);animation:pulseLamp .85s infinite alternate}
+.lamp-main-text{font-size:24px;font-weight:950;color:#061018;letter-spacing:.5px;line-height:1.05}.lamp-sub-text{font-size:13px;font-weight:850;color:#061018;margin-top:3px}.signal-headline{font-size:17px;font-weight:850;text-align:center}.signal-detail{font-size:12px;color:var(--muted);text-align:center;min-height:18px;line-height:1.4}
+.status-cluster{width:100%;background:rgba(6,11,18,.65);border:1px solid rgba(148,163,184,.14);border-radius:14px;padding:10px;display:flex;flex-wrap:wrap;gap:7px;justify-content:space-between;align-items:center;font-size:10px}
+.controls-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}button{border:1px solid var(--border);background:var(--panel);color:var(--text);padding:10px;border-radius:12px;font-size:12px;font-weight:750;min-height:40px}button.active-toggle{border-color:rgba(16,185,129,.6);background:rgba(16,185,129,.16);color:#6ee7b7}
+@keyframes pulseLamp{from{transform:scale(.98)}to{transform:scale(1.04)}}@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+@media(max-height:700px){body{padding:9px}main{gap:8px}.master-beacon{padding:12px;gap:9px}.big-lamp-wrap{width:112px;height:112px}}
 </style>
 </head>
-<body>
-<main>
-  <header class="top">
-    <div><div class="brand">◈ UNIVERSAL BROKER VISION</div><div class="subtitle">APK1 LIVE PRICE + APK2 CANDLE ROI · M1</div></div>
-    <div id="connection" class="connection"><i class="led"></i><span id="connectionText">รอราคา</span></div>
-  </header>
-
-  <section class="panel price-panel">
-    <div class="kicker">ราคาปัจจุบันจากหน้าจอโบรกเกอร์</div>
-    <div class="price-row">
-      <div id="price" class="price">กำลังรอราคา</div>
-      <div class="price-meta"><div class="kicker">PRICE FEED</div><div id="priceState" class="price-delta">รอข้อมูล APK</div></div>
-    </div>
-    <div class="divider"></div>
-    <div class="market-meta"><span id="source">SOURCE · ANDROID APK</span><span id="latency">ดีเลย์ —</span></div>
-  </section>
-
-  <section class="panel clock-panel">
-    <div class="clock-label">เวลาถึงแท่ง M1 ถัดไป</div>
-    <div id="clock" class="clock">—:—</div>
-    <div id="clockCaption" class="clock-caption">รอเวลาจากรอบ M1</div>
-  </section>
-
-  <section class="lights">
-    <div id="watchCard" class="light-card">
-      <i class="light"></i><div class="light-copy"><div class="light-title">WATCH · 10s</div><div id="watchDesc" class="light-desc">เฝ้าระวังหน้าจอใน 10 วินาทีสุดท้าย</div></div>
-    </div>
-    <div id="orderCard" class="light-card">
-      <i class="light"></i><div class="light-copy"><div class="light-title">ORDER · สัญญาณเข้า</div><div id="orderDesc" class="light-desc">รอสัญญาณ CALL / PUT</div></div>
-    </div>
-  </section>
-
-  <section id="orderPanel" class="panel order-panel">
-    <div><div class="order-name">NEXT CANDLE SIGNAL</div><div id="signal" class="order-signal">WAIT</div></div>
-    <div class="order-time"><div id="orderSeconds" class="order-seconds">—</div><small>เวลาคงสัญญาณ</small></div>
-    <div style="display:none" id="signalExpires"></div>
-  </section>
-  <div class="progress"><i id="progressBar"></i></div>
-
-  <section class="bottom">
-    <div class="controls">
-      <button id="soundButton">เปิดเสียงเตือน</button>
-      <button id="vibrateButton" class="active">สั่น: เปิด</button>
-    </div>
-    <div id="updated" class="feed">ยังไม่มีข้อมูล<br>จาก APK</div>
-  </section>
-
-  <section id="reason" class="panel reason"><strong>สถานะระบบ:</strong> รอรับราคาตัวเลขจาก APK เท่านั้น</section>
+<body><main>
+<header class="header-card"><div><div class="title">UNIVERSAL BROKER VISION</div><div class="subtitle">UNIFIED SIGNAL BEACON · M1 REALTIME</div></div><div id="connection" class="status-pill"><span class="dot" id="feedDot"></span><span id="connectionText">รอราคา APK</span></div></header>
+<section class="price-strip"><div><div class="price-label">ราคาปัจจุบันจากหน้าจอโบรกเกอร์</div><div id="price" class="price-value">—</div></div><div class="clock-box"><div class="price-label">เหลือจบแท่ง M1</div><div id="clock" class="clock-num">—s</div></div></section>
+<section id="masterBeacon" class="master-beacon"><div class="big-lamp-wrap"><div id="lampMainText" class="lamp-main-text">WAIT</div><div id="lampSubText" class="lamp-sub-text">พร้อมรับค่า</div></div><div id="signalHeadline" class="signal-headline">รอจังหวะท้ายแท่ง M1</div><div id="signalDetail" class="signal-detail">10 วิสุดท้ายเฝ้าระวัง · 5 วิสุดท้ายออก Order ค้าง 30 วิ</div><div class="status-cluster">
+<span class="status-pill"><span id="apk1Dot" class="dot"></span><span id="apk1Label">APK1: WAIT</span></span><span class="status-pill"><span id="apk2Dot" class="dot"></span><span id="apk2Label">CANDLES: WAIT</span></span><span class="status-pill"><span id="phaseDot" class="dot"></span><span id="phaseLabel">โหมด: ปกติ</span></span><span id="delayLabel" class="subtitle">ดีเลย์ —</span></div></section>
+<div class="controls-row"><button id="soundButton">เปิดเสียงเตือน</button><button id="vibrateButton" class="active-toggle">สั่น: เปิด</button></div>
 </main>
-<div hidden>
-<div id="priceState"></div><div id="latency"></div><div id="source"></div><div id="updated"></div><div id="clockCaption"></div>
-<div id="watchCard"></div><div id="watchDesc"></div><div id="orderCard"></div><div id="orderDesc"></div>
-<div id="orderPanel"></div><div id="signal"></div><div id="orderSeconds"></div><div id="signalExpires"></div><div id="progressBar"></div><div id="reason"></div>
-</div>
+<div hidden><div id="priceState"></div><div id="latency"></div><div id="source"></div><div id="updated"></div><div id="clockCaption"></div><div id="watchCard"></div><div id="watchDesc"></div><div id="orderCard"></div><div id="orderDesc"></div><div id="orderPanel"></div><div id="signal"></div><div id="orderSeconds"></div><div id="signalExpires"></div><div id="progressBar"></div><div id="reason"></div></div>
 <script>
 (()=>{
  const tg=window.Telegram&&window.Telegram.WebApp;
