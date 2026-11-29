@@ -185,9 +185,20 @@ test("M1 strategy waits when price is sideways and neither setup nor momentum is
  const result=analyzeIntrabarPullback({priceHistory:[1.10000,1.10003,1.10006,1.10004,1.10003,1.10004,1.10003],price:1.10003,precision:5});
  assert.equal(result.signal,"WAIT");
 });
-test("M1 pullback strategy waits for enough current-candle APK samples",()=>{
- const result=analyzeIntrabarPullback({priceHistory:[1.1,1.10001,1.10002],price:1.10003,precision:5});
+test("M1 strategy waits until three current-candle APK price samples exist",()=>{
+ const result=analyzeIntrabarPullback({priceHistory:[1.1],price:1.10001,precision:5});
  assert.equal(result.signal,"WAIT");assert.equal(result.status,"PULLBACK_SAMPLES_INSUFFICIENT");
+ assert.equal(result.sampleCount,2);
+});
+test("M1 strategy can issue early CALL from three aligned APK samples",()=>{
+ const result=analyzeIntrabarPullback({priceHistory:[1.10000,1.10001],price:1.10002,precision:5});
+ assert.equal(result.signal,"CALL");assert.equal(result.status,"MOMENTUM_FALLBACK_SIGNAL");
+ assert.equal(result.sampleCount,3);
+});
+test("M1 strategy can issue early PUT from three aligned APK samples",()=>{
+ const result=analyzeIntrabarPullback({priceHistory:[1.10002,1.10001],price:1.10000,precision:5});
+ assert.equal(result.signal,"PUT");assert.equal(result.status,"MOMENTUM_FALLBACK_SIGNAL");
+ assert.equal(result.sampleCount,3);
 });
 
 test("M1 manual entry window is open from second 0 through 25 only",()=>{
