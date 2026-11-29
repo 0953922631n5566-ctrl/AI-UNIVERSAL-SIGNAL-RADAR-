@@ -170,10 +170,19 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   }
   const secs=Number.isFinite(Number(a.secondsToNextCandle))?Math.max(0,Number(a.secondsToNextCandle)):null;
   $("clock").textContent=secs===null?"—:—":fmtTime(secs);
-  const incomingSignal=a.signal||"WAIT";
-  const expiry=a.signalExpiresAt?Date.parse(a.signalExpiresAt):NaN;
-  const incomingKey=!!a.signalVisible&&["CALL","PUT"].includes(incomingSignal)&&live&&Number.isFinite(expiry)&&Date.now()<expiry?(String(a.cycleId)+":"+incomingSignal):null;
-  if(incomingKey&&secs!==null&&secs<=5&&incomingKey!==activeOrderKey){
+  // The Vision proxy exposes ORDER metadata at the top level; accept both
+  // top-level and nested forms so Telegram WebView and direct Browser stay in sync.
+  const incomingSignal=a.signal||d.signal||"WAIT";
+  const signalVisible=Boolean(a.signalVisible??d.signalVisible);
+  const expiryValue=a.signalExpiresAt||d.signalExpiresAt;
+  const expiry=expiryValue?Date.parse(expiryValue):NaN;
+  const signalCycle=a.signalCycleId??a.cycleId??d.cycleId??"unknown-cycle";
+  const signalTriggered=a.signalTriggeredAt||d.signalTriggeredAt||"";
+  const incomingKey=signalVisible&&["CALL","PUT"].includes(incomingSignal)&&live&&Number.isFinite(expiry)&&Date.now()<expiry
+    ?(String(signalTriggered||signalCycle)+":"+incomingSignal):null;
+  // The API itself only creates ORDER during the final 5 seconds. Do not
+  // re-check that timing here: Telegram may poll late or resume after backgrounding.
+  if(incomingKey&&incomingKey!==activeOrderKey){
     activeOrderKey=incomingKey;
     activeOrderSignal=incomingSignal;
     activeOrderExpiry=expiry;
