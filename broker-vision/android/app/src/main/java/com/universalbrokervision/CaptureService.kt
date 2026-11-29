@@ -73,7 +73,6 @@ class CaptureService:Service() {
  private fun startCapture(){
   val metrics=readDisplayMetrics()
   priceOverlay=PriceRegionOverlay(this).also{it.show(metrics.widthPixels,metrics.heightPixels)}
-  candleOverlay=CandleRegionOverlay(this).also{it.show(metrics.widthPixels,metrics.heightPixels)}
   worker=HandlerThread("vision-frame-reader").also{it.start()};handler=Handler(worker!!.looper)
   // Android 14+ requires a callback to be registered BEFORE createVirtualDisplay().
   projectionCallback=object:MediaProjection.Callback(){override fun onStop(){stopSelf()}}
@@ -111,7 +110,6 @@ class CaptureService:Service() {
   val metrics=readDisplayMetrics()
   if(metrics.widthPixels==captureWidth&&metrics.heightPixels==captureHeight)return
   priceOverlay?.updateDisplaySize(metrics.widthPixels,metrics.heightPixels)
-  candleOverlay?.updateDisplaySize(metrics.widthPixels,metrics.heightPixels)
   try{reader?.close()}catch(_:Exception){}
   reader=null
   captureWidth=metrics.widthPixels
@@ -135,7 +133,6 @@ class CaptureService:Service() {
   try{
    val full=toBitmap(image);bitmap=full;image.close()
    val region=PriceRegionOverlay.cropRect(this,full.width,full.height)
-   val candleRegion=CandleRegionOverlay.cropRect(this,full.width,full.height)
    val roi=Bitmap.createBitmap(full,region.left,region.top,region.width(),region.height());roiBitmap=roi
    recognizer.process(InputImage.fromBitmap(roi,0)).addOnSuccessListener{result->
     try{
@@ -144,8 +141,8 @@ class CaptureService:Service() {
      lines.forEach{line->
       val box=line.boundingBox!!
       ocr.put(JSONObject().put("text",line.text)
-       .put("left",box.left+region.left).put("top",box.top+region.top)
-       .put("right",box.right+region.left).put("bottom",box.bottom+region.top))
+       .put("left",box.left).put("top",box.top)
+       .put("right",box.right).put("bottom",box.bottom))
      }
 
      // OCR is deliberately restricted to the user-positioned ROI. No other screen number is eligible.
@@ -157,7 +154,7 @@ class CaptureService:Service() {
       pricePattern.findAll(raw).mapNotNull{match->
        val value=(match.groupValues[1]+"."+match.groupValues[2]).toDoubleOrNull()
        val precision=match.groupValues[2].length
-       if(value!=null&&value>0) PriceHit(value,precision,box.right,(box.top+box.bottom)/2f+region.top)
+       if(value!=null&&value>0) PriceHit(value,precision,box.right,(box.top+box.bottom)/2f)
        else null
       }.toList()
      }
@@ -166,8 +163,11 @@ class CaptureService:Service() {
      if(selectedPrice!=null) axisPrices.put(JSONObject()
       .put("price",selectedPrice.value).put("y",selectedPrice.y))
 
-     val detectedCandles=detectCandles(full,candleRegion)
-     val payload=JSONObject().put("width",full.width).put("height",full.height)
+     // The candle detector is restricted to the chart portion INSIDE the same user ROI.
+     // The right-side price scale remains available to OCR but is excluded from candle-body scanning.
+     val candleRegion=android.graphics.Rect(0,0,(roi.width*.82f).toInt().coerceIn(1,roi.width),roi.height)
+     val detectedCandles=detectCandles(roi,candleRegion)
+     val payload=JSONObject().put("width",roi.width).put("height",roi.height)
       .put("deviceTime",capturedAt).put("symbol","UNKNOWN").put("timeframe","UNKNOWN")
       .put("price",selectedPrice?.value).put("pricePrecision",selectedPrice?.precision?:0)
       .put("axisPrices",axisPrices).put("ocr",ocr).put("candles",detectedCandles)
@@ -176,13 +176,17 @@ class CaptureService:Service() {
       .put("candleLookback",getSharedPreferences("vision",Context.MODE_PRIVATE).getInt("candle_lookback",5))
       .put("candleRegion",JSONObject().put("left",candleRegion.left).put("top",candleRegion.top)
        .put("right",candleRegion.right).put("bottom",candleRegion.bottom))
+      .put("roiBoundsOnScreen",JSONObject().put("left",region.left).put("top",region.top)
+       .put("right",region.right).put("bottom",region.bottom))
       .put("ocrLatencyMs",(System.currentTimeMillis()-capturedAt).coerceAtLeast(0L))
       .put("priceReadSource","APK_FLOATING_ROI")
-      .put("chart",JSONObject().put("capture","floating-price-roi")
+      .put("priceReadSource","APK_SINGLE_USER_ROI")
+      .put("chart",JSONObject().put("capture","single-user-defined-price-and-candle-roi")
        .put("priceRegion",JSONObject().put("left",region.left).put("top",region.top)
         .put("right",region.right).put("bottom",region.bottom)))
+     // Send the exact same cropped bitmap used by OCR and candle detection.
+     upload(payload,roi)
      roi.recycle();roiBitmap=null
-     upload(payload,full)
      full.recycle();bitmap=null
     }catch(e:Exception){
      android.util.Log.w("BrokerVision","Price ROI processing failed: ${e.message}")
@@ -317,14 +321,8 @@ class CaptureService:Service() {
   val now=System.currentTimeMillis()
   if(now-lastImageUploadAt>=5000L){
    try{
-    val left=(source.width*.08f).toInt().coerceAtLeast(0)
-    val top=(source.height*.10f).toInt().coerceAtLeast(0)
-    val right=(source.width*.93f).toInt().coerceAtMost(source.width)
-    val bottom=(source.height*.90f).toInt().coerceAtMost(source.height)
-    val crop=Bitmap.createBitmap(source,left,top,(right-left).coerceAtLeast(1),(bottom-top).coerceAtLeast(1))
-    val scale=minOf(1f,960f/crop.width,1200f/crop.height)
-    val resized=if(scale<1f)Bitmap.createScaledBitmap(crop,(crop.width*scale).toInt().coerceAtLeast(1),(crop.height*scale).toInt().coerceAtLeast(1),true) else crop
-    if(resized!==crop)crop.recycle()
+    val scale=minOf(1f,960f/source.width,1200f/source.height)
+    val resized=if(scale<1f)Bitmap.createScaledBitmap(source,(source.width*scale).toInt().coerceAtLeast(1),(source.height*scale).toInt().coerceAtLeast(1),true) else source
     val output=ByteArrayOutputStream()
     resized.compress(Bitmap.CompressFormat.JPEG,55,output)
     resized.recycle()
@@ -363,7 +361,6 @@ class CaptureService:Service() {
   try{projectionCallback?.let{projection?.unregisterCallback(it)}}catch(_:Exception){}
   projectionCallback=null
   try{priceOverlay?.remove()}catch(_:Exception){};priceOverlay=null
-  try{candleOverlay?.remove()}catch(_:Exception){};candleOverlay=null
   try{display?.release()}catch(_:Exception){};display=null
   try{reader?.setOnImageAvailableListener(null,null)}catch(_:Exception){}
   try{reader?.close()}catch(_:Exception){};reader=null
