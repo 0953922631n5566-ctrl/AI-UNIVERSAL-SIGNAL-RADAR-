@@ -118,7 +118,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
  const tg=window.Telegram&&window.Telegram.WebApp;
  if(tg){tg.ready();tg.expand();if(tg.setHeaderColor)tg.setHeaderColor("#07111d");if(tg.setBackgroundColor)tg.setBackgroundColor("#07111d");}
  const $=id=>document.getElementById(id);
- let soundOn=false,vibrateOn=true,audio=null,lastWatchCycle=null,lastOrderKey=null,lastState=null,activeOrderKey=null;
+ let soundOn=false,vibrateOn=true,audio=null,lastWatchCycle=null,lastOrderKey=null,lastState=null,activeOrderKey=null,activeOrderSignal=null,activeOrderExpiry=0;
  let latestExpiry=null;
  const fmtTime=seconds=>String(Math.max(0,seconds)).padStart(2,"0")+"s";
  function ensureAudio(){if(!audio){const Ctx=window.AudioContext||window.webkitAudioContext;if(Ctx)audio=new Ctx();}if(audio&&audio.state==="suspended")audio.resume();return audio;}
@@ -170,21 +170,23 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   }
   const secs=Number.isFinite(Number(a.secondsToNextCandle))?Math.max(0,Number(a.secondsToNextCandle)):null;
   $("clock").textContent=secs===null?"—:—":fmtTime(secs);
-  const signal=a.signal||"WAIT";
+  const incomingSignal=a.signal||"WAIT";
   const expiry=a.signalExpiresAt?Date.parse(a.signalExpiresAt):NaN;
-  const candidate=!!a.signalVisible&&["CALL","PUT"].includes(signal)&&live&&Number.isFinite(expiry)&&Date.now()<expiry;
-  const orderKey=candidate?(String(a.cycleId)+":"+signal):null;
-  const orderWasIssued=!!orderKey&&orderKey===activeOrderKey;
-  const orderInFinalFive=candidate&&secs!==null&&secs<=5;
-  const restoredActiveOrder=candidate&&Number.isFinite(expiry)&&Date.now()>=(expiry-30000);
-  const visible=!!(orderInFinalFive||orderWasIssued||restoredActiveOrder);
-  if(visible&&orderKey)activeOrderKey=orderKey;
+  const incomingKey=!!a.signalVisible&&["CALL","PUT"].includes(incomingSignal)&&live&&Number.isFinite(expiry)&&Date.now()<expiry?(String(a.cycleId)+":"+incomingSignal):null;
+  if(incomingKey&&secs!==null&&secs<=5&&incomingKey!==activeOrderKey){
+    activeOrderKey=incomingKey;
+    activeOrderSignal=incomingSignal;
+    activeOrderExpiry=expiry;
+  }
+  if(activeOrderExpiry<=Date.now()){activeOrderKey=null;activeOrderSignal=null;activeOrderExpiry=0;}
+  const visible=!!activeOrderSignal&&live&&Date.now()<activeOrderExpiry;
+  const signal=visible?activeOrderSignal:"WAIT";
   const watch=live&&secs!==null&&secs<=10&&secs>5&&!visible;
   $("clock").className="clock"+(watch?" watch":visible?" analyze":"");
   $("clockCaption").textContent=visible?"ORDER · สัญญาณสำหรับแท่งถัดไป · ค้าง 30 วินาที":watch?"WATCH · เฝ้าระวังหน้าจอเท่านั้น · รอ 5 วินาทีสุดท้าย":"รอเข้าสู่ช่วงเฝ้าระวัง 10 วินาทีสุดท้าย";
   setLight($("watchCard"),watch?"watch-on":"");
-  $("watchDesc").textContent=watch?"เฝ้าระวังหน้าจอเท่านั้น · ยังไม่มี ORDER": "เริ่มเตือนเมื่อเหลือ 10 วินาที · หยุดเมื่อเข้า 5 วินาทีสุดท้าย";
-  const remaining=visible&&Number.isFinite(expiry)?Math.max(0,Math.ceil((expiry-Date.now())/1000)):0;
+  $("watchDesc").textContent=watch?"เฝ้าระวังหน้าจอเท่านั้น · ยังไม่มี ORDER":"เริ่มเตือนเมื่อเหลือ 10 วินาที · หยุดเมื่อเข้า 5 วินาทีสุดท้าย";
+  const remaining=visible?Math.max(0,Math.ceil((activeOrderExpiry-Date.now())/1000)):0;
   const mode=visible?(signal==="CALL"?"order-call":"order-put"):"";
   setLight($("orderCard"),mode);
   $("orderDesc").textContent=visible?(signal==="CALL"?"ไฟเขียว · ORDER CALL · ค้าง 30 วินาที":"ไฟแดง · ORDER PUT · ค้าง 30 วินาที"):"รอการยืนยันใน 5 วินาทีสุดท้าย";
@@ -193,11 +195,11 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   $("orderPanel").className="panel order-panel"+(visible&&signal==="PUT"?" put":"");
   $("orderSeconds").textContent=visible?fmtTime(remaining):"—";
   $("progressBar").style.width=visible?(Math.min(100,remaining/30*100)+"%"):"0%";
-  latestExpiry=visible?expiry:null;
+  latestExpiry=visible?activeOrderExpiry:null;
   $("signalExpires").textContent=latestExpiry||"";
   if(watch&&a.cycleId!==lastWatchCycle){playWatch();vibrate([100,70,100],"warning");lastWatchCycle=a.cycleId;}
-  if(visible&&orderKey&&orderKey!==lastOrderKey){playOrder(signal);vibrate([180,80,180,80,320],signal==="CALL"?"success":"warning");lastOrderKey=orderKey;}
-  if(!visible&&lastState==="ORDER"){lastOrderKey=null;activeOrderKey=null;}
+  if(visible&&activeOrderKey&&activeOrderKey!==lastOrderKey){playOrder(signal);vibrate([180,80,180,80,320],signal==="CALL"?"success":"warning");lastOrderKey=activeOrderKey;}
+  if(!visible&&lastState==="ORDER"){lastOrderKey=null;}
   lastState=visible?"ORDER":watch?"WATCH":"MONITOR";
   const status=a.reason||"รอข้อมูลราคา APK";
   $("reason").innerHTML="<strong>สถานะ:</strong> "+String(status).replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
