@@ -943,7 +943,7 @@ app.get("/api/vision/miniapp", async (_req, res) => {
     const data = await upstream.json();
     const analysis = data.analysis || {};
     const prediction = analysis.nextCandlePrediction || null;
-    const predictionSourceValid = ["APK_CAPTURED_PRICE_OHLC", "APK_YELLOW_BOX_CANDLE_PIXELS", "APK_CAPTURED_PRICE_ONLY"].includes(prediction?.source);
+    const predictionSourceValid = ["APK_CAPTURED_PRICE_OHLC", "APK_YELLOW_BOX_CANDLE_PIXELS", "APK_CAPTURED_PRICE_ONLY", "APK1_PRICE_PLUS_APK2_CANDLE_CONFIRMATION"].includes(prediction?.source);
     const receivedAt = data.lastFrameAt || null;
     const ageSeconds = receivedAt ? Math.max(0, (Date.now() - Date.parse(receivedAt)) / 1000) : null;
     const fresh = Number.isFinite(ageSeconds) && ageSeconds <= 10;
@@ -968,6 +968,11 @@ app.get("/api/vision/miniapp", async (_req, res) => {
       openDelta: analysis.openDelta !== null && analysis.openDelta !== undefined && Number.isFinite(Number(analysis.openDelta)) ? Number(analysis.openDelta) : null,
       openDirection: analysis.openDirection || "WAIT",
       receivedFrames: Number(data.receivedFrames || 0),
+      receivedPriceFrames: Number(data.receivedPriceFrames || 0),
+      receivedCandleFrames: Number(data.receivedCandleFrames || 0),
+      priceFeed: data.priceFeed || analysis.priceFeed || { status: "NO_DATA" },
+      candleFeed: data.candleFeed || analysis.candleFeed || { status: "NO_DATA" },
+      apk2LastFrameAt: data.apk2LastFrameAt || null,
       lastFrameAt: receivedAt,
       frameAgeSeconds: Number.isFinite(ageSeconds) ? Math.round(ageSeconds * 10) / 10 : null,
       captureTime: data.captureTime || null,
@@ -1012,8 +1017,11 @@ app.get("/api/vision/miniapp", async (_req, res) => {
         ema5: prediction?.ema5 !== null && prediction?.ema5 !== undefined && Number.isFinite(Number(prediction.ema5)) ? Number(prediction.ema5) : null,
         nextCandlePrediction: predictionSourceValid ? prediction : null,
         signalConditions: analysis.signalConditions || null,
+        priceFeed: data.priceFeed || analysis.priceFeed || { status: "NO_DATA" },
+        candleFeed: data.candleFeed || analysis.candleFeed || { status: "NO_DATA" },
+        visualCandlePrediction: analysis.visualCandlePrediction || null,
         analyzedAt: analysis.analyzedAt || null,
-        note: "ตรวจจับแรงส่ง–ย่อตัว–กลับทิศจากราคา APK ภายใน 25 วินาทีแรกของแท่ง M1 · MANUAL ONLY"
+        note: "ใช้ราคา APK 1 และรูปแบบแท่งเทียน APK 2 ที่ซิงก์เวลาเดียวกัน · MANUAL ONLY"
       },
       updatedAt: new Date().toISOString()
     });
