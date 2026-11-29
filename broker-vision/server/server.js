@@ -245,7 +245,7 @@ app.post("/api/vision/frame", auth, (req,res)=>{
   const deviceAge=Date.now()-deviceTime;
   if(!Number.isFinite(deviceAge)||deviceAge < -3000||deviceAge > 10000)
     return res.status(409).json({ok:false,error:"Stale or future APK V1 capture rejected"});
-  const precision=finite(b.pricePrecision)?clamp(Math.round(Number(b.pricePrecision)),1,10):
+  const precision=finite(b.pricePrecision)?clamp(Math.round(Number(b.pricePrecision)),0,10):
     (String(b.price??"").split(".")[1]||"").length;
   const price=finite(b.price)&&Number(b.price)>0&&precision>=1?Number(b.price):null;
   const rawSymbol=String(b.symbol||"").toUpperCase().replace(/\s/g,"");
