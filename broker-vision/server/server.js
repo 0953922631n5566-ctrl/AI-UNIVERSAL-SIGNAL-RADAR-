@@ -162,7 +162,7 @@ function makeAnalysis() {
   const signalNow=entryWindowOpen&&readable&&candleReady&&signalsAgree?priceSignal:"WAIT";
   if(signalNow!=="WAIT"&&lastScalperAlert?.cycleId!==cycle.cycleId)
     lastScalperAlert={signal:signalNow,cycleId:cycle.cycleId,expiresAt:Date.now()+5000};
-  const activeScalperAlert=entryWindowOpen&&lastScalperAlert?.cycleId===cycle.cycleId&&Date.now()<lastScalperAlert.expiresAt?lastScalperAlert:null;
+  const activeScalperAlert=entryWindowOpen&&candleReady&&lastScalperAlert?.cycleId===cycle.cycleId&&Date.now()<lastScalperAlert.expiresAt?lastScalperAlert:null;
   const signal=signalNow!=="WAIT"?signalNow:(activeScalperAlert?.signal||"WAIT");
   const reason=signalNow!=="WAIT"
     ?`ราคา APK 1 และรูปแบบแท่งเทียน APK 2 ยืนยันทิศทางเดียวกัน · ${signalNow}`
