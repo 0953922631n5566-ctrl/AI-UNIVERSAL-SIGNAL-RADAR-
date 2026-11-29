@@ -8,6 +8,7 @@ const PORT = Number(process.env.PORT || 3000);
 const API_TOKEN = process.env.VISION_API_TOKEN || "";
 const MAX_FRAMES = 240;
 const frames = []; // APK1: live numeric price only
+let deviceClockOffsetMs = 0;
 const priceCandles = [];
 let lastPriceScale = null;
 const enrollAttempts = new Map();
@@ -87,8 +88,8 @@ function processOrderTick(frame) {
     heldSignals.set(frame.symbol||"UNKNOWN",{
       symbol:frame.symbol||"UNKNOWN",color:evaluated.color,order:evaluated.order,
       colorLabel:evaluated.label,reason:evaluated.reason,triggeredPrice:Number(frame.price),
-      candleOpen:candle.open,triggeredAtMs:Number(frame.deviceTime),
-      expiresAtMs:Number(frame.deviceTime)+30000,cycleId:cycle.cycleId
+      candleOpen:candle.open,triggeredAtMs:Date.parse(frame.receivedAt),
+      expiresAtMs:Date.parse(frame.receivedAt)+30000,cycleId:cycle.cycleId
     });
   }
 }
@@ -116,7 +117,7 @@ function makeAnalysis() {
       mode:"IDLE",watchScreen:false,priceFeed:{status:"UNREADABLE",source:"APK_V1_PRICE_ONLY"},
       price:null,source:"APK_V1_PRICE_ONLY"};
   const nowMs=Date.now();
-  const cycle=getM1CycleWindow(nowMs);
+  const cycle=getM1CycleWindow(nowMs-deviceClockOffsetMs);
   const alertPhase=getM1AlertPhase(cycle.secondsToNextCandle);
   const watchScreen=alertPhase==="WATCH";
   const held=getHeldSignal(last.symbol||"UNKNOWN",nowMs);
@@ -162,7 +163,7 @@ function makeAnalysis() {
   };
 }
 
-app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.4.0-apk-v1-price-only",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
+app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.5.0-apk-v1-m1-tick-order",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});
@@ -240,6 +241,7 @@ app.post("/api/vision/frame", auth, (req,res)=>{
     priceReadStatus:price===null?"NO_APK_V1_PRICE":"PRICE_OK_APK_V1_DIRECT",
     source:"APK_V1_PRICE_ONLY"};
   frames.push(frame);if(frames.length>MAX_FRAMES)frames.splice(0,frames.length-MAX_FRAMES);
+  deviceClockOffsetMs=Date.parse(frame.receivedAt)-deviceTime;
   updatePriceCandle(frame);
   processOrderTick(frame);
   const analysis=makeAnalysis();
