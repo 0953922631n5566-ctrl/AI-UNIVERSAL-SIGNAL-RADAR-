@@ -16,6 +16,14 @@ export function getM1CycleWindow(deviceTimeMs) {
   };
 }
 
+export function getM1AlertPhase(secondsToNextCandle) {
+  if (!finite(secondsToNextCandle)) return "MONITOR";
+  const seconds = Number(secondsToNextCandle);
+  if (seconds <= 5 && seconds >= 1) return "ANALYZE";
+  if (seconds <= 10 && seconds >= 6) return "WATCH";
+  return "MONITOR";
+}
+
 export function calculateEma(values, period=5) {
   const series=(Array.isArray(values)?values:[]).filter(finite).map(Number);
   if(!Number.isInteger(period)||period<1||series.length<period)return null;
