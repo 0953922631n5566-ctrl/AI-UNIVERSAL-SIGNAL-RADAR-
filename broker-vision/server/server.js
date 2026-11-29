@@ -191,12 +191,14 @@ function makeAnalysis() {
     alertColor:signal==="CALL"?"GREEN":signal==="PUT"?"RED":"OFF",
     soundAlert:activeSignal,signalVisible:signal!=="WAIT",
     signalExpiresAt:activeScalperAlert?new Date(activeScalperAlert.expiresAt).toISOString():null,
+    signalTriggeredAt:activeScalperAlert?new Date(activeScalperAlert.triggeredAt).toISOString():null,
+    signalCycleId:activeScalperAlert?activeScalperAlert.cycleId:null,
     signalRemainingSec,
     scalper:prediction,cycleId:cycle.cycleId,elapsedSeconds:cycle.elapsedSeconds,
     secondsToNextCandle:cycle.secondsToNextCandle,
     currentCandleOpen:finite(currentCandle?.open)?Number(currentCandle.open):null,
     status:!candleFrame?"WAITING_FOR_APK2":!candleReady?visualPrediction.status:
-      activeSignal?"DUAL_SOURCE_CONFIRMED":"DUAL_SOURCE_WAIT",
+      signal!=="WAIT"?"DUAL_SOURCE_CONFIRMED":"DUAL_SOURCE_WAIT",
     price:readable?price:null,pricePrecision:last.pricePrecision??null,
     candleCount:visualPrediction.detectedCandles||0,priceCandleCount:chartCandles.length,
     priceSamples:recent.length,calibratedCandles:prediction.sampleCount||0,
@@ -216,7 +218,7 @@ function makeAnalysis() {
     signalConditions:{readablePrice:readable,priceSignal,candleSignal,signalsAgree,
       entryWindowOpen,watchScreen,target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
       price:readable?price:null,strategy:"APK1_PRICE_AND_APK2_VISUAL_CONFIRMATION_M1_FIRST_25S",
-      source:"APK1_PLUS_APK2",passed:activeSignal},
+      source:"APK1_PLUS_APK2",passed:signal!=="WAIT"},
     reason,analyzedAt:new Date().toISOString(),
     note:"ราคาใช้จาก APK 1 เท่านั้น · แท่งเทียนใช้จาก APK 2 เท่านั้น · ต้องยืนยันทิศทางตรงกันและเวลาตรงกัน · WATCH 10–6 วินาทีสุดท้าย · ORDER 5–1 วินาทีสุดท้าย · ค้างสัญญาณ 30 วินาที · ไม่มีคำสั่งซื้อขายอัตโนมัติ"
   };
