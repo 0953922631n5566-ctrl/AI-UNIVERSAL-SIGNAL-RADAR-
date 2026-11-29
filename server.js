@@ -31,15 +31,15 @@ function getSignal() {
   const ageMs = latest ? now - latest.receivedAt : Infinity;
   const fresh = !!latest && ageMs >= 0 && ageMs <= MAX_AGE_MS;
   const base = {
-    symbol: 'EUR/USD',
-    market: 'OCR',
+    symbol: 'BROKER_PRICE',
+    market: 'BROKER_PRICE',
     timeframe: 'M1',
     source: 'ANDROID_OCR',
     apiStatus: fresh ? 'connected' : 'waiting',
     feedStatus: fresh ? 'LIVE' : 'WAITING_FOR_OCR',
     signal: 'STANDBY',
     regime: fresh ? 'MODEL_NOT_CONFIGURED' : 'NO FRESH OCR DATA',
-    price: latest && fresh ? latest.price.toFixed(5) : '—',
+    price: latest && fresh ? String(latest.price) : '—',
     priceTimestamp: latest ? new Date(latest.timestamp).toISOString() : null,
     receivedAt: latest ? new Date(latest.receivedAt).toISOString() : null,
     dataAgeSeconds: latest ? Math.max(0, Math.floor(ageMs / 1000)) : null,
@@ -100,11 +100,7 @@ app.post('/api/upload-screen', (req, res) => {
     rejectedUploads++;
     return res.status(401).json({ status: 'error', message: 'Unauthorized OCR uploader' });
   }
-  const symbol = String(req.body && req.body.symbol || 'EUR/USD').replace(/\s/g, '').toUpperCase();
-  if (symbol !== 'EUR/USD') {
-    rejectedUploads++;
-    return res.status(400).json({ status: 'error', message: 'Only EUR/USD is enabled' });
-  }
+  // Pair labels are intentionally ignored: analyze only the numeric APK price stream.
   const price = normalizePrice(req.body && req.body.detectedPrice);
   if (price === null) {
     rejectedUploads++;
@@ -127,7 +123,7 @@ app.post('/api/upload-screen', (req, res) => {
   const previous = priceHistory[priceHistory.length - 1];
   // Drop exact duplicate frames; they must not manufacture momentum.
   if (previous && previous.price === price && Math.abs(previous.timestamp - parsedTimestamp) < 1000) {
-    return res.json({ status: 'duplicate_ignored', price: price.toFixed(5), readingsLoaded: priceHistory.length });
+    return res.json({ status: 'duplicate_ignored', price: String(price), readingsLoaded: priceHistory.length });
   }
   priceHistory.push(item);
   m1Engine.recordTick(price, parsedTimestamp, receivedAt);
@@ -136,14 +132,14 @@ app.post('/api/upload-screen', (req, res) => {
   lastUploadTimestamp = parsedTimestamp;
   lastUploadSource = item.source;
   const result = getSignal();
-  return res.json({ status: 'success', price: price.toFixed(5), signal: 'STANDBY',
+  return res.json({ status: 'success', price: String(price), signal: result.signal,
     reason: result.reason, readingsLoaded: priceHistory.length, receivedAt: new Date(receivedAt).toISOString() });
 });
 
 app.get('/api/signal', (_req, res) => res.json(getSignal()));
 
 app.get('/api/config', (_req, res) => res.json({
-  symbol: 'EUR/USD', market: 'OCR', timeframe: 'M1',
+  symbol: 'BROKER_PRICE', market: 'BROKER_PRICE', timeframe: 'M1',
   priceSource: 'ANDROID_OCR_ONLY', externalMarketApis: false,
   manualOnly: true, automaticBrokerOrders: false,
   staleAfterSeconds: MAX_AGE_MS / 1000,
