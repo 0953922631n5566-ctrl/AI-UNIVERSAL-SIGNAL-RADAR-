@@ -29,10 +29,10 @@ class PriceRegionOverlay(private val context: Context) {
         screenWidth = width.coerceAtLeast(1)
         screenHeight = height.coerceAtLeast(1)
 
-        val savedX = prefs.getFloat(KEY_X, 0.66f)
-        val savedY = prefs.getFloat(KEY_Y, 0.40f)
-        val savedW = prefs.getFloat(KEY_W, 0.30f)
-        val savedH = prefs.getFloat(KEY_H, 0.11f)
+        val savedX = prefs.getFloat(KEY_X, 0.05f)
+        val savedY = prefs.getFloat(KEY_Y, 0.08f)
+        val savedW = prefs.getFloat(KEY_W, 0.90f)
+        val savedH = prefs.getFloat(KEY_H, 0.84f)
         val w = (savedW * screenWidth).toInt().coerceIn(MIN_WIDTH, screenWidth)
         val h = (savedH * screenHeight).toInt().coerceIn(MIN_HEIGHT, screenHeight)
         val x = (savedX * screenWidth).toInt().coerceIn(0, screenWidth - w)
@@ -78,10 +78,10 @@ class PriceRegionOverlay(private val context: Context) {
         screenWidth = newWidth
         screenHeight = newHeight
         val p = params ?: return
-        val savedX = prefs.getFloat(KEY_X, 0.66f)
-        val savedY = prefs.getFloat(KEY_Y, 0.40f)
-        val savedW = prefs.getFloat(KEY_W, 0.30f)
-        val savedH = prefs.getFloat(KEY_H, 0.11f)
+        val savedX = prefs.getFloat(KEY_X, 0.05f)
+        val savedY = prefs.getFloat(KEY_Y, 0.08f)
+        val savedW = prefs.getFloat(KEY_W, 0.90f)
+        val savedH = prefs.getFloat(KEY_H, 0.84f)
         p.width = (savedW * screenWidth).toInt().coerceIn(MIN_WIDTH, screenWidth)
         p.height = (savedH * screenHeight).toInt().coerceIn(MIN_HEIGHT, screenHeight)
         p.x = (savedX * screenWidth).toInt().coerceIn(0, (screenWidth - p.width).coerceAtLeast(0))
@@ -184,10 +184,10 @@ class PriceRegionOverlay(private val context: Context) {
 
         fun cropRect(context: Context, bitmapWidth: Int, bitmapHeight: Int): Rect {
             val prefs = context.getSharedPreferences("vision_price_region", Context.MODE_PRIVATE)
-            val w = (prefs.getFloat(KEY_W, 0.30f) * bitmapWidth).toInt().coerceIn(1, bitmapWidth)
-            val h = (prefs.getFloat(KEY_H, 0.11f) * bitmapHeight).toInt().coerceIn(1, bitmapHeight)
-            val x = (prefs.getFloat(KEY_X, 0.66f) * bitmapWidth).toInt().coerceIn(0, bitmapWidth - w)
-            val y = (prefs.getFloat(KEY_Y, 0.40f) * bitmapHeight).toInt().coerceIn(0, bitmapHeight - h)
+            val w = (prefs.getFloat(KEY_W, 0.90f) * bitmapWidth).toInt().coerceIn(1, bitmapWidth)
+            val h = (prefs.getFloat(KEY_H, 0.84f) * bitmapHeight).toInt().coerceIn(1, bitmapHeight)
+            val x = (prefs.getFloat(KEY_X, 0.05f) * bitmapWidth).toInt().coerceIn(0, bitmapWidth - w)
+            val y = (prefs.getFloat(KEY_Y, 0.08f) * bitmapHeight).toInt().coerceIn(0, bitmapHeight - h)
             return Rect(x, y, x + w, y + h)
         }
     }
