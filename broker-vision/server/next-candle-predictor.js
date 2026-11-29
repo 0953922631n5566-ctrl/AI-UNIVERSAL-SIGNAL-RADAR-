@@ -25,8 +25,11 @@ export function calculateEma(values, period=5) {
   return ema;
 }
 
-/** Direct EMA5-only rule: live APK price above EMA5 = CALL; below EMA5 = PUT. */
-export function predictNextCandle({candles,price}) {
+/** Price-only M1 predictor: EMA5 direction plus confirmation from the prior M1 close
+ * and current M1 open. The live APK price is the final input; no screenshot/candle pixels
+ * or external market feed participate in this rule.
+ */
+export function predictNextCandle({candles,price,currentCandleOpen=null}) {
   if(!finite(price)||Number(price)<=0)
     return {signal:"WAIT",status:"PRICE_UNREADABLE",reason:"ยังไม่ได้รับราคาตัวเลขจาก APK",source:"APK_CAPTURED_PRICE_OHLC"};
   const series=(Array.isArray(candles)?candles:[]).filter(c=>
@@ -38,24 +41,43 @@ export function predictNextCandle({candles,price}) {
   if(series.length<5)
     return {signal:"WAIT",status:"EMA5_HISTORY_INSUFFICIENT",reason:`ต้องมีแท่ง M1 จากราคา APK อย่างน้อย 5 แท่งเพื่อคำนวณ EMA5 (มี ${series.length}/5)`,calibratedCandles:series.length,ema5:null,source:"APK_CAPTURED_PRICE_OHLC"};
   const closes=series.map(c=>Number(c.close));
+  const previousClose=closes.at(-2);
   closes[closes.length-1]=Number(price);
   const ema5=calculateEma(closes,5);
   if(!finite(ema5))
     return {signal:"WAIT",status:"EMA5_CALCULATION_FAILED",reason:"คำนวณ EMA5 ไม่สำเร็จ",calibratedCandles:series.length,ema5:null,source:"APK_CAPTURED_PRICE_OHLC"};
   const currentPrice=Number(price);
   const distance=currentPrice-ema5;
-  const signal=distance>0?"CALL":distance<0?"PUT":"WAIT";
-  const setup=signal==="CALL"?"PRICE_ABOVE_EMA5":signal==="PUT"?"PRICE_BELOW_EMA5":"PRICE_ON_EMA5";
-  const reason=signal==="CALL"?"ราคาปัจจุบันอยู่เหนือ EMA5 · ส่งสัญญาณ CALL สำหรับแท่ง M1 ถัดไป"
-    :signal==="PUT"?"ราคาปัจจุบันอยู่ต่ำกว่า EMA5 · ส่งสัญญาณ PUT สำหรับแท่ง M1 ถัดไป"
-    :"ราคาปัจจุบันเท่ากับ EMA5 · ยังไม่มีทิศทาง";
+  const open=finite(currentCandleOpen)?Number(currentCandleOpen):Number(series.at(-1).open);
+  const momentum=currentPrice-previousClose;
+  const candleMove=currentPrice-open;
+  const tickSize=10**(-Math.max(1,Math.min(10,Math.round(Number(series.at(-1).pricePrecision)||5))));
+  const emaDirection=distance>0?"CALL":distance<0?"PUT":"WAIT";
+  const momentumDirection=Math.abs(momentum)>=tickSize?(momentum>0?"CALL":"PUT"):"WAIT";
+  const candleDirection=Math.abs(candleMove)>=tickSize?(candleMove>0?"CALL":"PUT"):"WAIT";
+  const confirmations=[momentumDirection,candleDirection].filter(x=>x===emaDirection).length;
+  const opposing=[momentumDirection,candleDirection].filter(x=>x!=="WAIT"&&x!==emaDirection).length;
+  const signal=emaDirection!=="WAIT"&&confirmations>=1&&opposing===0?emaDirection:"WAIT";
+  const setup=signal==="CALL"?"EMA5_BULLISH_WITH_PRICE_CONFIRMATION"
+    :signal==="PUT"?"EMA5_BEARISH_WITH_PRICE_CONFIRMATION"
+    :emaDirection==="WAIT"?"PRICE_ON_EMA5"
+    :opposing?"PRICE_CONFIRMATION_CONFLICT":"PRICE_MOMENTUM_NOT_CONFIRMED";
+  const reason=signal==="CALL"?"ราคา APK อยู่เหนือ EMA5 และแรงราคา M1 ยืนยันทิศทางขึ้น · CALL แท่งถัดไป"
+    :signal==="PUT"?"ราคา APK อยู่ต่ำกว่า EMA5 และแรงราคา M1 ยืนยันทิศทางลง · PUT แท่งถัดไป"
+    :setup==="PRICE_ON_EMA5"?"ราคาปัจจุบันอยู่บน EMA5 พอดี · WAIT"
+    :setup==="PRICE_CONFIRMATION_CONFLICT"?"ราคาเทียบ EMA5 กับแรงราคาในแท่ง M1 ยังขัดแย้งกัน · WAIT"
+    :"ราคาอยู่คนละฝั่ง EMA5 แต่แรงราคา M1 ยังไม่ยืนยัน · WAIT";
   return {
-    signal,status:signal==="WAIT"?"PRICE_ON_EMA5":"NEXT_CANDLE_PREDICTED",
+    signal,status:signal==="WAIT"?setup:"NEXT_CANDLE_PREDICTED",
     target:"NEXT_M1_CANDLE",setup,reason,calibratedCandles:series.length,
     ema5:Number(ema5.toFixed(10)),price:currentPrice,
     distanceFromEma5:Number(distance.toFixed(10)),
-    evidence:{priceAboveEma5:distance>0,priceBelowEma5:distance<0,priceOnEma5:distance===0},
-    calibration:"APK_PRICE_DERIVED_M1_OHLC_EMA5_ONLY",source:"APK_CAPTURED_PRICE_OHLC"
+    previousClose:Number(previousClose),currentCandleOpen:Number(open),
+    momentum:Number(momentum.toFixed(10)),candleMove:Number(candleMove.toFixed(10)),
+    confirmations,opposingConfirmations:opposing,
+    evidence:{priceAboveEma5:distance>0,priceBelowEma5:distance<0,
+      momentumDirection,candleDirection},
+    calibration:"APK_PRICE_DERIVED_M1_EMA5_MOMENTUM_CONFIRMATION",source:"APK_CAPTURED_PRICE_OHLC"
   };
 }
 
