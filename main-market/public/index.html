@@ -9,7 +9,10 @@
   <link rel="stylesheet" href="/styles.css?v=20261109-no-standby-display">
 </head>
 <body>
-  <main class="shell">
+  <section id="telegramOnlyGate" role="status" style="display:none;min-height:100svh;align-items:center;justify-content:center;padding:28px;text-align:center;color:#e8eef8;background:#07110d;font-family:system-ui,sans-serif">
+    <div><h2>เปิดผ่าน Telegram เท่านั้น</h2><p>กรุณาเปิดเมนู Mini App ของบอท @Nghasdfbot เพื่อใช้งาน Signal Radar</p></div>
+  </section>
+  <main class="shell" id="telegramMiniApp" style="display:none">
     <header class="header">
       <div class="brand"><span class="brand-icon">◈</span><div><b>UNIVERSAL RADAR</b><small>PURE TECHNICAL · EMA 5/20 <i>·</i> NON-OTC</small></div></div>
       <div id="connection" class="status offline"><span></span> OFFLINE</div>
@@ -80,7 +83,13 @@
   <script>
     (() => {
       const tg = window.Telegram && window.Telegram.WebApp;
-      if (!tg) return;
+      const app = document.getElementById("telegramMiniApp");
+      const gate = document.getElementById("telegramOnlyGate");
+      if (!tg) {
+        gate.style.display = "flex";
+        return;
+      }
+      app.style.display = "";
       try { tg.ready(); tg.expand(); } catch (_) {}
     })();
   </script>
