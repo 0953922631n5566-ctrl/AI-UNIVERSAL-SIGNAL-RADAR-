@@ -15,14 +15,14 @@ The APK must send an HTTPS POST to `/api/upload-screen`. Only the numeric price 
 {
   "detectedPrice": 1.105045,
   "timestamp": 1793700000000,
-  "symbol": "any broker instrument's numeric price",
+  "symbol": "OPTIONAL_IGNORED",
   "source": "ANDROID_OCR"
 }
 ```
 
 - `detectedPrice` is required and must be a real positive number read from the screen.
 - `timestamp` is optional; if present it must be a current Unix timestamp in milliseconds or an ISO timestamp.
-- `symbol` defaults to any broker instrument's numeric price; other symbols are rejected.
+- `symbol` is optional and ignored; no currency-pair name or symbol allowlist is required.
 - Optional authentication: set `OCR_INGEST_TOKEN` in Render and send the same value in the `x-ocr-token` header. Never embed reusable secrets in public source code.
 - Duplicate same-price frames within one second are ignored.
 - No fallback/random price is generated.
@@ -43,4 +43,4 @@ The APK must send an HTTPS POST to `/api/upload-screen`. Only the numeric price 
 `GET /api/signal` also returns `mode`, `watchScreen`, `screenNotice`, `remainingSecInCandle`, `signalRemainingSec`, and the current `candle` OHLC snapshot. CALL/PUT is decision support only; no broker order is submitted.
 
 ## APK integration status
-This server deployment does not itself update the Android APK. The APK must POST OCR results to `/api/upload-screen`. Until that APK change is built and installed, the Mini App correctly remains WAITING APK / STANDBY.
+This server deployment does not itself update the Android APK. The APK must POST OCR results to `/api/upload-screen`. The existing APK upload route and authentication contract are preserved; this server change does not modify or rebuild the APK.
