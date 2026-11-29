@@ -2447,3 +2447,13 @@ The user explicitly authorized a complete rewrite: “ผมอนุญาต�
 - Monitoring remains STOPPED until the user taps Start in the Telegram Mini App. Therefore the production runtime configuration and endpoints are verified, but a live Twelve Data indicator fetch/streaming signal cycle has not yet been exercised in this deployment. On first user start, verify that EMA5/EMA20/ATR14 reach READY and that the latest epochs align; any missing/stale indicator or stream must remain STANDBY.
 - Estimated usage: 3 native indicator calls per minute (4,320/day) plus existing REST candle refresh (~480/day). 10-key round-robin/failover distributes calls; whether daily quotas are independent across configured keys must be confirmed against the user's Twelve Data account plan. Monitor 429/quota states during the first live session.
 - Signal release remains manual-only, no broker execution, and not out-of-sample validated. Score is a rule score, not a 59% win probability. Do not describe it as a guaranteed accuracy or profitability figure.
+
+
+## 2026-11-29 — Telegram-only operating policy (current)
+- User explicitly retired the Broker Vision Mini App URL as a Main Market launch/test destination.
+- Main Market testing and use must happen only inside Telegram Mini App for bot @Nghasdfbot.
+- Canonical app is the Main Market /signal route on ai-signal-radar-main-market.
+- Do not create, include, or send separate browser-launch links in the product or user instructions.
+- Main Market UI now gates access: outside Telegram it shows a Telegram-only launch instruction; inside Telegram it calls WebApp.ready() and WebApp.expand().
+- The bot Menu Button still requires Telegram-side configuration by the bot owner in BotFather or Telegram Bot API. Do not claim that this setting was changed by a GitHub commit.
+- Keep Broker Vision and Main Market as separate projects; do not route Main Market users to the retired Broker Vision Mini App page.
