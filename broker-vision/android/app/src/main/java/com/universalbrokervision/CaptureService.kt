@@ -258,28 +258,32 @@ class CaptureService:Service() {
   }
 
   val groups=mutableListOf<MutableList<Column>>()
-  // Only bridge tiny anti-aliasing gaps. A width-scaled gap can merge several adjacent candles into one.
+  // Group adjacent colored columns even when anti-aliasing changes a few pixels
+  // between red/green shades. This prevents one candle body from being counted twice.
   val maxGap=2
   columns.forEach{column->
    val last=groups.lastOrNull()
-   if(last!=null&&last.last().color==column.color&&column.x-last.last().x<=maxGap){
+   if(last!=null&&column.x-last.last().x<=maxGap){
     last.add(column)
    }else{
     groups.add(mutableListOf(column))
    }
   }
 
-  // Ignore 1-2px color flecks: real candle bodies must occupy at least 3 adjacent columns.
-  // This removes isolated anti-aliasing/text artifacts without imposing a candle-count cap.
+  // A candle is one contiguous horizontal body cluster. Determine its dominant color,
+  // then calculate body and wick only from that color so UI marks cannot become a second candle.
   val minimumBodyWidthPx=3
+  val minimumBodyHeightPx=3
   groups.forEach{group->
-   val color=group.first().color
-   val left=group.minOf{it.x}
-   val right=group.maxOf{it.x}
-   if(right-left+1<minimumBodyWidthPx || group.size<minimumBodyWidthPx) return@forEach
+   val color=group.groupingBy{it.color}.eachCount().maxByOrNull{it.value}?.key ?: return@forEach
+   val bodyColumns=group.filter{it.color==color}
+   val left=bodyColumns.minOf{it.x}
+   val right=bodyColumns.maxOf{it.x}
+   if(right-left+1<minimumBodyWidthPx || bodyColumns.size<minimumBodyWidthPx) return@forEach
+   val bodyTop=bodyColumns.minOf{it.top}
+   val bodyBottom=bodyColumns.maxOf{it.bottom}
+   if(bodyBottom-bodyTop+1<minimumBodyHeightPx) return@forEach
    val centerX=(left+right)/2
-   val bodyTop=group.minOf{it.top}
-   val bodyBottom=group.maxOf{it.bottom}
    var wickTop=bodyTop
    var wickBottom=bodyBottom
    for(x in left..right){
