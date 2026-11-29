@@ -364,3 +364,9 @@ export function analyzeIntrabarPullback({ priceHistory, price, precision = 5 }) 
     sampleCount: samples.length, tickSize: tick, source: "APK_CAPTURED_PRICE_ONLY"
   };
 }
+
+ 
+/** The manual-entry window is inclusive from second 0 through second 25. */
+export function isWithinM1EarlyEntryWindow(elapsedSeconds) {
+  return finite(elapsedSeconds) && Number(elapsedSeconds) >= 0 && Number(elapsedSeconds) <= 25;
+}
