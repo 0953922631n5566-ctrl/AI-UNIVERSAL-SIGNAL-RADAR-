@@ -33,6 +33,15 @@ export function calculateEma(values, period=5) {
   return ema;
 }
 
+function calculateWarmupEma(values, period=5) {
+  const series=(Array.isArray(values)?values:[]).filter(finite).map(Number);
+  if(!Number.isInteger(period)||period<1||series.length<2)return null;
+  const alpha=2/(period+1);
+  let ema=series[0];
+  for(let i=1;i<series.length;i++)ema=series[i]*alpha+ema*(1-alpha);
+  return ema;
+}
+
 /** Price-only M1 predictor: EMA5 direction plus confirmation from the prior M1 close
  * and current M1 open. The live APK price is the final input; no screenshot/candle pixels
  * or external market feed participate in this rule.
@@ -46,12 +55,16 @@ export function predictNextCandle({candles,price,currentCandleOpen=null}) {
     Number(c.low)<=Math.min(Number(c.open),Number(c.close))&&
     Number(c.high)>=Number(c.low)
   ).slice(-100);
-  if(series.length<5)
-    return {signal:"WAIT",status:"EMA5_HISTORY_INSUFFICIENT",reason:`ต้องมีแท่ง M1 จากราคา APK อย่างน้อย 5 แท่งเพื่อคำนวณ EMA5 (มี ${series.length}/5)`,calibratedCandles:series.length,ema5:null,source:"APK_CAPTURED_PRICE_OHLC"};
+  // Three M1 candles provide two completed closes plus the live candle. During
+  // startup, use a clearly-labelled recursive EMA5 warm-up instead of forcing
+  // the user to wait for five full minutes of history.
+  if(series.length<3)
+    return {signal:"WAIT",status:"EMA5_HISTORY_INSUFFICIENT",reason:`ต้องมีแท่ง M1 อย่างน้อย 3 แท่ง (แท่งปิดแล้ว 2 แท่งและแท่งปัจจุบัน) เพื่อเริ่มวิเคราะห์ (มี ${series.length}/3)`,calibratedCandles:series.length,ema5:null,emaWarmup:true,source:"APK_CAPTURED_PRICE_OHLC"};
   const closes=series.map(c=>Number(c.close));
   const previousClose=closes.at(-2);
   closes[closes.length-1]=Number(price);
-  const ema5=calculateEma(closes,5);
+  const emaWarmup=closes.length<5;
+  const ema5=emaWarmup?calculateWarmupEma(closes,5):calculateEma(closes,5);
   if(!finite(ema5))
     return {signal:"WAIT",status:"EMA5_CALCULATION_FAILED",reason:"คำนวณ EMA5 ไม่สำเร็จ",calibratedCandles:series.length,ema5:null,source:"APK_CAPTURED_PRICE_OHLC"};
   const currentPrice=Number(price);
@@ -78,7 +91,8 @@ export function predictNextCandle({candles,price,currentCandleOpen=null}) {
   return {
     signal,status:signal==="WAIT"?setup:"NEXT_CANDLE_PREDICTED",
     target:"NEXT_M1_CANDLE",setup,reason,calibratedCandles:series.length,
-    ema5:Number(ema5.toFixed(10)),price:currentPrice,
+    ema5:Number(ema5.toFixed(10)),emaWarmup,emaSamples:closes.length,emaRequiredSamples:5,
+    price:currentPrice,
     distanceFromEma5:Number(distance.toFixed(10)),
     previousClose:Number(previousClose),currentCandleOpen:Number(open),
     momentum:Number(momentum.toFixed(10)),candleMove:Number(candleMove.toFixed(10)),
