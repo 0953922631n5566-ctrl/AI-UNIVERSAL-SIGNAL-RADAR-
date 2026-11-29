@@ -297,3 +297,70 @@ export function analyzeBbPureScalper({candles, price}) {
     source:"APK_CAPTURED_PRICE_OHLC"
   };
 }
+
+
+/**
+ * Detect a same-minute impulse, retracement, and confirmed turn using APK price ticks only.
+ * The caller must provide samples from one M1 cycle, in chronological order.
+ */
+export function analyzeIntrabarPullback({ priceHistory, price, precision = 5 }) {
+  const digits = Math.max(1, Math.min(10, Math.round(Number(precision) || 5)));
+  const tick = 10 ** (-digits);
+  const samples = (Array.isArray(priceHistory) ? priceHistory : [])
+    .map(item => Number(typeof item === "object" && item !== null ? item.price : item))
+    .filter(value => Number.isFinite(value) && value > 0);
+  if (Number.isFinite(Number(price)) && Number(price) > 0 &&
+      (!samples.length || samples.at(-1) !== Number(price))) samples.push(Number(price));
+  if (samples.length < 6) return {
+    signal: "WAIT", status: "PULLBACK_SAMPLES_INSUFFICIENT",
+    reason: "ต้องมีราคา APK ในแท่งปัจจุบันอย่างน้อย 6 จุดก่อนตรวจจับจังหวะย่อ",
+    sampleCount: samples.length, tickSize: tick, source: "APK_CAPTURED_PRICE_ONLY"
+  };
+
+  const minMove = tick * 2;
+  const last = samples.length - 1;
+  let best = null;
+  // Search for a pivot that occurred before the final two confirmation ticks.
+  for (let pivot = 2; pivot <= last - 3; pivot++) {
+    const impulseUp = samples[pivot] - samples[0];
+    const impulseDown = samples[0] - samples[pivot];
+    const later = samples.slice(pivot + 1, last);
+    if (!later.length) continue;
+    const trough = Math.min(...later);
+    const peak = Math.max(...later);
+    const finalA = samples[last - 1] - samples[last - 2];
+    const finalB = samples[last] - samples[last - 1];
+
+    if (impulseUp >= minMove) {
+      const retracement = samples[pivot] - trough;
+      const turnedUp = samples[last] - trough >= tick && finalA > 0 && finalB > 0;
+      if (retracement >= minMove && turnedUp) {
+        const candidate = { signal: "CALL", pivotPrice: samples[pivot], pullbackExtreme: trough,
+          impulse: impulseUp, retracement, reversal: samples[last] - trough, pivotIndex: pivot };
+        if (!best || candidate.retracement > best.retracement) best = candidate;
+      }
+    }
+    if (impulseDown >= minMove) {
+      const retracement = peak - samples[pivot];
+      const turnedDown = peak - samples[last] >= tick && finalA < 0 && finalB < 0;
+      if (retracement >= minMove && turnedDown) {
+        const candidate = { signal: "PUT", pivotPrice: samples[pivot], pullbackExtreme: peak,
+          impulse: impulseDown, retracement, reversal: peak - samples[last], pivotIndex: pivot };
+        if (!best || candidate.retracement > best.retracement) best = candidate;
+      }
+    }
+  }
+  if (!best) return {
+    signal: "WAIT", status: "PULLBACK_NOT_CONFIRMED",
+    reason: "ยังไม่พบรูปแบบแรงส่ง–ย่อตัว–กลับทิศที่ยืนยันด้วยราคา 2 จุดล่าสุด",
+    sampleCount: samples.length, tickSize: tick, source: "APK_CAPTURED_PRICE_ONLY"
+  };
+  return {
+    ...best, status: "INTRABAR_PULLBACK_CONFIRMED",
+    target: "NEXT_M1_CANDLE",
+    reason: best.signal === "CALL"
+      ? "ราคาขึ้นก่อนย่อลง และราคาล่าสุดกลับขึ้นต่อเนื่อง 2 จุด · CALL"
+      : "ราคาลงก่อนดีดขึ้น และราคาล่าสุดกลับลงต่อเนื่อง 2 จุด · PUT",
+    sampleCount: samples.length, tickSize: tick, source: "APK_CAPTURED_PRICE_ONLY"
+  };
+}
