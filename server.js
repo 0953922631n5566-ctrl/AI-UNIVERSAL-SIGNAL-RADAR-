@@ -123,6 +123,14 @@ app.post('/api/upload-screen', (req, res) => {
   const previous = priceHistory[priceHistory.length - 1];
   // Drop exact duplicate frames; they must not manufacture momentum.
   if (previous && previous.price === price && Math.abs(previous.timestamp - parsedTimestamp) < 1000) {
+    // Keep the feed fresh and update candle timing, but do not add a second history sample.
+    previous.timestamp = parsedTimestamp;
+    previous.receivedAt = receivedAt;
+    previous.source = item.source;
+    m1Engine.recordTick(price, parsedTimestamp, receivedAt);
+    lastUploadAt = receivedAt;
+    lastUploadTimestamp = parsedTimestamp;
+    lastUploadSource = item.source;
     return res.json({ status: 'duplicate_ignored', price: String(price), readingsLoaded: priceHistory.length });
   }
   priceHistory.push(item);
@@ -140,7 +148,7 @@ app.get('/api/signal', (_req, res) => res.json(getSignal()));
 
 app.get('/api/config', (_req, res) => res.json({
   symbol: 'BROKER_PRICE', market: 'BROKER_PRICE', timeframe: 'M1',
-  priceSource: 'ANDROID_OCR_ONLY', externalMarketApis: false,
+  externalMarketApis: false,
   manualOnly: true, automaticBrokerOrders: false,
   staleAfterSeconds: MAX_AGE_MS / 1000,
   minimumReadings: MIN_POINTS,
