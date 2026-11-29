@@ -443,7 +443,7 @@ export function evaluateM1TickDirection({ open, ticks, candles = [], precision =
   const changes=closes.slice(-8).slice(1).map((v,i)=>v-closes.slice(-8)[i]);
   const gains=changes.filter(v=>v>0).reduce((a,b)=>a+b,0);
   const losses=changes.filter(v=>v<0).reduce((a,b)=>a-b,0);
-  const rsi=changes.length>=7?(losses===0?100:gains===0?0:100-(100/(1+gains/7)/(1))):null;
+  const rsi=changes.length>=7?(losses===0?100:gains===0?0:100-(100/(1+gains/losses))):null;
   const rsiDirection=finite(rsi)?rsi>=52?"CALL":rsi<=48?"PUT":"WAIT":"WAIT";
 
   const bands=calculateBollingerBands(closes,20,2);
