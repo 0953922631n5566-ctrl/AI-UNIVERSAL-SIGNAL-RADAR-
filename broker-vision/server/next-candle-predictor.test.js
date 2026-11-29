@@ -191,12 +191,12 @@ test("M1 strategy waits until three current-candle APK price samples exist",()=>
  assert.equal(result.sampleCount,2);
 });
 test("M1 strategy can issue early CALL from three aligned APK samples",()=>{
- const result=analyzeIntrabarPullback({priceHistory:[1.10000,1.10001],price:1.10002,precision:5});
+ const result=analyzeIntrabarPullback({priceHistory:[1.10000,1.10002],price:1.10004,precision:5});
  assert.equal(result.signal,"CALL");assert.equal(result.status,"MOMENTUM_FALLBACK_SIGNAL");
  assert.equal(result.sampleCount,3);
 });
 test("M1 strategy can issue early PUT from three aligned APK samples",()=>{
- const result=analyzeIntrabarPullback({priceHistory:[1.10002,1.10001],price:1.10000,precision:5});
+ const result=analyzeIntrabarPullback({priceHistory:[1.10004,1.10002],price:1.10000,precision:5});
  assert.equal(result.signal,"PUT");assert.equal(result.status,"MOMENTUM_FALLBACK_SIGNAL");
  assert.equal(result.sampleCount,3);
 });
