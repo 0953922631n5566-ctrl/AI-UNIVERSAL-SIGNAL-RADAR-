@@ -41,6 +41,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(typeof enrolled.token,"string");
 
   const prices=[1.12000,1.12003,1.12006,1.12009];
+  const captureTime=Date.now();
   let lastResponse;
   for(const price of prices){
     const deviceTime=Date.now();
@@ -48,7 +49,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
       method:"POST",
       headers:{"content-type":"application/json","authorization":"Bearer "+enrolled.token},
       body:JSON.stringify({
-        width:1536,height:691,symbol:"EUR/USD",timeframe:"1M",deviceTime,
+        width:1536,height:691,symbol:"EUR/USD",timeframe:"1M",deviceTime:captureTime,
         price,pricePrecision:5,ocrLatencyMs:31,
         // These legacy visual fields and JPEG bytes must be ignored by the analyzer.
         ocr:[{text:"999.99",left:1400,top:300,right:1470,bottom:320}],
