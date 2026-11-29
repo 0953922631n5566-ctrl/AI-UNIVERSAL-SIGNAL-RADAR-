@@ -7,7 +7,7 @@ const PORT = process.env.PORT || 3000;
 const MAX_HISTORY = 300;
 const MAX_AGE_MS = 30000;
 const MIN_POINTS = 2;
-const REFRESH_SECONDS = 2;
+const REFRESH_SECONDS = 1;
 
 app.use(express.json({ limit: '256kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
