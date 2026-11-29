@@ -5,11 +5,12 @@ import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { evaluateM1TickDirection } from "./next-candle-predictor.js";
 
-test("M1 order direction follows the supplied last-three-tick rule",()=>{
-  assert.equal(evaluateM1TickDirection({open:1.12000,ticks:[1.12001,1.12002,1.12003]}).order,"CALL");
-  assert.equal(evaluateM1TickDirection({open:1.12003,ticks:[1.12002,1.12001,1.12000]}).order,"PUT");
-  assert.equal(evaluateM1TickDirection({open:1.12000,ticks:[1.12002,1.12000,1.12001]}).order,"CALL");
-  assert.equal(evaluateM1TickDirection({open:1.12003,ticks:[1.12001,1.12003,1.12002]}).order,"PUT");
+test("M1 order direction uses the APK V1 multi-indicator vote",()=>{
+  const rising=Array.from({length:24},(_,i)=>({open:1.12000+i*.00010,high:1.12016+i*.00010,low:1.11998+i*.00010,close:1.12012+i*.00010}));
+  const falling=Array.from({length:24},(_,i)=>({open:1.12200-i*.00010,high:1.12202-i*.00010,low:1.12184-i*.00010,close:1.12188-i*.00010}));
+  assert.equal(evaluateM1TickDirection({open:1.12230,ticks:[1.12238,1.12239,1.12240],candles:rising,precision:5}).order,"CALL");
+  assert.equal(evaluateM1TickDirection({open:1.11970,ticks:[1.11962,1.11961,1.11960],candles:falling,precision:5}).order,"PUT");
+  assert.equal(evaluateM1TickDirection({open:1.12000,ticks:[1.12001,1.12002,1.12003],candles:rising.slice(0,4),precision:5}).order,"WAIT");
 });
 
 test("Broker Vision analyzes only live numeric price supplied by APK V1", async (t) => {
@@ -36,7 +37,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   }
   assert.equal(ready,true,`API should start; child output: ${childOutput}`);
   const health=await (await fetch(base+"/health")).json();
-  assert.equal(health.version,"0.5.0-apk-v1-m1-tick-order");
+  assert.equal(health.version,"0.6.0-apk-v1-multi-indicator");
   assert.equal(health.receivedCandleFrames,0);
 
   assert.equal((await fetch(base+"/api/vision/status")).status,401);
@@ -71,7 +72,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(accepted.imageReceived,false);
   assert.equal(accepted.analysis.price,prices.at(-1));
   assert.equal(accepted.analysis.priceFeed.source,"APK_V1_PRICE_ONLY");
-  assert.equal(accepted.analysis.nextCandlePrediction.source,"APK_V1_PRICE_ONLY");
+  assert.equal(accepted.analysis.nextCandlePrediction.source,"APK_V1_PRICE_DERIVED_M1");
   assert.equal(accepted.analysis.scalper.signal,"WAIT");
   assert.equal(accepted.analysis.scalper.status,"WAITING_FOR_FINAL_5_SECOND_TICK");
   assert.equal(accepted.analysis.signalVisible,false);
