@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/universal-broker-vision-android-20261128
+      - feature/broker-candle-vision-v3-single-roi
     paths:
       - "broker-vision/android/**"
       - ".github/workflows/broker-vision-apk.yml"
@@ -45,7 +46,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: broker-vision-debug-apk
+          name: broker-candle-vision-v3-apk
           path: |
             broker-vision/android/app/build/outputs/apk/debug/app-debug.apk
             broker-vision/android/app/build/outputs/apk/debug/SHA256SUMS.txt
