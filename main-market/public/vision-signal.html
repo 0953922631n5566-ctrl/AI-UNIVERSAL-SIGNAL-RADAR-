@@ -54,8 +54,13 @@ main{width:100%;max-width:440px;margin:0 auto;display:flex;flex-direction:column
   amp.gain.exponentialRampToValueAtTime(.0001,start+duration);
   osc.connect(amp);amp.connect(ctx.destination);osc.start(start);osc.stop(start+duration+.03);
  }
- function playWatch(){tone(760,.18,0,.32);tone(980,.22,.24,.38);}
- function playOrder(signal){const f=signal==="CALL"?[740,980,1320]:[1120,820,520];tone(f[0],.24,0,.42);tone(f[1],.24,.28,.42);tone(f[2],.38,.56,.46);}
+ // WATCH: one clear, loud chime only; deliberately no vibration.
+ function playWatch(){tone(1050,.48,0,.78);}
+ // ORDER: extra-loud rapid burst, distinct for CALL/PUT.
+ function playOrder(signal){
+  const f=signal==="CALL"?[880,1180,1480,1180,1480,1680]:[1480,1180,880,1180,880,720];
+  f.forEach((hz,i)=>tone(hz,.19,i*.21,.88));
+ }
  function vibrate(pattern,kind){
   if(!vibrateOn)return;
   try{if(tg&&tg.HapticFeedback){if(kind==="success")tg.HapticFeedback.notificationOccurred("success");else if(kind==="warning")tg.HapticFeedback.notificationOccurred("warning");else tg.HapticFeedback.impactOccurred("heavy");return;}}catch(e){}
@@ -141,8 +146,8 @@ main{width:100%;max-width:440px;margin:0 auto;display:flex;flex-direction:column
   $("progressBar").style.width=visible?(Math.min(100,remaining/30*100)+"%"):"0%";
   latestExpiry=visible?activeOrderExpiry:null;
   $("signalExpires").textContent=latestExpiry||"";
-  if(watch&&a.cycleId!==lastWatchCycle){playWatch();vibrate([100,70,100],"warning");lastWatchCycle=a.cycleId;}
-  if(visible&&activeOrderKey&&activeOrderKey!==lastOrderKey){playOrder(signal);vibrate([180,80,180,80,320],signal==="CALL"?"success":"warning");lastOrderKey=activeOrderKey;}
+  if(watch&&a.cycleId!==lastWatchCycle){playWatch();lastWatchCycle=a.cycleId;}
+  if(visible&&activeOrderKey&&activeOrderKey!==lastOrderKey){playOrder(signal);vibrate([300,60,300,60,300,60,500,70,500],"heavy");lastOrderKey=activeOrderKey;}
   if(!visible&&lastState==="ORDER"){lastOrderKey=null;}
   lastState=visible?"ORDER":watch?"WATCH":"MONITOR";
   const status=a.reason||"รอข้อมูลราคา APK";
