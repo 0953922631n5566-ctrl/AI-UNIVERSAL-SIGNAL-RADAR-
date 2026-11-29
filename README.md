@@ -1,27 +1,33 @@
 # AI UNIVERSAL SIGNAL RADAR — MAIN MARKET
 
-This project is operated directly through the Android APK on mobile devices only. It does not use Telegram.
+## Official operating interface
 
-- Original AI is the sole Decision Engine.
-- Historical Simulation runs alongside it in a separate advisory Worker Thread; it never overrides Original AI.
-- EUR/USD only, real Non-OTC market, 1-minute candles.
-- Twelve Data REST history plus server-side live price WebSocket.
-- CALL / PUT / STANDBY only. Manual decision support; no broker order execution.
-- The Android APK loads the same-origin HTTPS client and stores the device credential encrypted with Android Keystore.
+- **Use the Telegram Mini App in bot `@Nghasdfbot` only.**
+- Telegram Mini App route: `/signal` on the Main Market Render service.
+- The Mini App is restricted to Telegram's in-app Web App environment. If opened outside Telegram, it displays an instruction to launch it from the bot.
+- Do not use a separate browser session, browser-launch links, or the retired Broker Vision Mini App URL for Main Market testing or operation.
+- All routine UI, signal, countdown, sound/vibration, and user-flow testing must be performed inside Telegram.
+
+## Market system
+
+- EUR/USD, Non-OTC, M1.
+- Twelve Data REST history and live-price WebSocket.
+- CALL / PUT / STANDBY; manual decision support only.
+- No automatic broker order execution and no signal messages sent to Telegram chat.
+- The app calls Telegram Web App `ready()` and `expand()` when opened in the Telegram client.
 
 ## Backend
 
 - Branch: `main-market`
-- URL: https://ai-signal-radar-main-market.onrender.com
-- Render build: `cd main-market && npm install`
-- Render start: `cd main-market && npm start`
-- Configure `TWELVE_DATA_API_KEY` and `ANDROID_CLIENT_TOKEN` as Render environment secrets only. Never put either secret in source code or the APK.
+- Render service: `ai-signal-radar-main-market`
+- Build: `cd main-market && npm install`
+- Start: `cd main-market && npm start`
+- Keep provider credentials server-side as Render environment secrets. Never commit secrets or place them in client bundles.
 
-## Android APK
+## Bot launch configuration
 
-- Project: `main-market/android`
-- Build workflow: `.github/workflows/android-apk.yml`
-- First launch requires the device connection credential; the APK stores it with Android Keystore and exchanges it for an expiring Bearer session over HTTPS.
-- Build locally from the Android project directory with JDK 17, Gradle 8.9 and Android SDK 35.
+- Bot: `@Nghasdfbot`
+- Configure the bot's Telegram Menu Button to open the Main Market `/signal` Mini App.
+- The Telegram-side menu-button setting is managed by the bot owner through BotFather or the Telegram Bot API; a GitHub commit cannot change that setting.
 
-The decision logic is a transparent rule-based engine, not a proven profitable strategy. Validate live feeds and signal behavior on the target device before relying on signals.
+The decision logic is a rule-based signal engine, not a proven profitable strategy. Validate signal behavior in demo/paper use before relying on it.
