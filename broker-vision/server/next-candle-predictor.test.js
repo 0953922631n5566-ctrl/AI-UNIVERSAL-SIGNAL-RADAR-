@@ -20,10 +20,22 @@ test("emits PUT directly when current APK price is below EMA5",()=>{
  assert.equal(result.signal,"PUT");assert.ok(result.price<result.ema5);
  assert.equal(result.setup,"PRICE_BELOW_EMA5");
 });
-test("returns WAIT only when price is exactly on EMA5",()=>{
+test("returns WAIT when price is exactly on EMA5",()=>{
  const previousEma5=calculateEma(risingCandles.slice(0,-1).map(c=>c.close),5);
  const result=predictNextCandle({candles:risingCandles,price:previousEma5});
  assert.equal(result.signal,"WAIT");assert.equal(result.setup,"PRICE_ON_EMA5");
+});
+test("waits when EMA5 direction conflicts with both M1 price confirmations",()=>{
+ const result=predictNextCandle({candles:risingCandles,price:1.10240,currentCandleOpen:1.10250});
+ assert.equal(result.signal,"WAIT");
+ assert.equal(result.setup,"PRICE_MOMENTUM_NOT_CONFIRMED");
+ assert.equal(result.source,"APK_CAPTURED_PRICE_OHLC");
+});
+test("confirms CALL when EMA5 and at least one M1 price confirmation agree",()=>{
+ const result=predictNextCandle({candles:risingCandles,price:1.10252,currentCandleOpen:1.10250});
+ assert.equal(result.signal,"CALL");
+ assert.equal(result.target,"NEXT_M1_CANDLE");
+ assert.equal(result.confirmations,2);
 });
 test("requires five valid APK M1 candles for EMA5",()=>{
  const result=predictNextCandle({candles:risingCandles.slice(0,4),price:1.10052});
