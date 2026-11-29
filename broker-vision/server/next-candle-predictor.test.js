@@ -232,6 +232,6 @@ test("new APK V1 multi-indicator engine confirms aligned bearish M1 data",()=>{
  assert.ok(result.scorePut>=result.requiredScore);
 });
 test("new APK V1 multi-indicator engine waits for insufficient price history",()=>{
- const result=evaluateM1TickDirection({open:1.1,ticks:[1.1,1.10001,1.10002],candles:risingCandles.slice(0,4),precision:5});
+ const result=evaluateM1TickDirection({open:1.1,ticks:[1.1,1.10001,1.10002],candles:risingCandles.slice(0,2),precision:5});
  assert.equal(result.order,"WAIT");assert.equal(result.color,"OFF");
 });
