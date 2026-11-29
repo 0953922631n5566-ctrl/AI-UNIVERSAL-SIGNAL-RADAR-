@@ -248,11 +248,11 @@ app.post("/api/vision/frame", auth, (req,res)=>{
   const precision=finite(b.pricePrecision)?clamp(Math.round(Number(b.pricePrecision)),1,10):
     (String(b.price??"").split(".")[1]||"").length;
   const price=finite(b.price)&&Number(b.price)>0&&precision>=1?Number(b.price):null;
-  const rawSymbol=String(b.symbol||"").toUpperCase().replace(/\\s/g,"");
-  const pairMatch=rawSymbol.match(/^([A-Z]{3})\\/([A-Z]{3})(?:\\(OTC\\))?$/);
+  const rawSymbol=String(b.symbol||"").toUpperCase().replace(/\s/g,"");
+  const pairMatch=rawSymbol.match(/^([A-Z]{3})\/([A-Z]{3})(?:\(OTC\))?$/);
   const symbol=pairMatch?pairMatch[1]+"/"+pairMatch[2]+(rawSymbol.endsWith("(OTC)")?"(OTC)":""):"UNKNOWN";
   const rawTimeframe=String(b.timeframe||"").toUpperCase().trim();
-  const timeframeMatch=rawTimeframe.match(/^([1-9]\\d?)(S|M|H|D)$/);
+  const timeframeMatch=rawTimeframe.match(/^([1-9]\d?)(S|M|H|D)$/);
   const frame={id:randomUUID(),receivedAt:new Date().toISOString(),deviceTime,
     ocrLatencyMs:finite(b.ocrLatencyMs)?clamp(Math.round(Number(b.ocrLatencyMs)),0,30000):null,
     symbol,timeframe:timeframeMatch?timeframeMatch[1]+timeframeMatch[2]:"UNKNOWN",
