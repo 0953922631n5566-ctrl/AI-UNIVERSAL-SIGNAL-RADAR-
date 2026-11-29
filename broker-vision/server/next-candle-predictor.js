@@ -110,9 +110,6 @@ export function predictFromVisualCandles({ candles, region, lookback = 10, price
     if (bounds && !(xLeft >= bounds.left && xRight <= bounds.right &&
       high >= bounds.top && low <= bounds.bottom &&
       high <= bounds.bottom && low >= bounds.top)) return false;
-    const bodyHeight=finite(c.bodyHeight)?Number(c.bodyHeight):Math.abs(close-open);
-    // Reject tiny colored UI marks (arrows/labels) while retaining thin doji bodies.
-    if (bodyHeight < 3) return false;
     return true;
   }).sort((a,b)=>Number(a.x)-Number(b.x));
 
@@ -136,7 +133,8 @@ export function predictFromVisualCandles({ candles, region, lookback = 10, price
       finite(c.xLeft)&&finite(c.xRight)?Number(c.xRight)-Number(c.xLeft)+1:3;
     const height=finite(c.bodyHeight)?Math.max(1,Number(c.bodyHeight)):
       Math.max(1,Math.abs(Number(c.closeY)-Number(c.openY)));
-    return width<=maxPlausibleWidth&&height<=maxPlausibleHeight;
+    // Keep these candidates in the ROI count, but do not analyze tiny UI marks.
+    return width<=maxPlausibleWidth&&height>=3&&height<=maxPlausibleHeight;
   });
 
   if (!valid.length) return {
