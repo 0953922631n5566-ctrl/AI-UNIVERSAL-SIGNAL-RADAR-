@@ -70,7 +70,7 @@ function updatePriceCandle(frame) {
     last.close=price;last.samples++;last.ticks.push(price);
   }else{
     if(last)last.closed=true;
-    priceCandles.push({epoch,open:price,high:price,low:price,close:price,samples:1,closed:false,source:"APK_CAPTURED_PRICE"});
+    priceCandles.push({epoch,open:price,high:price,low:price,close:price,samples:1,ticks:[price],signalSentInThisCandle:false,closed:false,source:"APK_V1_PRICE_ONLY"});
     if(priceCandles.length>100)priceCandles.splice(0,priceCandles.length-100);
   }
 }
