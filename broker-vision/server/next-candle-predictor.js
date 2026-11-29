@@ -311,9 +311,11 @@ export function analyzeIntrabarPullback({ priceHistory, price, precision = 5 }) 
     .filter(value => Number.isFinite(value) && value > 0);
   if (Number.isFinite(Number(price)) && Number(price) > 0 &&
       (!samples.length || samples.at(-1) !== Number(price))) samples.push(Number(price));
-  if (samples.length < 6) return {
+  // Start the momentum fallback with three live APK samples (two observed moves).
+  // The stricter multi-point pullback search naturally activates once enough samples exist.
+  if (samples.length < 3) return {
     signal: "WAIT", status: "PULLBACK_SAMPLES_INSUFFICIENT",
-    reason: "ต้องมีราคา APK ในแท่งปัจจุบันอย่างน้อย 6 จุดก่อนตรวจจับจังหวะย่อ",
+    reason: "ต้องมีราคา APK ในแท่งปัจจุบันอย่างน้อย 3 จุดก่อนประเมินทิศทาง",
     sampleCount: samples.length, tickSize: tick, source: "APK_CAPTURED_PRICE_ONLY"
   };
 
