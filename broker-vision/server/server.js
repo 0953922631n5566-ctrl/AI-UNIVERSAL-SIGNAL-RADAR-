@@ -67,10 +67,10 @@ function updatePriceCandle(frame) {
   if(last && epoch<last.epoch) return;
   if(last && epoch===last.epoch){
     last.high=Math.max(last.high,price);last.low=Math.min(last.low,price);
-    last.close=price;last.samples++;last.ticks.push(price);
+    last.close=price;last.samples++;last.ticks.push(price);last.pricePrecision=frame.pricePrecision??last.pricePrecision??5;
   }else{
     if(last)last.closed=true;
-    priceCandles.push({epoch,open:price,high:price,low:price,close:price,samples:1,ticks:[price],signalSentInThisCandle:false,closed:false,source:"APK_V1_PRICE_ONLY"});
+    priceCandles.push({epoch,open:price,high:price,low:price,close:price,samples:1,ticks:[price],signalSentInThisCandle:false,closed:false,pricePrecision:frame.pricePrecision??5,source:"APK_V1_PRICE_ONLY"});
     if(priceCandles.length>100)priceCandles.splice(0,priceCandles.length-100);
   }
 }
@@ -83,11 +83,12 @@ function processOrderTick(frame) {
   const cycle=getM1CycleWindow(Number(frame.deviceTime));
   const remaining=cycle.secondsToNextCandle;
   if(remaining>0&&remaining<=5&&!candle.signalSentInThisCandle){
-    const evaluated=evaluateM1TickDirection({open:candle.open,ticks:candle.ticks});
+    const evaluated=evaluateM1TickDirection({open:candle.open,ticks:candle.ticks,candles:priceCandles,precision:frame.pricePrecision??candle.pricePrecision??5});
+    if(!["CALL","PUT"].includes(evaluated.order))return;
     candle.signalSentInThisCandle=true;
     heldSignals.set(frame.symbol||"UNKNOWN",{
       symbol:frame.symbol||"UNKNOWN",color:evaluated.color,order:evaluated.order,
-      colorLabel:evaluated.label,reason:evaluated.reason,triggeredPrice:Number(frame.price),
+      colorLabel:evaluated.label,reason:evaluated.reason,analysis:evaluated,triggeredPrice:Number(frame.price),
       candleOpen:candle.open,triggeredAtMs:Date.parse(frame.receivedAt),
       expiresAtMs:Date.parse(frame.receivedAt)+30000,cycleId:cycle.cycleId
     });
@@ -130,8 +131,9 @@ function makeAnalysis() {
     :"รอจังหวะท้ายแท่ง M1";
   const candle=priceCandles.at(-1);
   const activeCandle=candle&&candle.epoch===cycle.cycleId*60000?candle:null;
-  const prediction={signal:held?.order||"WAIT",status:held?"APK_V1_M1_TICK_ORDER_SIGNAL":"WAITING_FOR_FINAL_5_SECOND_TICK",
-    reason,source:"APK_V1_PRICE_ONLY",target:"NEXT_M1_CANDLE",
+  const prediction={signal:held?.order||"WAIT",status:held?"APK_V1_M1_MULTI_INDICATOR_ORDER_SIGNAL":"WAITING_FOR_FINAL_5_SECOND_TICK",
+    reason,source:"APK_V1_PRICE_DERIVED_M1",target:"NEXT_M1_CANDLE",
+    ...(held?.analysis||{}),
     open:activeCandle?.open??null,high:activeCandle?.high??null,low:activeCandle?.low??null,
     close:activeCandle?.close??null,tickCount:activeCandle?.samples??0};
   return {
@@ -148,18 +150,18 @@ function makeAnalysis() {
     scalper:prediction,status:held?"APK_V1_PRICE_SIGNAL":prediction.status,
     price,pricePrecision:last.pricePrecision??null,
     priceCandleCount:priceCandles.length,priceSamples:activeCandle?.samples||0,
-    calibratedCandles:0,signalEligible:signalVisible,
-    nextCandlePrediction:prediction,ema5:null,priceCandles:priceCandles.slice(-100),
+    calibratedCandles:priceCandles.length,signalEligible:signalVisible,
+    nextCandlePrediction:prediction,ema5:held?.analysis?.indicators?.ema5??null,priceCandles:priceCandles.slice(-100),
     chartSource:"APK_V1_PRICE_TICKS",
     currentCandleOpen:activeCandle?.open??null,
     priceFeed:{status:"LIVE",ageMs:Math.round(priceAgeMs),deviceTime:last.deviceTime??null,
       source:"APK_V1_PRICE_ONLY",price},
     signalConditions:{readablePrice:true,entryWindowOpen:alertPhase==="ANALYZE",
       watchScreen,target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
-      price,strategy:"USER_DEFINED_M1_TICK_DIRECTION_LAST_5_SECONDS",
+      price,strategy:"APK_V1_M1_MULTI_INDICATOR_EMA_MACD_RSI_BB_MOMENTUM",
       source:"APK_V1_PRICE_ONLY",passed:signalVisible},
     reason,analyzedAt:new Date().toISOString(),
-    note:"สูตรตามที่ผู้ใช้กำหนด: WATCH เมื่อเหลือ 6–10 วินาที; ประเมินทิศทางจาก tick 3 ค่าล่าสุดและราคาเปิดเมื่อเหลือ 1–5 วินาที; CALL สีเขียว / PUT สีแดง; ค้างสัญญาณ 30 วินาที; ใช้ราคา APK V1 เท่านั้น"
+    note:"สูตรใหม่ใช้ EMA5/13, MACD5/13/4, RSI7, Bollinger Bands20/2 และโมเมนตัม tick จากราคา APK V1 เท่านั้น; ต้องมีอย่างน้อย 3 ตัวชี้วัดที่ออกเสียงและคะแนนผ่าน 60%; ประเมินใน 5 วินาทีท้าย M1; สัญญาณค้าง 30 วินาที"
   };
 }
 
