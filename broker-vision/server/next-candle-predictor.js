@@ -419,8 +419,8 @@ export function evaluateM1TickDirection({ open, ticks, candles = [], precision =
     Number(c.high)>=Math.max(Number(c.open),Number(c.close))&&
     Number(c.low)<=Math.min(Number(c.open),Number(c.close))&&Number(c.high)>=Number(c.low)
   ).slice(-100);
-  if(!finite(open)||Number(open)<=0||series.length<3||valid.length<5)
-    return {color:"OFF",order:"WAIT",label:"รอข้อมูล",reason:"ต้องสะสมราคา APK V1 อย่างน้อย 5 แท่ง M1 และ 3 tick ก่อนคำนวณสูตรใหม่",scoreCall:0,scorePut:0,availableIndicators:0};
+  if(!finite(open)||Number(open)<=0||series.length<3||valid.length<3)
+    return {color:"OFF",order:"WAIT",label:"รอข้อมูล",reason:"ต้องสะสมราคา APK V1 อย่างน้อย 3 แท่ง M1 และ 3 tick ก่อนคำนวณสูตรใหม่",scoreCall:0,scorePut:0,availableIndicators:0};
   const digits=Math.max(1,Math.min(10,Math.round(Number(precision)||5)));
   const tickSize=10**(-digits);
   const price=series.at(-1);
@@ -433,7 +433,7 @@ export function evaluateM1TickDirection({ open, ticks, candles = [], precision =
   const macdValues=[];
   for(let i=0;i<closes.length;i++){
     const slice=closes.slice(0,i+1);
-    if(slice.length>=5)macdValues.push(calculateWarmupEma(slice,5)-calculateWarmupEma(slice,13));
+    if(slice.length>=2)macdValues.push(calculateWarmupEma(slice,5)-calculateWarmupEma(slice,13));
   }
   const macdSignal=calculateWarmupEma(macdValues,4);
   const macdLine=macdValues.at(-1);
