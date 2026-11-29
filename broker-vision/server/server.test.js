@@ -134,15 +134,21 @@ test("vision API joins APK1 live price with synchronized APK2 candle frames", as
   assert.equal(switchedBody.analysis.nextCandlePrediction.status,"PULLBACK_SAMPLES_INSUFFICIENT");
 
   const visualBars=Array.from({length:5},(_,i)=>({
-    x:100+i*35,color:"GREEN",openY:150-i*2,closeY:120-i*2,
-    highY:112-i*2,lowY:158-i*2
+    x:100+i*35,xLeft:96+i*35,xRight:104+i*35,pixelWidth:9,color:"GREEN",
+    openY:150-i*2,closeY:120-i*2,highY:120-i*2,lowY:150-i*2,bodyHeight:30
   }));
+  const visualTime=Date.now();
+  const visualCandleResponse=await fetch(base+"/api/vision/candle-frame",{
+    method:"POST",headers:{"content-type":"application/json","authorization":"Bearer test-token"},
+    body:JSON.stringify({captureSource:"APK2_CANDLE_ONLY",width:1536,height:691,deviceTime:visualTime,
+      candles:visualBars,candleRegion:{left:100,top:80,right:900,bottom:600}})
+  });
+  assert.equal(visualCandleResponse.status,202);
   const visualResponse=await fetch(base+"/api/vision/frame",{
     method:"POST",
     headers:{"content-type":"application/json","authorization":"Bearer test-token"},
-    body:JSON.stringify({width:1536,height:691,symbol:"UNKNOWN",timeframe:"UNKNOWN",deviceTime:Date.now(),
-      price:150.11,pricePrecision:2,ocr:[],candles:visualBars,candleLookback:5,
-      candleRegion:{left:100,top:80,right:900,bottom:600}})
+    body:JSON.stringify({width:1536,height:691,symbol:"UNKNOWN",timeframe:"UNKNOWN",deviceTime:visualTime,
+      price:150.11,pricePrecision:2,ocr:[],candles:[],candleLookback:5})
   });
   assert.equal(visualResponse.status,202);
   const visualBody=await visualResponse.json();
