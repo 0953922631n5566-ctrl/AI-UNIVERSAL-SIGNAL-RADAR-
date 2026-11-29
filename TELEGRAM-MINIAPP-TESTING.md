@@ -1,29 +1,27 @@
-# Telegram Mini App — Canonical Testing Target
+# Telegram Mini App — Only Supported Test and Operating Interface
 
-## Canonical Main Market testing interface
+## Canonical interface
 
-- **Use this URL for all future Main Market testing in Telegram:**
-  https://ai-signal-radar-main-market.onrender.com/signal
-- Project: Main Market / Signal Radar.
-- Platform: Telegram Mini App, opened inside the Telegram app.
-- Testing rule: perform normal UI, signal, countdown, alert, and user-flow tests through this Telegram Mini App only. Do not switch to a separate browser-based test session unless a browser request is specifically needed for a technical diagnosis.
-- Keep this URL as the default testing destination in future handoffs and task execution.
+- Bot: **@Nghasdfbot**
+- Main Market Mini App route: **/signal**
+- Hosting service: **ai-signal-radar-main-market**
+- Use the Mini App inside the Telegram app only. Routine testing and operation must not open a separate browser session.
 
-## Telegram bot launch target
+## Mandatory rules
 
-- **Bot:** @Nghasdfbot
-- **Main Market Mini App URL to configure as the bot's menu button:** https://ai-signal-radar-main-market.onrender.com/signal
-- The Mini App page loads the official Telegram Web App SDK and calls `ready()` and `expand()` when opened inside Telegram.
-- The bot's menu-button URL must still be configured in Telegram (BotFather or Telegram Bot API); a repository commit alone cannot change the bot's Telegram-side settings.
+1. Open Main Market from the Mini App menu in **@Nghasdfbot**.
+2. Perform UI, live feed, signal, countdown, sound, vibration, Start/Stop, and user-flow tests inside Telegram.
+3. Do not generate, send, or display separate browser-launch links in the product, handoff, or user instructions.
+4. Do not use the retired Broker Vision Mini App route as a Main Market interface.
+5. If the Main Market page is opened outside Telegram, show the Telegram-only instruction instead of loading the trading interface.
+6. Keep Main Market data sources, backend, and analyzer separate from the Broker Vision project.
+7. Manual trading only. Never execute broker orders automatically.
 
-## Project separation
+## Telegram Web App integration
 
-- This is the Main Market Signal Radar Mini App, not the separate Broker Vision AI Mini App.
-- Broker Vision AI has its own service and route:
-  https://universal-broker-vision-api.onrender.com/miniapp
-- Do not substitute the Broker Vision AI URL for Main Market Telegram testing.
-- Do not merge the two projects' data sources, backend services, APK workflows, or testing assumptions.
+- Load the official Telegram Web App SDK.
+- Call `Telegram.WebApp.ready()` and `Telegram.WebApp.expand()` inside Telegram.
+- The Telegram bot's Menu Button must be configured to launch the Main Market `/signal` route.
+- The repository cannot change Telegram's bot-side Menu Button setting; that remains a BotFather / Telegram Bot API configuration.
 
-## Operating note
-
-Before each future Main Market task, open this document and use the canonical Telegram Mini App URL above as the user's primary test interface. Keep manual trading only; never execute broker orders automatically.
+This document is the operating handoff for all future Main Market work. Continue testing through the Telegram Mini App only.
