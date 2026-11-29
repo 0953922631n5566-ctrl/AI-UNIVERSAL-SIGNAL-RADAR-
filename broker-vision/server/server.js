@@ -123,8 +123,8 @@ function makeAnalysis() {
   const captureMs=finite(last.deviceTime)?Number(last.deviceTime):Date.parse(last.receivedAt);
   // Countdown uses the live server clock so OCR/upload processing time is not added to the timer.
   const cycle=getM1CycleWindow(Date.now());
-  const alertPhase=cycle.secondsToNextCandle<=10&&cycle.secondsToNextCandle>=6?"WATCH"
-    :cycle.secondsToNextCandle<=5&&cycle.secondsToNextCandle>=1?"ANALYZE":"MONITOR";
+  const alertPhase=cycle.secondsToNextCandle<=10&&cycle.secondsToNextCandle>=5?"WATCH"
+    :cycle.secondsToNextCandle<=4&&cycle.secondsToNextCandle>=1?"ANALYZE":"MONITOR";
   const prediction=predictNextCandle({
     candles:chartCandles,
     price:readable?price:null,
@@ -133,22 +133,22 @@ function makeAnalysis() {
   const visualPrediction=predictFromVisualCandles({candles:last.candles,region:last.candleRegion,lookback:last.candleLookback??100,price:readable?price:null});
   // This deployment is ROI-only: if the APK has not supplied a valid yellow box,
   // keep the system on WAIT instead of falling back to whole-chart price indicators.
-  const useVisualCandles=true;
+  const useVisualCandles=false;
   const selectedPrediction=useVisualCandles?visualPrediction:prediction;
   const currentCandle=chartCandles.at(-1);
-  const signalNow=useVisualCandles&&alertPhase==="ANALYZE"&&["CALL","PUT"].includes(visualPrediction.signal)?visualPrediction.signal:"WAIT";
+  const signalNow=alertPhase==="ANALYZE"&&["CALL","PUT"].includes(prediction.signal)?prediction.signal:"WAIT";
   if(signalNow!=="WAIT"&&lastScalperAlert?.cycleId!==cycle.cycleId){
-    lastScalperAlert={signal:signalNow,cycleId:cycle.cycleId,expiresAt:Date.now()+20000};
+    lastScalperAlert={signal:signalNow,cycleId:cycle.cycleId,expiresAt:Date.now()+30000};
   }
   const activeScalperAlert=lastScalperAlert&&Date.now()<lastScalperAlert.expiresAt?lastScalperAlert:null;
   const signal=activeScalperAlert?.signal||"WAIT";
-  const reason=signalNow!=="WAIT"?visualPrediction.reason:visualPrediction.reason||"รอข้อมูลแท่งเทียนภายในกรอบสีเหลือง";
+  const reason=signalNow!=="WAIT"?prediction.reason:prediction.reason||"รอข้อมูลราคาจาก APK ให้ครบเงื่อนไข EMA5";
 
   return {
     signal,phase:"LIVE",cyclePhase:cycle.phase,alertPhase,alertColor:alertPhase==="WATCH"?"YELLOW":signal==="CALL"?"GREEN":signal==="PUT"?"RED":"OFF",
     soundAlert:alertPhase==="WATCH",signalVisible:Boolean(activeScalperAlert),
     signalExpiresAt:activeScalperAlert?new Date(activeScalperAlert.expiresAt).toISOString():null,
-    scalper:visualPrediction,cycleId:cycle.cycleId,elapsedSeconds:cycle.elapsedSeconds,
+    scalper:prediction,cycleId:cycle.cycleId,elapsedSeconds:cycle.elapsedSeconds,
     secondsToNextCandle:cycle.secondsToNextCandle,
     currentCandleOpen:finite(currentCandle?.open)?Number(currentCandle.open):null,
     status:useVisualCandles?(signal==="CALL"||signal==="PUT"?"VISUAL_LIVE_SIGNAL":"VISUAL_LIVE_WAIT")
@@ -165,11 +165,11 @@ function makeAnalysis() {
       readablePrice:readable,calibratedCandles:prediction.calibratedCandles||0,
       target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
       ema5:prediction.ema5??null,price:readable?price:null,
-      strategy:"YELLOW_BOX_CANDLE_WICK_ANALYSIS",source:"APK_YELLOW_BOX_CANDLE_PIXELS",
+      strategy:"APK_PRICE_DERIVED_EMA5_M1",source:"APK_CAPTURED_PRICE_ONLY",
       detectedCandles:visualPrediction.detectedCandles||0,passed:signalNow!=="WAIT"
     },
     reason,analyzedAt:new Date().toISOString(),
-    note:"Yellow Box ROI · วิเคราะห์เฉพาะแท่งและไส้เทียนภายในกรอบสีเหลืองจาก APK · ไม่บังคับจำนวนแท่ง · เฝ้าระวัง 10 วินาทีสุดท้าย · วิเคราะห์ 5 วินาทีสุดท้าย · ค้างสัญญาณ 20 วินาที · ไม่มีคำสั่งซื้อขายอัตโนมัติ"
+    note:"APK price only · ใช้ราคา OCR จาก APK สร้าง OHLC M1 และ EMA5 · WATCH ที่ 10 วินาที · วิเคราะห์ที่ 4 วินาทีสุดท้าย · ค้างไฟ ORDER 30 วินาที · ไม่มีคำสั่งซื้อขายอัตโนมัติ"
   };
 }
 
