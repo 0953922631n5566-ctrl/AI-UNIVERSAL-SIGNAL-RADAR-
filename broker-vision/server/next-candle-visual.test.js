@@ -44,13 +44,13 @@ test("rejects malformed candle geometry rather than guessing", () => {
   assert.equal(result.detectedCandles, 4);
 });
 
-test("a dominant upper wick on the latest candle flags rejection and predicts PUT", () => {
+test("a dominant upper wick cannot reverse bullish in-box pressure into PUT", () => {
   const candles = bullish.map((c, i) => i === 4
     ? { ...c, color: "GREEN", openY: 140, closeY: 120, highY: 80, lowY: 145 }
     : c);
   const result = predictFromVisualCandles({ candles, region, lookback: 5 });
-  assert.equal(result.signal, "PUT");
-  assert.equal(result.setup, "UPPER_WICK_PRICE_REJECTION");
+  assert.equal(result.signal, "WAIT");
+  assert.equal(result.setup, "DIRECTION_CONFLICT_WAIT");
 });
 
 
