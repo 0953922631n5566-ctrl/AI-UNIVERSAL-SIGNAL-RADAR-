@@ -943,7 +943,7 @@ app.get("/api/vision/miniapp", async (_req, res) => {
     const data = await upstream.json();
     const analysis = data.analysis || {};
     const prediction = analysis.nextCandlePrediction || null;
-    const predictionSourceValid = prediction?.source === "APK_CAPTURED_PRICE_OHLC";
+    const predictionSourceValid = ["APK_CAPTURED_PRICE_OHLC", "APK_YELLOW_BOX_CANDLE_PIXELS"].includes(prediction?.source);
     const receivedAt = data.lastFrameAt || null;
     const ageSeconds = receivedAt ? Math.max(0, (Date.now() - Date.parse(receivedAt)) / 1000) : null;
     const fresh = Number.isFinite(ageSeconds) && ageSeconds <= 10;
