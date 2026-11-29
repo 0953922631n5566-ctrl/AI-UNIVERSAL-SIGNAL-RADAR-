@@ -37,9 +37,19 @@ test("confirms CALL when EMA5 and at least one M1 price confirmation agree",()=>
  assert.equal(result.target,"NEXT_M1_CANDLE");
  assert.equal(result.confirmations,2);
 });
-test("requires five valid APK M1 candles for EMA5",()=>{
- const result=predictNextCandle({candles:risingCandles.slice(0,4),price:1.10052});
- assert.equal(result.signal,"WAIT");assert.equal(result.status,"EMA5_HISTORY_INSUFFICIENT");assert.equal(result.calibratedCandles,4);
+test("starts a labelled EMA5 warm-up with two completed M1 candles and the live candle",()=>{
+ const result=predictNextCandle({candles:risingCandles.slice(0,3),price:1.10052});
+ assert.equal(result.emaWarmup,true);
+ assert.equal(result.emaSamples,3);
+ assert.equal(result.emaRequiredSamples,5);
+ assert.equal(result.calibratedCandles,3);
+ assert.notEqual(result.status,"EMA5_HISTORY_INSUFFICIENT");
+});
+test("still waits until two completed M1 candles are available",()=>{
+ const result=predictNextCandle({candles:risingCandles.slice(0,2),price:1.10032});
+ assert.equal(result.signal,"WAIT");
+ assert.equal(result.status,"EMA5_HISTORY_INSUFFICIENT");
+ assert.equal(result.calibratedCandles,2);
 });
 test("fails closed when APK price is unreadable",()=>{
  const result=predictNextCandle({candles:risingCandles,price:null});
