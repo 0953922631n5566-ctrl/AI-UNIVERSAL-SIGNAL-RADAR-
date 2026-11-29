@@ -107,7 +107,7 @@ test("vision API guards uploads and emits price-only signals without instrument 
   });
   const badOcrBody=await badOcr.json();
   assert.equal(badOcrBody.analysis.signal,"WAIT","arbitrary page text and integer labels must never create CALL/PUT");
-  assert.equal(badOcrBody.analysis.status,"LIVE_WAIT");
+  assert.equal(badOcrBody.analysis.status,"PRICE_UNREADABLE");
 
   const switched=await fetch(base+"/api/vision/frame",{
     method:"POST",
