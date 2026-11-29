@@ -38,8 +38,8 @@ test('does not invent a direction when the final ticks are flat', () => {
 test('does not emit an order from stale APK ticks', () => {
   const engine = new BrokerPriceSignalEngine();
   const start = 1_800_000_000_000;
-  engine.recordTick(1.1000, start + 1_000, start + 1_000);
-  engine.recordTick(1.1002, start + 54_000, start + 54_000);
-  const state = engine.getState(start + 60_500);
+  engine.recordTick(1.1000, start + 48_000, start + 48_000);
+  engine.recordTick(1.1002, start + 49_000, start + 49_000);
+  const state = engine.getState(start + 55_500);
   assert.notEqual(state.signal, 'CALL');
 });
