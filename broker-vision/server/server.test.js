@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 
-test("vision API guards uploads and emits price-only signals without instrument gating", async (t) => {
+test("vision API joins APK1 live price with synchronized APK2 candle frames", async (t) => {
   const probe = net.createServer();
   await new Promise((resolve,reject)=>{probe.once("error",reject);probe.listen(0,"127.0.0.1",resolve);});
   const port = probe.address().port;
@@ -53,23 +53,34 @@ test("vision API guards uploads and emits price-only signals without instrument 
   const imageBase64="/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAH/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAE/AIQ//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPwB//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPwB//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAGPwJ//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPyF//9k=";
   let last;
   for(let i=0;i<4;i++){
+    const frameTime=Date.now();
     const response=await fetch(base+"/api/vision/frame",{
       method:"POST",
       headers:{"content-type":"application/json","authorization":"Bearer "+enrolled.token},
       body:JSON.stringify({width:1536,height:691,symbol:"EUR/USD",timeframe:"1M",deviceTime:Date.now(),ocrLatencyMs:42,
-        price:1.120235+i*0.000001,pricePrecision:6,axisPrices:[{price:1.122,y:100},{price:1.118,y:500}],imageBase64:i===3?imageBase64:undefined,ocr:[{text:"EUR/USD",left:200,top:100,right:300,bottom:120},{text:(1.120235+i*0.000001).toFixed(6),left:1400,top:300,right:1470,bottom:320}],candles})
+        deviceTime:frameTime,price:1.120235+i*0.000001,pricePrecision:6,axisPrices:[{price:1.122,y:100},{price:1.118,y:500}],imageBase64:i===3?imageBase64:undefined,ocr:[{text:"EUR/USD",left:200,top:100,right:300,bottom:120},{text:(1.120235+i*0.000001).toFixed(6),left:1400,top:300,right:1470,bottom:320}],candles})
     });
     assert.equal(response.status,202);
     last=await response.json();
     assert.equal(last.imageReceived,i===3,"screenshot bytes are optional and the latest test frame includes one");
+    const candleResponse=await fetch(base+"/api/vision/candle-frame",{
+      method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+enrolled.token},
+      body:JSON.stringify({captureSource:"APK2_CANDLE_ONLY",width:1536,height:691,deviceTime:frameTime,
+        sessionId:"test-apk2",frameId:"candle-"+i,candles:apk2Candles,candleRegion:{left:100,top:80,right:500,bottom:600}})
+    });
+    assert.equal(candleResponse.status,202,"APK2 candle-only frames are accepted independently of APK1 OCR");
+    last=await candleResponse.json();
   }
   assert.equal(last.analysis.nextCandlePrediction.signal,"CALL","three aligned APK price samples enable the short-term momentum fallback");
   assert.equal(last.analysis.nextCandlePrediction.status,"MOMENTUM_FALLBACK_SIGNAL");
   assert.equal(last.analysis.priceCandles.length,1);
-  assert.equal(last.analysis.status,last.analysis.entryWindowOpen?"LIVE_SIGNAL":"LIVE_WAIT");
+  assert.equal(last.analysis.status,last.analysis.entryWindowOpen?"DUAL_SOURCE_CONFIRMED":"DUAL_SOURCE_WAIT");
   assert.equal("score" in last.analysis,false,"signal decisions must not expose or depend on a score");
   assert.equal(last.analysis.signal,last.analysis.entryWindowOpen?"CALL":"WAIT","manual signal is gated by the first 25 seconds of the M1 candle");
   assert.equal(last.analysis.signalConditions.passed,last.analysis.entryWindowOpen);
+  assert.equal(last.analysis.priceFeed.source,"APK1_PRICE_ONLY");
+  assert.equal(last.analysis.candleFeed.source,"APK2_CANDLE_ONLY");
+  assert.equal(last.analysis.signalConditions.signalsAgree,true);
 
   const staleCapture=await fetch(base+"/api/vision/frame",{
     method:"POST",
@@ -90,8 +101,9 @@ test("vision API guards uploads and emits price-only signals without instrument 
   assert.equal(miniState.ocrLatencyMs,42,"Mini App exposes APK OCR processing latency");
   assert.equal(miniState.analysis.nextCandlePrediction.signal,"CALL","Mini App forwards the early momentum prediction even after the entry window closes");
   assert.equal(miniState.priceCandles.length,1);
-  assert.equal(miniState.chartSource,"APK_CAPTURED_PRICE_OHLC");
-  assert.equal(miniState.analysis.signal,"WAIT","Mini App uses APK price and chart ROI data");
+  assert.equal(miniState.chartSource,"APK2_CANDLE_ROI_PLUS_APK1_LIVE_PRICE");
+  assert.equal(miniState.candleFeed.source,"APK2_CANDLE_ONLY");
+  assert.equal(miniState.analysis.signal,miniState.analysis.entryWindowOpen?"CALL":"WAIT","Mini App requires synchronized APK1 price and APK2 candle agreement");
   assert.equal("imageDataUri" in miniState,false,"Mini App polling must not transfer the screenshot image");
   const chartImage=await fetch(base+"/api/vision/chart-image");
   assert.equal(chartImage.status,200);
@@ -136,7 +148,7 @@ test("vision API guards uploads and emits price-only signals without instrument 
   const visualBody=await visualResponse.json();
   assert.ok(["WAIT","CALL","PUT"].includes(visualBody.analysis.signal),"Yellow Box analyzer returns a valid next-candle state");
   assert.equal(visualBody.analysis.visualCandlePrediction.status,"ROI_NEXT_CANDLE_PREDICTED");
-  assert.equal(visualBody.analysis.chartSource,"APK_CAPTURED_PRICE_OHLC");
+  assert.equal(visualBody.analysis.chartSource,"APK2_CANDLE_ROI_PLUS_APK1_LIVE_PRICE");
   assert.equal(visualBody.analysis.nextCandlePrediction.status,"PULLBACK_SAMPLES_INSUFFICIENT");
   assert.equal(visualBody.analysis.scalper.source,"APK_CAPTURED_PRICE_ONLY");
   assert.equal(visualBody.analysis.latestCandleState,"UNCONFIRMED");
