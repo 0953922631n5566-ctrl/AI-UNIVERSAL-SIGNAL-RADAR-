@@ -23,9 +23,9 @@ class MainActivity : AppCompatActivity() {
   val pad=(18*resources.displayMetrics.density).toInt()
   val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(pad,pad,pad,pad) }
   root.addView(TextView(this).apply { text="BROKER VISION AI";textSize=24f })
-  root.addView(TextView(this).apply { text="จับภาพหน้าจอเพื่ออ่านราคาสดจากกรอบลอยที่คุณกำหนดเอง" })
-  root.addView(TextView(this).apply { text="กรอบสีเขียว: ครอบป้ายราคาสด · กรอบสีเหลือง: กำหนดพื้นที่แท่งเทียนที่จะสแกน" })
-  root.addView(TextView(this).apply { text="ลากกรอบสีเหลืองเพื่อย้ายตำแหน่ง และลากจุดมุมขวาล่างเพื่อปรับขนาด ระบบจะตรวจจับทุกแท่งที่อยู่ในกรอบโดยไม่จำกัดจำนวน" })
+  root.addView(TextView(this).apply { text="อ่านเฉพาะตัวเลขราคาในกรอบลอยและส่งราคาไปยังระบบอย่างต่อเนื่อง" })
+  root.addView(TextView(this).apply { text="กรอบสีเขียวเท่านั้น: ครอบตัวเลขราคาสด · ระบบไม่อ่านภาพแท่งเทียน" })
+  root.addView(TextView(this).apply { text="ลากกรอบสีเขียวเพื่อย้ายตำแหน่ง และลากจุดมุมขวาล่างเพื่อปรับขนาดให้ครอบเฉพาะตัวเลขราคา" })
   endpoint=EditText(this).apply { hint="https://your-vision-api.onrender.com";setText(prefs.getString("endpoint","https://universal-broker-vision-api.onrender.com")) }
   root.addView(endpoint)
   status=TextView(this).apply { text="พร้อมเริ่ม · ต้องอนุญาตการจับภาพหน้าจอ" };root.addView(status)
