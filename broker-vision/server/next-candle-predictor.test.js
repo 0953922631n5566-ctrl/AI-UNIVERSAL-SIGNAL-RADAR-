@@ -56,8 +56,8 @@ test("fails closed when APK price is unreadable",()=>{
  assert.equal(result.signal,"WAIT");assert.equal(result.status,"PRICE_UNREADABLE");
 });
 test("rejects malformed OHLC data before EMA5 calculation",()=>{
- const result=predictNextCandle({candles:[...risingCandles.slice(0,4),{open:2,high:1,low:0,close:2}],price:1.2});
- assert.equal(result.signal,"WAIT");assert.equal(result.calibratedCandles,4);
+ const result=predictNextCandle({candles:[...risingCandles.slice(0,2),{open:2,high:1,low:0,close:2}],price:1.2});
+ assert.equal(result.signal,"WAIT");assert.equal(result.calibratedCandles,2);
 });
 test("cycle timing remains available for the M1 countdown while analysis is LIVE",()=>{
  const base=Math.floor(1_800_000_000_000/60000)*60000;
