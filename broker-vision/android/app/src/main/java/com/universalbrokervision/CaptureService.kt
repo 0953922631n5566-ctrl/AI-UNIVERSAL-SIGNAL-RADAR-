@@ -40,7 +40,6 @@ class CaptureService:Service() {
  private var lastAt=0L;private var lastImageUploadAt=0L;private val busy=AtomicBoolean(false);private val uploading=AtomicBoolean(false)
  private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
  private var priceOverlay:PriceRegionOverlay?=null
- private var candleOverlay:CandleRegionOverlay?=null
  private var captureWidth=0
  private var captureHeight=0
  private var displayListenerRegistered=false
@@ -179,7 +178,6 @@ class CaptureService:Service() {
       .put("roiBoundsOnScreen",JSONObject().put("left",region.left).put("top",region.top)
        .put("right",region.right).put("bottom",region.bottom))
       .put("ocrLatencyMs",(System.currentTimeMillis()-capturedAt).coerceAtLeast(0L))
-      .put("priceReadSource","APK_FLOATING_ROI")
       .put("priceReadSource","APK_SINGLE_USER_ROI")
       .put("chart",JSONObject().put("capture","single-user-defined-price-and-candle-roi")
        .put("priceRegion",JSONObject().put("left",region.left).put("top",region.top)
@@ -325,7 +323,7 @@ class CaptureService:Service() {
     val resized=if(scale<1f)Bitmap.createScaledBitmap(source,(source.width*scale).toInt().coerceAtLeast(1),(source.height*scale).toInt().coerceAtLeast(1),true) else source
     val output=ByteArrayOutputStream()
     resized.compress(Bitmap.CompressFormat.JPEG,55,output)
-    resized.recycle()
+    if(resized!==source)resized.recycle()
     val jpeg=output.toByteArray()
     if(jpeg.isNotEmpty()&&jpeg.size<=3_750_000){
      payload.put("imageMimeType","image/jpeg").put("imageBase64",Base64.encodeToString(jpeg,Base64.NO_WRAP))
