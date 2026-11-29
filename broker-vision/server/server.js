@@ -1,13 +1,13 @@
 import express from "express";
 import { getM1CycleWindow, getM1AlertPhase, createM1HeldSignal, getActiveM1HeldSignal, analyzeIntrabarPullback } from "./next-candle-predictor.js";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
+import path from "node:path";
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 const API_TOKEN = process.env.VISION_API_TOKEN || "";
 const MAX_FRAMES = 240;
 const frames = []; // APK1: live numeric price only
-const MAX_CANDLE_FRAMES = 120;
 const priceCandles = [];
 let lastPriceScale = null;
 const enrollAttempts = new Map();
@@ -66,7 +66,7 @@ function updatePriceCandle(frame) {
   if(last && epoch<last.epoch) return;
   if(last && epoch===last.epoch){
     last.high=Math.max(last.high,price);last.low=Math.min(last.low,price);
-    last.close=price;last.samples++;
+    last.close=price;last.samples++;last.ticks.push(price);
   }else{
     if(last)last.closed=true;
     priceCandles.push({epoch,open:price,high:price,low:price,close:price,samples:1,closed:false,source:"APK_CAPTURED_PRICE"});
@@ -74,83 +74,102 @@ function updatePriceCandle(frame) {
   }
 }
 
-let lastScalperAlert = null;
-
+const heldSignals = new Map();
+function evaluateOrderDirection(candle) {
+  const recentTicks=candle.ticks.slice(-3);
+  const average=recentTicks.reduce((sum,value)=>sum+value,0)/recentTicks.length;
+  const diffFromOpen=candle.close-candle.open;
+  if(diffFromOpen>0&&candle.close>=average)
+    return {color:"GREEN",order:"CALL",label:"เขียว",reason:"ราคาอยู่เหนือราคาเปิดและรักษาแรงซื้อช่วงท้ายแท่ง"};
+  if(diffFromOpen<0&&candle.close<=average)
+    return {color:"RED",order:"PUT",label:"แดง",reason:"ราคาอยู่ต่ำกว่าราคาเปิดและรักษาแรงขายช่วงท้ายแท่ง"};
+  return diffFromOpen>=0
+    ?{color:"GREEN",order:"CALL",label:"เขียว",reason:"ทิศทางสุทธิของแท่งอยู่ฝั่งบวก (เขียว)"}
+    :{color:"RED",order:"PUT",label:"แดง",reason:"ทิศทางสุทธิของแท่งอยู่ฝั่งลบ (แดง)"};
+}
+function processOrderTick(frame) {
+  const candle=priceCandles.at(-1);
+  if(!candle||!finite(frame.price)||!finite(frame.deviceTime))return;
+  const cycle=getM1CycleWindow(Number(frame.deviceTime));
+  const remaining=cycle.secondsToNextCandle;
+  if(remaining>0&&remaining<=5&&!candle.signalSentInThisCandle){
+    const evaluated=evaluateOrderDirection(candle);
+    candle.signalSentInThisCandle=true;
+    heldSignals.set(frame.symbol||"UNKNOWN",{
+      symbol:frame.symbol||"UNKNOWN",color:evaluated.color,order:evaluated.order,
+      colorLabel:evaluated.label,reason:evaluated.reason,triggeredPrice:Number(frame.price),
+      candleOpen:candle.open,triggeredAtMs:Number(frame.deviceTime),
+      expiresAtMs:Number(frame.deviceTime)+30000,cycleId:cycle.cycleId
+    });
+  }
+}
+function getHeldSignal(symbol,nowMs) {
+  const current=heldSignals.get(symbol);
+  if(!current)return null;
+  if(nowMs>=current.expiresAtMs){heldSignals.delete(symbol);return null;}
+  return {...current,remainingHoldSec:Math.max(0,Math.ceil((current.expiresAtMs-nowMs)/1000))};
+}
 function makeAnalysis() {
   const last=frames.at(-1);
-  if(!last)return {signal:"WAIT",phase:"WAITING",status:"NO_PRICE_FROM_APK1",
-    reason:"ยังไม่มีราคาจริงจาก APK V1",priceFeed:{status:"NO_DATA",source:"APK_V1_PRICE_ONLY"},
-    source:"APK_V1_PRICE_ONLY"};
+  if(!last)return {signal:"WAIT",signalVisible:false,phase:"WAITING",status:"NO_PRICE_FROM_APK1",
+    reason:"ยังไม่มีราคาจริงจาก APK V1",mode:"IDLE",watchScreen:false,
+    priceFeed:{status:"NO_DATA",source:"APK_V1_PRICE_ONLY"},source:"APK_V1_PRICE_ONLY"};
   const priceAgeMs=Date.now()-Date.parse(last.receivedAt);
   if(!Number.isFinite(priceAgeMs)||priceAgeMs<0||priceAgeMs>10000)
-    return {signal:"WAIT",phase:"WAITING",status:"STALE_PRICE",
-      reason:"ราคาจาก APK V1 เก่าเกิน 10 วินาที จึงหยุดสัญญาณ",ageMs:priceAgeMs,
-      priceFeed:{status:"STALE",ageMs:priceAgeMs,source:"APK_V1_PRICE_ONLY"},
-      price:last.price,pricePrecision:last.pricePrecision,source:"APK_V1_PRICE_ONLY"};
+    return {signal:"WAIT",signalVisible:false,phase:"WAITING",status:"STALE_PRICE",
+      reason:"ราคาจาก APK V1 เก่าเกิน 10 วินาที จึงหยุดสัญญาณ",mode:"IDLE",watchScreen:false,
+      ageMs:priceAgeMs,price:last.price,pricePrecision:last.pricePrecision,
+      priceFeed:{status:"STALE",ageMs:priceAgeMs,source:"APK_V1_PRICE_ONLY"},source:"APK_V1_PRICE_ONLY"};
   const price=Number(last.price);
   if(!Number.isFinite(price)||price<=0)
-    return {signal:"WAIT",phase:"LIVE",status:"PRICE_UNREADABLE",
+    return {signal:"WAIT",signalVisible:false,phase:"LIVE",status:"PRICE_UNREADABLE",
       reason:"APK V1 ยังส่งค่าราคาเป็นตัวเลขที่ใช้วิเคราะห์ไม่ได้ · WAIT",
-      priceFeed:{status:"UNREADABLE",source:"APK_V1_PRICE_ONLY"},
+      mode:"IDLE",watchScreen:false,priceFeed:{status:"UNREADABLE",source:"APK_V1_PRICE_ONLY"},
       price:null,source:"APK_V1_PRICE_ONLY"};
-  const captureMs=finite(last.deviceTime)?Number(last.deviceTime):Date.parse(last.receivedAt);
-  const cycle=getM1CycleWindow(captureMs);
-  const recent=frames.slice(-MAX_FRAMES).filter(frame=>
-    finite(frame.price)&&Number(frame.price)>0&&finite(frame.deviceTime)&&
-    Math.floor(Number(frame.deviceTime)/60000)===cycle.cycleId
-  ).sort((a,b)=>Number(a.deviceTime)-Number(b.deviceTime));
-  const chartCandles=priceCandles.slice(-100);
-  const currentCandle=chartCandles.at(-1);
-  const prediction=analyzeIntrabarPullback({
-    priceHistory:recent.map(frame=>Number(frame.price)),price,
-    precision:last.pricePrecision??5
-  });
-  const alertPhase=getM1AlertPhase(cycle.secondsToNextCandle);
-  const entryWindowOpen=alertPhase==="ANALYZE";
-  const watchScreen=alertPhase==="WATCH";
-  const priceSignal=["CALL","PUT"].includes(prediction.signal)?prediction.signal:"WAIT";
-  const signalNow=entryWindowOpen?priceSignal:"WAIT";
   const nowMs=Date.now();
-  let signalTriggeredNow=false;
-  if(signalNow!=="WAIT"&&(!lastScalperAlert||nowMs>=lastScalperAlert.expiresAt)){
-    lastScalperAlert=createM1HeldSignal(signalNow,cycle.cycleId,nowMs,30000);
-    signalTriggeredNow=true;
-  }
-  const activeScalperAlert=getActiveM1HeldSignal(lastScalperAlert,nowMs);
-  const signal=signalNow!=="WAIT"?signalNow:(activeScalperAlert?.signal||"WAIT");
-  const signalRemainingSec=activeScalperAlert?.remainingHoldSec||0;
-  const reason=signalNow!=="WAIT"?`วิเคราะห์จากราคาจริง APK V1 เท่านั้น · ${signalNow} แท่งถัดไป`
-    :activeScalperAlert?`สัญญาณ ORDER ${activeScalperAlert.signal} กำลังแสดง คงเหลือ ${signalRemainingSec} วินาที`
-    :watchScreen?`เฝ้าระวังราคา APK V1 — เหลือเวลาท้ายแท่ง ${cycle.secondsToNextCandle} วินาที`
-    :alertPhase==="ANALYZE"?prediction.reason
-    :"ติดตามราคาจริงจาก APK V1 เพื่อประเมินแท่ง M1 ถัดไป";
+  const cycle=getM1CycleWindow(nowMs);
+  const alertPhase=getM1AlertPhase(cycle.secondsToNextCandle);
+  const watchScreen=alertPhase==="WATCH";
+  const held=getHeldSignal(last.symbol||"UNKNOWN",nowMs);
+  const signal=held?.order||"WAIT";
+  const signalVisible=!!held;
+  const reason=held
+    ?`สัญญาณ ORDER: ${held.colorLabel} (${held.order}) — ค้างอีก ${held.remainingHoldSec} วินาที · ${held.reason}`
+    :watchScreen?`เฝ้าระวังหน้าจอ — เหลือเวลาท้ายแท่ง ${cycle.secondsToNextCandle} วินาที`
+    :alertPhase==="ANALYZE"?"กำลังรอ tick ราคาจาก APK V1 เพื่อประมวลผลสัญญาณช่วง 5 วินาทีสุดท้าย"
+    :"รอจังหวะท้ายแท่ง M1";
+  const candle=priceCandles.at(-1);
+  const activeCandle=candle&&candle.epoch===cycle.cycleId*60000?candle:null;
+  const prediction={signal:held?.order||"WAIT",status:held?"APK_V1_M1_TICK_ORDER_SIGNAL":"WAITING_FOR_FINAL_5_SECOND_TICK",
+    reason,source:"APK_V1_PRICE_ONLY",target:"NEXT_M1_CANDLE",
+    open:activeCandle?.open??null,high:activeCandle?.high??null,low:activeCandle?.low??null,
+    close:activeCandle?.close??null,tickCount:activeCandle?.samples??0};
   return {
     signal,phase:"LIVE",cyclePhase:cycle.phase,alertPhase,
-    mode:activeScalperAlert?"ORDER_SIGNAL":watchScreen?"WATCH_SCREEN":entryWindowOpen?"ANALYZING":"IDLE",
-    entryWindowOpen,watchScreen,screenNotice:reason,remainingSecInCandle:cycle.secondsToNextCandle,
-    alertColor:signal==="CALL"?"GREEN":signal==="PUT"?"RED":"OFF",
-    soundAlert:signalTriggeredNow,signalVisible:signal!=="WAIT",
-    signalExpiresAt:activeScalperAlert?new Date(activeScalperAlert.expiresAt).toISOString():null,
-    signalTriggeredAt:activeScalperAlert?new Date(activeScalperAlert.triggeredAt).toISOString():null,
-    signalCycleId:activeScalperAlert?activeScalperAlert.cycleId:null,
-    signalRemainingSec,scalper:prediction,cycleId:cycle.cycleId,
-    elapsedSeconds:cycle.elapsedSeconds,secondsToNextCandle:cycle.secondsToNextCandle,
-    currentCandleOpen:finite(currentCandle?.open)?Number(currentCandle.open):null,
-    status:signal!=="WAIT"?"APK_V1_PRICE_SIGNAL":prediction.status,
+    mode:held?"ORDER_SIGNAL":watchScreen?"WATCH_SCREEN":alertPhase==="ANALYZE"?"ANALYZING":"IDLE",
+    entryWindowOpen:alertPhase==="ANALYZE",watchScreen,
+    screenNotice:reason,remainingSecInCandle:cycle.secondsToNextCandle,
+    secondsToNextCandle:cycle.secondsToNextCandle,elapsedSeconds:cycle.elapsedSeconds,
+    cycleId:cycle.cycleId,alertColor:held?.color||"OFF",
+    soundAlert:false,signalVisible,
+    signalExpiresAt:held?new Date(held.expiresAtMs).toISOString():null,
+    signalTriggeredAt:held?new Date(held.triggeredAtMs).toISOString():null,
+    signalCycleId:held?.cycleId??null,signalRemainingSec:held?.remainingHoldSec||0,
+    scalper:prediction,status:held?"APK_V1_PRICE_SIGNAL":prediction.status,
     price,pricePrecision:last.pricePrecision??null,
-    priceCandleCount:chartCandles.length,priceSamples:recent.length,
-    calibratedCandles:prediction.sampleCount||0,
-    signalEligible:entryWindowOpen&&signal!=="WAIT",
-    nextCandlePrediction:{...prediction,source:"APK_V1_PRICE_ONLY"},
-    ema5:null,priceCandles:chartCandles,chartSource:"APK_V1_PRICE_TICKS",
+    priceCandleCount:priceCandles.length,priceSamples:activeCandle?.samples||0,
+    calibratedCandles:0,signalEligible:signalVisible,
+    nextCandlePrediction:prediction,ema5:null,priceCandles:priceCandles.slice(-100),
+    chartSource:"APK_V1_PRICE_TICKS",
+    currentCandleOpen:activeCandle?.open??null,
     priceFeed:{status:"LIVE",ageMs:Math.round(priceAgeMs),deviceTime:last.deviceTime??null,
       source:"APK_V1_PRICE_ONLY",price},
-    signalConditions:{readablePrice:true,priceSignal,entryWindowOpen,watchScreen,
-      target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
-      price,strategy:"APK_V1_LIVE_PRICE_MOMENTUM_AND_PULLBACK_M1",
-      source:"APK_V1_PRICE_ONLY",passed:signal!=="WAIT"},
+    signalConditions:{readablePrice:true,entryWindowOpen:alertPhase==="ANALYZE",
+      watchScreen,target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
+      price,strategy:"USER_DEFINED_M1_TICK_DIRECTION_LAST_5_SECONDS",
+      source:"APK_V1_PRICE_ONLY",passed:signalVisible},
     reason,analyzedAt:new Date().toISOString(),
-    note:"ใช้เฉพาะราคาตัวเลขที่ APK V1 อ่านจากหน้าจอโบรกเกอร์ · ไม่ใช้ภาพ/แท่งเทียนจาก APK2 · ไม่ใช้ Twelve Data หรือแหล่งราคาอื่น · ส่งสัญญาณเพื่อให้ผู้ใช้กดออเดอร์เองเท่านั้น"
+    note:"สูตรตามที่ผู้ใช้กำหนด: WATCH เมื่อเหลือ 6–10 วินาที; ประเมินทิศทางจาก tick 3 ค่าล่าสุดและราคาเปิดเมื่อเหลือ 1–5 วินาที; CALL สีเขียว / PUT สีแดง; ค้างสัญญาณ 30 วินาที; ใช้ราคา APK V1 เท่านั้น"
   };
 }
 
@@ -233,6 +252,7 @@ app.post("/api/vision/frame", auth, (req,res)=>{
     source:"APK_V1_PRICE_ONLY"};
   frames.push(frame);if(frames.length>MAX_FRAMES)frames.splice(0,frames.length-MAX_FRAMES);
   updatePriceCandle(frame);
+  processOrderTick(frame);
   const analysis=makeAnalysis();
   res.status(202).json({ok:true,frameId:frame.id,receivedAt:frame.receivedAt,
     imageReceived:false,analysis});
