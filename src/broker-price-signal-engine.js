@@ -82,8 +82,8 @@ class BrokerPriceSignalEngine {
       tickAgeMs <= this.config.maxOrderTickAgeMs
     ) {
       const direction = this.evaluateDirection();
-      c.signalSent = true;
       if (direction) {
+        c.signalSent = true;
         this.heldSignal = {
           ...direction, triggeredPrice: c.close, triggeredAtMs: nowMs,
           expiresAtMs: nowMs + this.config.signalHoldMs, candleOpen: c.open,
