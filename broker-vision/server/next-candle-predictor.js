@@ -410,3 +410,21 @@ export function analyzeIntrabarPullback({ priceHistory, price, precision = 5 }) 
 export function isWithinM1EarlyEntryWindow(elapsedSeconds) {
   return finite(elapsedSeconds) && Number(elapsedSeconds) >= 0 && Number(elapsedSeconds) <= 25;
 }
+
+/** User-defined final-five-second M1 direction rule. Uses only APK V1 price ticks. */
+export function evaluateM1TickDirection({ open, ticks }) {
+  const series=(Array.isArray(ticks)?ticks:[]).filter(value=>finite(value)&&Number(value)>0).map(Number);
+  if(!finite(open)||Number(open)<=0||!series.length)
+    return {color:"OFF",order:"WAIT",label:"รอราคา",reason:"ยังไม่มีราคา APK V1 ที่ใช้วิเคราะห์"};
+  const recentTicks=series.slice(-3);
+  const average=recentTicks.reduce((sum,value)=>sum+value,0)/recentTicks.length;
+  const close=series.at(-1);
+  const diffFromOpen=close-Number(open);
+  if(diffFromOpen>0&&close>=average)
+    return {color:"GREEN",order:"CALL",label:"เขียว",reason:"ราคาอยู่เหนือราคาเปิดและรักษาแรงซื้อช่วงท้ายแท่ง"};
+  if(diffFromOpen<0&&close<=average)
+    return {color:"RED",order:"PUT",label:"แดง",reason:"ราคาอยู่ต่ำกว่าราคาเปิดและรักษาแรงขายช่วงท้ายแท่ง"};
+  return diffFromOpen>=0
+    ?{color:"GREEN",order:"CALL",label:"เขียว",reason:"ทิศทางสุทธิของแท่งอยู่ฝั่งบวก (เขียว)"}
+    :{color:"RED",order:"PUT",label:"แดง",reason:"ทิศทางสุทธิของแท่งอยู่ฝั่งลบ (แดง)"};
+}

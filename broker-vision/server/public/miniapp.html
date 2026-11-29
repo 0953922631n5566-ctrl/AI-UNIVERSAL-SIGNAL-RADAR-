@@ -67,7 +67,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
 <body>
 <main>
   <header class="top">
-    <div><div class="brand">◈ UNIVERSAL BROKER VISION</div><div class="subtitle">LIVE PRICE · APK ONLY · M1</div></div>
+    <div><div class="brand">◈ UNIVERSAL BROKER VISION</div><div class="subtitle">LIVE PRICE · APK V1 ONLY · M1</div></div>
     <div id="connection" class="connection"><i class="led"></i><span id="connectionText">รอราคา</span></div>
   </header>
 
@@ -89,7 +89,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
 
   <section class="lights">
     <div id="watchCard" class="light-card">
-      <i class="light"></i><div class="light-copy"><div class="light-title">WATCH · เฝ้าระวัง</div><div id="watchDesc" class="light-desc">ไฟเหลืองจะติดก่อนแท่งปิด 10 วินาที</div></div>
+      <i class="light"></i><div class="light-copy"><div class="light-title">WATCH · เฝ้าระวัง</div><div id="watchDesc" class="light-desc">ไฟเหลืองติดเมื่อเหลือ 6–10 วินาที</div></div>
     </div>
     <div id="orderCard" class="light-card">
       <i class="light"></i><div class="light-copy"><div class="light-title">ORDER · สัญญาณเข้า</div><div id="orderDesc" class="light-desc">รอสัญญาณ CALL / PUT</div></div>
@@ -111,7 +111,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
     <div id="updated" class="feed">ยังไม่มีข้อมูล<br>จาก APK</div>
   </section>
 
-  <section id="reason" class="panel reason"><strong>สถานะระบบ:</strong> รอรับราคาตัวเลขจาก APK เท่านั้น</section>
+  <section id="reason" class="panel reason"><strong>สถานะระบบ:</strong> APK V1 → ราคา tick → WATCH 6–10s → CALL/PUT 1–5s → ค้าง 30s</section>
 </main>
 <script>
 (()=>{
@@ -170,13 +170,13 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   $("clock").className="clock"+(watch?" watch":analyze?" analyze":"");
   $("clockCaption").textContent=watch?"WATCH · เตรียมพร้อม ยังไม่วิเคราะห์":analyze?"กำลังประมวลผลราคาเพื่อแท่งถัดไป":"ระบบติดตามราคาแบบต่อเนื่อง";
   setLight($("watchCard"),watch?"watch-on":"");
-  $("watchDesc").textContent=watch?"ไฟเหลืองติด · เฝ้าระวังเท่านั้น":"เริ่มเตือนเมื่อเหลือ 10 วินาที (ยังไม่ส่ง Order)";
+  $("watchDesc").textContent=watch?"ไฟเหลืองติด · เฝ้าระวังเท่านั้น":"เฝ้าระวังช่วง 6–10 วินาทีสุดท้าย · ยังไม่ส่ง Order";
   const signal=a.signal||"WAIT",visible=!!a.signalVisible&&["CALL","PUT"].includes(signal)&&live;
   const expiry=a.signalExpiresAt?Date.parse(a.signalExpiresAt):NaN;
   const remaining=visible&&Number.isFinite(expiry)?Math.max(0,Math.ceil((expiry-Date.now())/1000)):0;
   const mode=visible?(signal==="CALL"?"order-call":"order-put"):"";
   setLight($("orderCard"),mode);
-  $("orderDesc").textContent=visible?(signal==="CALL"?"ไฟเขียวติด · CALL":"ไฟแดงติด · PUT"):"รอสัญญาณที่ผ่านเงื่อนไข";
+  $("orderDesc").textContent=visible?(signal==="CALL"?"ไฟเขียวติด · CALL":"ไฟแดงติด · PUT"):"ประเมิน tick 3 ค่าล่าสุดใน 5 วินาทีสุดท้าย";
   $("signal").textContent=visible?signal:"WAIT";
   $("signal").className="order-signal"+(visible?(signal==="CALL"?" call":" put"):"");
   $("orderPanel").className="panel order-panel"+(visible&&signal==="PUT"?" put":"");
@@ -189,7 +189,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   if(orderKey&&orderKey!==lastOrderKey){playOrder(signal);vibrate([180,80,180,80,320],signal==="CALL"?"success":"warning");lastOrderKey=orderKey;}
   if(!visible&&lastState==="ORDER")lastOrderKey=null;
   lastState=visible?"ORDER":watch?"WATCH":"MONITOR";
-  const status=a.reason||"รอข้อมูลราคา APK";
+  const status=a.reason||"รอข้อมูลราคา APK V1";
   $("reason").innerHTML="<strong>สถานะ:</strong> "+String(status).replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
  }
  async function poll(){

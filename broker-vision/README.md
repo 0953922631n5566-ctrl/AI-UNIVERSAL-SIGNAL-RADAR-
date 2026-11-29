@@ -8,8 +8,8 @@ Isolated Android screen-capture and visual market-observation project. It does n
 - A pixel pass segments green/red candle bodies and estimates wick bounds from the chart area.
 - The app reads visible price-axis labels and the live price tag; when at least two reliable price/vertical-axis points exist, the API maps candle pixels to approximate OHLC price levels.
 - The signal engine does not require an instrument name or timeframe. It analyzes visible numeric prices; a sudden price-scale discontinuity above 5% starts a fresh sample window to reduce mixing data when the user switches charts.
-- The client posts chart-region OCR text, detected price, pair/timeframe labels, candle geometry, and a compressed JPEG crop of the chart to a separate Node API. It does not intentionally upload the full screen; the crop excludes the outer account side panels, but users should still avoid displaying sensitive account details inside the chart crop.
-- The API returns CALL / PUT / WAIT diagnostics and fails closed when visual data is incomplete.
+- APK V1 posts its explicitly detected numeric `price` and capture timestamp to a separate Node API. The backend retains only that numeric price and timing metadata for analysis; OCR text, candle geometry, and image payloads are ignored and are not stored or used as signal evidence.
+- The API analyzes only consecutive live APK V1 prices to estimate the next M1 candle direction and returns CALL / PUT / WAIT. APK2 candle ingestion is disabled; no external market feed or generated price is used.
 
 ## Limitations
 This is an initial prototype, not a validated trading system. OCR and candle segmentation need calibration across broker layouts, themes, zoom levels, and rotations. Pixel colors and OCR are imperfect. OHLC levels are approximate and only available when the visible price axis can be calibrated. If the current price cannot be read, fewer than two consecutive samples are available, net movement is below one tick, or directional consistency is below 60%, the engine returns WAIT. There is no score threshold. No profitability claim is made.
@@ -27,5 +27,5 @@ Open broker-vision/android in Android Studio with JDK 17 and Android SDK 35. Bui
 3. Replay supplied screenshot and real screen layouts; calibrate OCR and candle extraction.
 4. Compare extracted observations with visible broker values.
 5. Collect replay data and measure out-of-sample behavior before using signals for financial decisions.
-## Visual next-candle mode
-The APK now has two independent, draggable regions: the green region remains dedicated to live-price OCR, while a blue region is dedicated to candle-pixel extraction. The APK sends only candle geometry from the blue region plus a 5/10 lookback selection; the server does not use Twelve Data or any external quote feed for this visual mode. The latest visible candle is explicitly marked UNCONFIRMED because a still image cannot reliably prove that the broker has closed it. The API returns WAIT until the selected region contains the requested number of valid candle bodies. This is a visual pattern heuristic for testing, not a calibrated probability or a guarantee of the next candle's direction.
+## APK V1 price-only next-candle mode
+The active backend uses only the numeric `price` explicitly supplied by APK V1. It forms M1 price candles from the timestamped broker readings and evaluates short-term momentum / pullback behavior for the next M1 candle. The legacy APK2 candle endpoint returns HTTP 410 and cannot confirm, block, or alter a signal. Screenshot bytes and OCR/candle metadata are not stored or used by the analyzer. Signals are heuristic observations, not calibrated probabilities or guarantees of the next candle's direction.
