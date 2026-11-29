@@ -975,6 +975,14 @@ app.get("/api/vision/miniapp", async (_req, res) => {
       pricePrecision: data.pricePrecision !== null && data.pricePrecision !== undefined && Number.isInteger(Number(data.pricePrecision)) ? Number(data.pricePrecision) : null,
       candleCount: Number(data.candleCount || 0),
       priceCandleCount: Number(data.priceCandleCount || data.candleCount || 0),
+      // Forward verified yellow-ROI detector diagnostics to the primary Telegram Mini App.
+      roiCandleCount: Number(data.roiCandleCount ?? analysis.roiCandleCount ?? 0),
+      detectedCandles: Number(data.detectedCandles ?? analysis.detectedCandles ?? 0),
+      analyzedCandles: Number(data.analyzedCandles ?? analysis.analyzedCandles ?? 0),
+      filteredCandles: Number(data.filteredCandles ?? analysis.filteredCandles ?? 0),
+      rawDetectedCandles: Number(data.rawDetectedCandles ?? analysis.rawDetectedCandles ?? 0),
+      visualCandles: Array.isArray(data.visualCandles) ? data.visualCandles : [],
+      candleDetectionStatus: data.candleDetectionStatus || analysis.candleDetectionStatus || "WAITING_FOR_APK_FRAME",
       priceCandles: Array.isArray(data.priceCandles) ? data.priceCandles : (Array.isArray(analysis.priceCandles) ? analysis.priceCandles : []),
       chartSource: data.chartSource || analysis.chartSource || "APK_CAPTURED_PRICE_OHLC",
       priceDiagnostics: data.priceDiagnostics || null,
@@ -998,7 +1006,7 @@ app.get("/api/vision/miniapp", async (_req, res) => {
         nextCandlePrediction: predictionSourceValid ? prediction : null,
         signalConditions: analysis.signalConditions || null,
         analyzedAt: analysis.analyzedAt || null,
-        note: "วิเคราะห์ทุกเฟรมราคาจาก APK ด้วย EMA5 เท่านั้น · ราคาเหนือ EMA5 = CALL · ราคาต่ำกว่า EMA5 = PUT · ไม่มีคะแนน"
+        note: "วิเคราะห์เฉพาะแท่งเทียนที่ตรวจพบภายในกรอบสีเหลืองจาก APK · MANUAL ONLY"
       },
       updatedAt: new Date().toISOString()
     });
