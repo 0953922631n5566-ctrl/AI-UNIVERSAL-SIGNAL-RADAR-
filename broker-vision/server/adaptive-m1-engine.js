@@ -93,9 +93,9 @@ export class AdaptiveM1Engine {
       upperWick/range>=0.58&&body<=0.12?"PUT":"WAIT";
     const priorHigh=Math.max(...bars.slice(0,-1).slice(-5).map(b=>Number(b.high)));
     const priorLow=Math.min(...bars.slice(0,-1).slice(-5).map(b=>Number(b.low)));
-    const structure=Number(last.close)>priorHigh+tick?"CALL":Number(last.close)<priorLow-tick?"PUT":
-      Number(last.close)>Number(prev.high)&&Number(last.low)>=Number(prev.low)?"CALL":
-      Number(last.close)<Number(prev.low)&&Number(last.high)<=Number(prev.high)?"PUT":"WAIT";
+    const structure=Number(last.high)>Number(prev.high)&&Number(last.low)>Number(prev.low)?"CALL":
+      Number(last.high)<Number(prev.high)&&Number(last.low)<Number(prev.low)?"PUT":"WAIT";
+    const breakout=Number(price)>priorHigh+tick?"CALL":Number(price)<priorLow-tick?"PUT":"WAIT";
     const trend=ema5!==null&&ema13!==null&&ema5>ema13&&Number(last.close)>ema5?"CALL":
       ema5!==null&&ema13!==null&&ema5<ema13&&Number(last.close)<ema5?"PUT":"WAIT";
     const macdVote=macdLine!==null&&macdSignal!==null&&macdLine>macdSignal?"CALL":
@@ -111,7 +111,7 @@ export class AdaptiveM1Engine {
     const outliers=moves.filter(v=>med>0&&v>Math.max(med*8,tick*12)).length;
     const tickQuality=steps.length?Math.max(0,1-outliers/steps.length):0;
     const volatility=atr14===null?"WARMING_UP":range>(atr14*2.2)?"HIGH":range<(atr14*0.35)?"LOW":"NORMAL";
-    const votes={structure,trend,momentum:tickTrend,rejection,breakout:structure,macd:macdVote,rsi:rsiVote};
+    const votes={structure,trend,momentum:tickTrend,rejection,breakout,macd:macdVote,rsi:rsiVote};
     const weights={structure:1.2,trend:1.1,momentum:1,rejection:0.9,breakout:1.0,macd:0.75,rsi:0.55};
     let scoreCall=0,scorePut=0,active=0;
     for(const [name,vote] of Object.entries(votes)){if(vote==="WAIT")continue;active++;
@@ -132,7 +132,7 @@ export class AdaptiveM1Engine {
       sampleCount:series.length,historicalCandles:bars.length,tickAnalysis:{totalTicks:series.length,upTicks:up,downTicks:down,
         directionalConsistency:Number((consistency*100).toFixed(1)),pathEfficiency:Number(efficiency.toFixed(3)),
         quality:Number((tickQuality*100).toFixed(1)),outlierMoves:outliers},
-      votes,weights,learning:{samples:s.samples,wins:s.wins,losses:s.losses,neutral:s.neutral,accuracy},
+      votes,weights,learning:{samples:s.samples,wins:s.wins,losses:s.losses,neutral:s.neutral,accuracy:s.samples>=30?accuracy:null,provisionalAccuracy:accuracy,minimumSamplesForAccuracy:30},
       indicators:{ema5,ema13,ema21,rsi14,macdLine,macdSignal,atr14,body:Number(body.toFixed(3)),
         upperWick:Number((upperWick/range).toFixed(3)),lowerWick:Number((lowerWick/range).toFixed(3)),
         structure,candleDirection,priorHigh,priorLow,volatility},
@@ -141,7 +141,7 @@ export class AdaptiveM1Engine {
       outcomeMethod:"NEXT_M1_OPEN_TO_CLOSE"};
   }
   snapshot(symbol){const s=this.state(symbol);return {samples:s.samples,wins:s.wins,losses:s.losses,
-    neutral:s.neutral,accuracy:s.samples?Number((s.wins/s.samples*100).toFixed(1)):null,
+    neutral:s.neutral,accuracy:s.samples>=30?Number((s.wins/s.samples*100).toFixed(1)):null,\n    provisionalAccuracy:s.samples?Number((s.wins/s.samples*100).toFixed(1)):null,minimumSamplesForAccuracy:30,
     pending:s.pending.length,weights:{...s.weights},persistence:"IN_MEMORY_SESSION_ONLY",
     outcomeMethod:"NEXT_M1_OPEN_TO_CLOSE"};}
 }
