@@ -1,0 +1,25 @@
+name: Broker Vision Synthetic Price Simulation
+
+on:
+  pull_request:
+    paths:
+      - 'broker-vision/server/**'
+      - '.github/workflows/broker-vision-simulation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-price-simulation:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: broker-vision/server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: node --test synthetic-price-simulation.test.js
+      - run: node --test next-candle-predictor.test.js
