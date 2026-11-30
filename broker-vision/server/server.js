@@ -1,7 +1,7 @@
 import express from "express";
 import { getM1CycleWindow, getM1AlertPhase } from "./next-candle-predictor.js";
 import { AdaptiveM1Engine } from "./adaptive-m1-engine.js";
-import { analyzeVisualCandles } from "./visual-candle-engine.js";
+import { analyzePriceHistory } from "./price-analytics-engine.js";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 
@@ -187,7 +187,7 @@ function makeAnalysis() {
     priceCandleCount:priceCandles.length,priceSamples:activeCandle?.samples||0,
     calibratedCandles:priceCandles.length,signalEligible:signalVisible,
     nextCandlePrediction:prediction,ema5:held?.analysis?.indicators?.ema5??null,priceCandles:priceCandles.slice(-100),
-    chartSource:"APK_V1_PRICE_TICKS_PLUS_CANDLE_ROI",
+    chartSource:"APK_V1_PRICE_TICKS",
     currentCandleOpen:activeCandle?.open??null,
     priceFeed:{status:"LIVE",ageMs:Math.round(priceAgeMs),deviceTime:last.deviceTime??null,
       source:"APK_V1_PRICE_ONLY",price},
@@ -200,7 +200,7 @@ function makeAnalysis() {
   };
 }
 
-app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"1.0.0-dual-roi-candle-analysis",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
+app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.6.0-price-only-multi-analysis",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});
@@ -244,13 +244,13 @@ function buildMiniAppPayload(analysis = makeAnalysis(), compact = false) {
   const receivedAtMs=last?Date.parse(last.receivedAt):NaN;
   const rawCaptureLatencyMs=last&&finite(last.deviceTime)?receivedAtMs-Number(last.deviceTime):NaN;
   const captureLatencyMs=Number.isFinite(rawCaptureLatencyMs)&&rawCaptureLatencyMs>=0&&rawCaptureLatencyMs<=10000?Math.round(rawCaptureLatencyMs):null;
-  const payload={ok:true,receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames, lastCandleFrameAt, candleAnalysis:latestCandleAnalysis,
+  const payload={ok:true,receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,
     lastFrameAt:last?.receivedAt||null,
     captureTime:last&&finite(last.deviceTime)?new Date(Number(last.deviceTime)).toISOString():null,
     captureLatencyMs,ocrLatencyMs:last?.ocrLatencyMs??null,
     symbol:last?.symbol||"UNKNOWN",timeframe:last?.timeframe||"UNKNOWN",
     price:last?.price??null,pricePrecision:last?.pricePrecision??null,
-    chartSource:"APK_V1_PRICE_TICKS_PLUS_CANDLE_ROI",
+    chartSource:"APK_V1_PRICE_TICKS",
     priceFeed:analysis.priceFeed||{status:"NO_DATA",source:"APK_V1_PRICE_ONLY"},
     analysis};
   if (!compact) payload.priceCandles=priceCandles.slice(-100);
@@ -328,8 +328,8 @@ app.post("/api/vision/frame", auth, (req,res)=>{
   const analysis=makeAnalysis();
   publishMiniAppUpdate(analysis);
   res.status(202).json({ok:true,frameId:frame.id,receivedAt:frame.receivedAt,
-    imageReceived:false,candleFrameReceived:Array.isArray(b.candles),candleAnalysis:latestCandleAnalysis,analysis});
+    imageReceived:false,analysis});
 });
 app.get("/api/vision/snapshot", auth, (_req,res)=>res.json({ok:true,analysis:makeAnalysis(),priceFrames:frames.slice(-20),candleFrames:[]}));
-app.get("/api/vision/status", auth, (_req,res)=>res.json({ok:true,priceFrames:frames.length,candleFrames:receivedCandleFrames,lastPriceFrame:frames.at(-1)?.receivedAt||null,lastCandleFrame:lastCandleFrameAt,visualCandleAnalysis:latestCandleAnalysis,analysis:makeAnalysis()}));
-app.listen(PORT,"0.0.0.0",()=>console.log(`Universal Broker Vision API listening on ${PORT}; APK V1 dual ROI price + candle analysis`));
+app.get("/api/vision/status", auth, (_req,res)=>res.json({ok:true,priceFrames:frames.length,candleFrames:0,lastPriceFrame:frames.at(-1)?.receivedAt||null,lastCandleFrame:null,analysis:makeAnalysis()}));
+app.listen(PORT,"0.0.0.0",()=>console.log(`Universal Broker Vision API listening on ${PORT}; APK V1 numeric price-only multi-factor analysis`));
