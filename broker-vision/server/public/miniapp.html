@@ -57,7 +57,7 @@ main{width:100%;max-width:540px;margin:0 auto;display:grid;gap:10px}
 button{border:1px solid #34516b;background:#142b40;color:#eaf4ff;border-radius:11px;padding:10px 12px;font-size:10px;font-weight:850;min-height:38px}
 button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
 .feed{font-size:9px;color:#839bb3;text-align:right;line-height:1.45}
-.reason{padding:10px 12px;font-size:10px;line-height:1.5;color:#9eb3c9}
+.reason{padding:10px 12px;font-size:10px;line-height:1.5;color:#9eb3c9}\n.analytics{padding:11px 12px;display:grid;gap:8px}.analytics-head{display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:900;color:#91a9c2}.analytics-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.metric{background:#0c1d2c;border:1px solid #294057;border-radius:10px;padding:8px;min-width:0}.metric small{display:block;font-size:8px;color:#8fa6bd}.metric b{display:block;font-size:12px;margin-top:3px;color:#eaf4ff;overflow-wrap:anywhere}.analytics-note{font-size:9px;color:#8fa6bd;line-height:1.4}
 .reason strong{color:#dceaff}
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
 @keyframes pulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.55)}}
@@ -96,7 +96,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
     </div>
   </section>
 
-  <section id="orderPanel" class="panel order-panel">
+  <section class="panel analytics"><div class="analytics-head"><span>PRICE-ONLY MARKET ANALYSIS</span><span id="analysisState">รอข้อมูล</span></div><div class="analytics-grid"><div class="metric"><small>แนวโน้ม</small><b id="trend">—</b></div><div class="metric"><small>แรงซื้อ / แรงขาย</small><b id="pressure">—</b></div><div class="metric"><small>RSI 14</small><b id="rsi">—</b></div><div class="metric"><small>EMA 5 / 20</small><b id="emas">—</b></div><div class="metric"><small>ความผันผวน</small><b id="volatility">—</b></div><div class="metric"><small>ประเมินรวม</small><b id="marketSignal">WAIT</b></div></div><div class="analytics-note" id="marketNote">สร้างแท่งเทียน M1 จากราคา APK แล้ววิเคราะห์หลายมิติ</div></section>\n\n  <section id="orderPanel" class="panel order-panel">
     <div><div class="order-name">NEXT CANDLE SIGNAL</div><div id="signal" class="order-signal">WAIT</div></div>
     <div class="order-time"><div id="orderSeconds" class="order-seconds">—</div><small>ค้างสัญญาณสูงสุด 30 วินาที</small></div>
     <div style="display:none" id="signalExpires"></div>
