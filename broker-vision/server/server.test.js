@@ -1,9 +1,16 @@
+test("pre-entry window accepts only the final 10 seconds before M1 rollover",()=>{
+  for(const second of [1,2,5,8,10]) assert.equal(isWithinM1PreEntryWindow(second),true);
+  for(const second of [0,11,30,59,60]) assert.equal(isWithinM1PreEntryWindow(second),false);
+  assert.equal(isWithinM1PreEntryWindow(5,5),true);
+  assert.equal(isWithinM1PreEntryWindow(6,5),false);
+});
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
-import { evaluateM1TickDirection } from "./next-candle-predictor.js";
+import { evaluateM1TickDirection, isWithinM1PreEntryWindow } from "./next-candle-predictor.js";
 import { AdaptiveM1Engine } from "./adaptive-m1-engine.js";
 import { analyzePriceHistory } from "./price-analytics-engine.js";
 
@@ -74,7 +81,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   }
   assert.equal(ready,true,`API should start; child output: ${childOutput}`);
   const health=await (await fetch(base+"/health")).json();
-  assert.equal(health.version,"0.7.0-phone-clock-order-30s");
+  assert.equal(health.version,"0.8.0-pre-entry-10s");
   assert.equal(health.receivedCandleFrames,0);
 
   assert.equal((await fetch(base+"/api/vision/status")).status,401);
