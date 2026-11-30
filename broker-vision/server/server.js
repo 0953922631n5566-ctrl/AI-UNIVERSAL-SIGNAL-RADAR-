@@ -1,5 +1,6 @@
 import express from "express";
-import { getM1CycleWindow, getM1AlertPhase, evaluateM1TickDirection } from "./next-candle-predictor.js";
+import { getM1CycleWindow, getM1AlertPhase } from "./next-candle-predictor.js";
+import { AdaptiveM1Engine } from "./adaptive-m1-engine.js";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 
@@ -77,25 +78,28 @@ function updatePriceCandle(frame) {
 
 const heldSignals = new Map();
 const latestEvaluations = new Map();
+const adaptiveEngine = new AdaptiveM1Engine();
 
 function processOrderTick(frame) {
   const candle=priceCandles.at(-1);
   if(!candle||!finite(frame.price)||!finite(frame.deviceTime))return;
-  const cycle=getM1CycleWindow(Number(frame.deviceTime));
-  const remaining=cycle.secondsToNextCandle;
   const symbol=frame.symbol||"UNKNOWN";
-  if(remaining>0&&remaining<=5&&!candle.signalSentInThisCandle){
-    const evaluated=evaluateM1TickDirection({open:candle.open,ticks:candle.ticks,candles:priceCandles,precision:frame.pricePrecision??candle.pricePrecision??5});
-    latestEvaluations.set(symbol,{...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,remainingSeconds:remaining});
-    if(!["CALL","PUT"].includes(evaluated.order))return;
-    candle.signalSentInThisCandle=true;
-    heldSignals.set(symbol,{symbol,color:evaluated.color,order:evaluated.order,
-      colorLabel:evaluated.label,reason:evaluated.reason,analysis:evaluated,triggeredPrice:Number(frame.price),
-      candleOpen:candle.open,triggeredAtMs:Date.parse(frame.receivedAt),
-      expiresAtMs:Date.parse(frame.receivedAt)+30000,cycleId:cycle.cycleId});
-  }else if(remaining>5){
-    latestEvaluations.delete(symbol);
-  }
+  const nowMs=Date.parse(frame.receivedAt);
+  adaptiveEngine.observeTick(symbol,Number(frame.price),nowMs,frame.pricePrecision??5);
+  const cycle=getM1CycleWindow(Number(frame.deviceTime));
+  const closedCandles=priceCandles.filter(item=>item.closed).slice(-2);
+  if(candle.signalSentInThisCandle)return;
+  const evaluated=adaptiveEngine.evaluate({symbol,closedCandles,ticks:candle.ticks,
+    price:Number(frame.price),precision:frame.pricePrecision??candle.pricePrecision??5});
+  latestEvaluations.set(symbol,{...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,
+    remainingSeconds:cycle.secondsToNextCandle});
+  if(!["CALL","PUT"].includes(evaluated.order))return;
+  candle.signalSentInThisCandle=true;
+  adaptiveEngine.registerSignal({symbol,order:evaluated.order,price:Number(frame.price),nowMs,
+    votes:evaluated.votes,precision:frame.pricePrecision??5});
+  heldSignals.set(symbol,{symbol,color:evaluated.color,order:evaluated.order,
+    colorLabel:evaluated.label,reason:evaluated.reason,analysis:evaluated,triggeredPrice:Number(frame.price),
+    candleOpen:candle.open,triggeredAtMs:nowMs,expiresAtMs:nowMs+30000,cycleId:cycle.cycleId});
 }
 function getHeldSignal(symbol,nowMs) {
   const current=heldSignals.get(symbol);
@@ -155,6 +159,7 @@ function makeAnalysis() {
     scoreCall:activeEvaluation?.scoreCall??null,scorePut:activeEvaluation?.scorePut??null,
     availableIndicators:activeEvaluation?.availableIndicators??null,requiredScore:activeEvaluation?.requiredScore??null,
     soundAlert:false,signalVisible,
+    learning:adaptiveEngine.snapshot(last.symbol||"UNKNOWN"),
     signalExpiresAt:held?new Date(held.expiresAtMs).toISOString():null,
     signalTriggeredAt:held?new Date(held.triggeredAtMs).toISOString():null,
     signalCycleId:held?.cycleId??null,signalRemainingSec:held?.remainingHoldSec||0,
@@ -169,14 +174,14 @@ function makeAnalysis() {
       source:"APK_V1_PRICE_ONLY",price},
     signalConditions:{readablePrice:true,entryWindowOpen:alertPhase==="ANALYZE",
       watchScreen,target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
-      price,strategy:"APK_V1_M1_MULTI_INDICATOR_EMA_MACD_RSI_BB_MOMENTUM",
+      price,strategy:"APK_V1_ADAPTIVE_TWO_CLOSED_M1_PLUS_LIVE_TICKS",
       source:"APK_V1_PRICE_ONLY",passed:signalVisible},
     reason,analyzedAt:new Date().toISOString(),
-    note:"สูตรราคา APK V1: EMA5/13, MACD5/13/4, RSI7, Bollinger20/2, Momentum; เกณฑ์ 55%; Reversal/Pullback, Near-Open Chop และ Tick Confirmation Guard; WATCH 6–10s, ประเมิน 1–5s, ORDER ค้าง 30s"
+    note:"สูตร Adaptive M1: ใช้แท่ง M1 ที่ปิดแล้ว 2 แท่ง + Tick สดจาก APK V1; วิเคราะห์แนวโน้มแท่ง, ตำแหน่งปิด, Momentum และ Breakout; เรียนรู้จากผลสัญญาณย้อนหลังใน session; ORDER ค้าง 30s"
   };
 }
 
-app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.7.0-apk-v1-reversal-guard",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
+app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.8.0-apk-v1-adaptive-two-candle",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});

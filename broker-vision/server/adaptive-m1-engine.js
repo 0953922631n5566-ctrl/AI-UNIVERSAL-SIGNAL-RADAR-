@@ -1,0 +1,90 @@
+const finite = v => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v));
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/** Adaptive M1 engine: two closed APK-derived candles plus live APK V1 price ticks. */
+export class AdaptiveM1Engine {
+  constructor() { this.states = new Map(); }
+  state(symbol) {
+    const key=String(symbol||"UNKNOWN");
+    if(!this.states.has(key)) this.states.set(key,{samples:0,wins:0,losses:0,neutral:0,
+      weights:{trend:1,candlePressure:1,momentum:1,breakout:1},pending:[]});
+    return this.states.get(key);
+  }
+  observeTick(symbol,price,nowMs,precision=5) {
+    if(!finite(price)||!finite(nowMs)) return;
+    const s=this.state(symbol),tick=10**(-clamp(Math.round(Number(precision)||5),1,10)),keep=[];
+    for(const p of s.pending) {
+      if(Number(nowMs)<p.settleAt){keep.push(p);continue;}
+      const move=Number(price)-p.entryPrice;
+      if(Math.abs(move)<tick){s.neutral++;continue;}
+      const actual=move>0?"CALL":"PUT",won=actual===p.order;
+      s.samples++;if(won)s.wins++;else s.losses++;
+      for(const [name,vote] of Object.entries(p.votes)) {
+        if(vote==="WAIT")continue;
+        s.weights[name]=clamp(s.weights[name]+(vote===actual?(won?0.035:0.015):-0.035),0.55,1.65);
+      }
+    }
+    s.pending=keep;
+  }
+  registerSignal({symbol,order,price,nowMs,votes,precision=5}) {
+    if(!["CALL","PUT"].includes(order)||!finite(price)||!finite(nowMs))return;
+    const s=this.state(symbol);
+    s.pending.push({order,entryPrice:Number(price),settleAt:Number(nowMs)+30000,votes:{...votes},
+      precision:clamp(Math.round(Number(precision)||5),1,10)});
+    if(s.pending.length>100)s.pending.splice(0,s.pending.length-100);
+  }
+  evaluate({symbol,closedCandles,ticks,price,precision=5}) {
+    const s=this.state(symbol);
+    const bars=(Array.isArray(closedCandles)?closedCandles:[]).filter(c=>
+      c&&[c.open,c.high,c.low,c.close].every(finite)&&
+      Number(c.high)>=Math.max(Number(c.open),Number(c.close))&&
+      Number(c.low)<=Math.min(Number(c.open),Number(c.close))&&Number(c.high)>=Number(c.low)).slice(-2);
+    const series=(Array.isArray(ticks)?ticks:[]).filter(v=>finite(v)&&Number(v)>0).map(Number);
+    const digits=clamp(Math.round(Number(precision)||5),1,10),tick=10**(-digits);
+    if(bars.length<2||series.length<3||!finite(price))return {
+      order:"WAIT",candidate:"WAIT",status:"WAITING_FOR_TWO_CLOSED_M1_CANDLES",
+      reason:"กำลังสะสมแท่ง M1 ย้อนหลัง 2 แท่งและ Tick สดจาก APK V1",
+      sampleCount:series.length,historicalCandles:bars.length,requiredCandles:2,
+      scoreCall:0,scorePut:0,confidence:0,votes:{}};
+    const [a,b]=bars;
+    const bodyA=(Number(a.close)-Number(a.open))/Math.max(Number(a.high)-Number(a.low),tick);
+    const bodyB=(Number(b.close)-Number(b.open))/Math.max(Number(b.high)-Number(b.low),tick);
+    const bodyTrend=bodyA*0.4+bodyB*0.6;
+    const trend=bodyTrend>0.12?"CALL":bodyTrend< -0.12?"PUT":"WAIT";
+    const closeA=(Number(a.close)-Number(a.low))/Math.max(Number(a.high)-Number(a.low),tick);
+    const closeB=(Number(b.close)-Number(b.low))/Math.max(Number(b.high)-Number(b.low),tick);
+    const closePressure=(closeA+closeB)/2;
+    const candlePressure=closePressure>=0.68?"CALL":closePressure<=0.32?"PUT":"WAIT";
+    const recent=series.slice(-6),momentumMove=recent.at(-1)-recent[0];
+    const up=recent.slice(1).filter((v,i)=>v>recent[i]).length;
+    const down=recent.slice(1).filter((v,i)=>v<recent[i]).length;
+    const momentum=Math.abs(momentumMove)>=tick*2&&up>=3?"CALL":
+      Math.abs(momentumMove)>=tick*2&&down>=3?"PUT":"WAIT";
+    const priorHigh=Math.max(Number(a.high),Number(b.high)),priorLow=Math.min(Number(a.low),Number(b.low));
+    const breakout=Number(price)>priorHigh+tick?"CALL":Number(price)<priorLow-tick?"PUT":"WAIT";
+    const votes={trend,candlePressure,momentum,breakout};
+    let scoreCall=0,scorePut=0,active=0;
+    for(const [name,vote] of Object.entries(votes)){if(vote==="WAIT")continue;active++;
+      if(vote==="CALL")scoreCall+=s.weights[name];else scorePut+=s.weights[name];}
+    const total=scoreCall+scorePut,confidence=total?Math.max(scoreCall,scorePut)/total:0;
+    const margin=Math.abs(scoreCall-scorePut);
+    const candidate=active>=2&&confidence>=0.62&&margin>=0.45?(scoreCall>scorePut?"CALL":"PUT"):"WAIT";
+    const accuracy=s.samples?Number((s.wins/s.samples*100).toFixed(1)):null;
+    return {order:candidate,candidate,color:candidate==="CALL"?"GREEN":candidate==="PUT"?"RED":"OFF",
+      label:candidate==="CALL"?"เขียว":candidate==="PUT"?"แดง":"รอยืนยัน",
+      status:candidate==="WAIT"?"ADAPTIVE_CONFIRMATION_WAIT":"ADAPTIVE_CONFIRMED_ORDER",
+      reason:candidate==="CALL"?"แท่งย้อนหลังและ Tick สดสนับสนุนขาขึ้น · CALL แท่งถัดไป":
+        candidate==="PUT"?"แท่งย้อนหลังและ Tick สดสนับสนุนขาลง · PUT แท่งถัดไป":
+        "คะแนนจากแท่งย้อนหลัง 2 แท่งและ Tick สดยังไม่ตรงกันพอ · WAIT",
+      scoreCall:Number(scoreCall.toFixed(3)),scorePut:Number(scorePut.toFixed(3)),
+      availableIndicators:active,requiredScore:2,confidence:Number((confidence*100).toFixed(1)),
+      sampleCount:series.length,historicalCandles:2,votes,weights:{...s.weights},
+      learning:{samples:s.samples,wins:s.wins,losses:s.losses,neutral:s.neutral,accuracy},
+      indicators:{bodyTrend:Number(bodyTrend.toFixed(3)),closePressure:Number(closePressure.toFixed(3)),
+        momentum:Number(momentumMove.toFixed(digits)),priorHigh,priorLow},
+      source:"APK_V1_TWO_CLOSED_M1_PLUS_LIVE_TICKS",target:"NEXT_M1_CANDLE"};
+  }
+  snapshot(symbol){const s=this.state(symbol);return {samples:s.samples,wins:s.wins,losses:s.losses,
+    neutral:s.neutral,accuracy:s.samples?Number((s.wins/s.samples*100).toFixed(1)):null,
+    pending:s.pending.length,weights:{...s.weights},persistence:"IN_MEMORY_SESSION_ONLY"};}
+}

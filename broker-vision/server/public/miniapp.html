@@ -7,14 +7,14 @@
 <title>Universal Broker Vision · Live Price</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
-(()=>{const w=window.Telegram&&window.Telegram.WebApp;const inside=!!(w&&typeof w.initData==="string"&&w.initData.length>0);if(!inside)document.documentElement.classList.add("telegram-required");})();
+
 </script>
 <style>
 :root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#07111d;color:#f4f8ff}
 *{box-sizing:border-box}
-html.telegram-required body>main{display:none!important}
+
 #telegramGate{display:none;min-height:100vh;align-items:center;justify-content:center;padding:28px;text-align:center;color:#dceaff;font:700 15px/1.7 system-ui;background:radial-gradient(ellipse at 50% 0%,#173454,#07111d 75%)}
-html.telegram-required #telegramGate{display:flex}
+
 #telegramGate .gate-card{max-width:380px;border:1px solid #29465b;background:#102638;border-radius:18px;padding:24px;box-shadow:0 8px 28px #0005}
 #telegramGate .gate-title{font-size:18px;font-weight:950;margin-bottom:8px}
 #telegramGate .gate-copy{font-size:12px;font-weight:500;color:#9eb3c9}
@@ -65,7 +65,7 @@ main{width:100%;max-width:540px;margin:0 auto;display:grid;gap:10px}
 .controls{display:flex;gap:7px;flex:1}
 button{border:1px solid #34516b;background:#142b40;color:#eaf4ff;border-radius:11px;padding:10px 12px;font-size:10px;font-weight:850;min-height:38px}
 button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
-.feed{font-size:9px;color:#839bb3;text-align:right;line-height:1.45}
+.feed{font-size:9px;color:#839bb3;text-align:right;line-height:1.45;white-space:pre-line}
 .reason{padding:10px 12px;font-size:10px;line-height:1.5;color:#9eb3c9}
 .reason strong{color:#dceaff}
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
@@ -127,7 +127,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
 (()=>{
  const tg=window.Telegram&&window.Telegram.WebApp;
  const inTelegram=!!(tg&&typeof tg.initData==="string"&&tg.initData.length>0);
- if(!inTelegram)return;
+ 
  if(tg){tg.ready();tg.expand();if(tg.setHeaderColor)tg.setHeaderColor("#07111d");if(tg.setBackgroundColor)tg.setBackgroundColor("#07111d");}
  const $=id=>document.getElementById(id);
  let soundOn=false,vibrateOn=true,audio=null,lastWatchCycle=null,lastOrderKey=null,lastState=null;
@@ -171,7 +171,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
    $("priceState").textContent="รับราคาจริงแล้ว";
    $("priceState").style.color="#72edb5";
    $("latency").textContent="ดีเลย์ "+(Number.isFinite(Number(d.captureLatencyMs))?d.captureLatencyMs+" ms":"กำลังวัด");
-   $("updated").textContent="รับล่าสุด "+new Date(d.lastFrameAt||d.captureTime).toLocaleTimeString("th-TH");
+   const learn=d.learning||a.learning||{};const learnText=learn.accuracy!==null&&learn.accuracy!==undefined&&Number.isFinite(Number(learn.accuracy))?`เรียนรู้ ${learn.samples||0} ครั้ง · แม่น ${learn.accuracy}%`:`กำลังเริ่มเรียนรู้`;$("updated").textContent="รับล่าสุด "+new Date(d.lastFrameAt||d.captureTime).toLocaleTimeString("th-TH")+"\\n"+learnText;
   }else{
    $("price").textContent="—";$("priceState").textContent="ไม่มีราคาสด";$("priceState").style.color="#ff8a99";
    $("latency").textContent="ดีเลย์ —";$("updated").textContent="รอข้อมูลจาก APK";
