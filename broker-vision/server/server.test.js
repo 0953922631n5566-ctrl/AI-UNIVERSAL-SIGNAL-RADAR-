@@ -40,7 +40,7 @@ test("adaptive engine evaluates multi-factor APK data and learns from the next M
   assert.equal(result.sampleCount,ticks.length);
   assert.equal(result.tickAnalysis.totalTicks,ticks.length);
   assert.equal(result.target,"NEXT_M1_CANDLE");
-  assert.equal(result.source,"APK_V1_PRICE_ONLY_DERIVED_M1");
+  assert.equal(result.source,"APK_V1_PRICE_DERIVED_M1");
   assert.ok(result.indicators && "ema5" in result.indicators && "rsi14" in result.indicators && "atr14" in result.indicators);
   engine.registerSignal({symbol:"EUR/USD",order:result.order,price:1.10135,nowMs:1000,votes:result.votes,precision:5,cycleId:100});
   engine.observeTick("EUR/USD",1.10140,61000,5,101,{epoch:100*60000,close:1.10135});
