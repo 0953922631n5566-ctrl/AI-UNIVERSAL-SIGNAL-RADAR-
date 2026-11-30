@@ -425,8 +425,8 @@ export function evaluateM1TickDirection({ open, ticks, candles = [], precision =
     status:"PRICE_HISTORY_INSUFFICIENT",guarded:false,guardCode:"INSUFFICIENT_HISTORY"};
   // Start from the current APK tick stream; do not require three full M1 candles
   // after a server restart. A minimum of eight live ticks gives seven observed moves.
-  if(!finite(open)||Number(open)<=0||series.length<8||valid.length<1)
-    return {...empty,reason:"กำลังสะสม Tick สดจาก APK V1 อย่างน้อย 8 จุดเพื่อเริ่มประเมิน",sampleCount:series.length,
+  if(!finite(open)||Number(open)<=0||series.length<3||valid.length<1||(valid.length<3&&series.length<8))
+    return {...empty,reason:"กำลังสะสม Tick สดจาก APK V1 อย่างน้อย 8 จุด หรือประวัติแท่ง M1 ให้เพียงพอ",sampleCount:series.length,
       candleCount:valid.length,requiredTicks:8};
   const price=series.at(-1),openPrice=Number(open);
   // EMA/MACD/RSI/BB are derived from APK numeric ticks, not external candles or screenshots.
@@ -450,9 +450,9 @@ export function evaluateM1TickDirection({ open, ticks, candles = [], precision =
     :Math.abs(momentum)>=tickSize*2&&negativeSteps>=2?"PUT":"WAIT";
   const votes=[emaDirection,macdDirection,rsiDirection,bbDirection,momentumDirection].filter(v=>v!=="WAIT");
   const scoreCall=votes.filter(v=>v==="CALL").length,scorePut=votes.filter(v=>v==="PUT").length;
-  const availableIndicators=votes.length,requiredScore=Math.max(2,Math.ceil(availableIndicators*0.55));
-  const candidate=availableIndicators>=3&&scoreCall>=requiredScore&&scoreCall>scorePut?"CALL"
-    :availableIndicators>=3&&scorePut>=requiredScore&&scorePut>scoreCall?"PUT":"WAIT";
+  const availableIndicators=votes.length,requiredScore=Math.max(2,Math.ceil(availableIndicators*0.50));
+  const candidate=availableIndicators>=2&&scoreCall>=requiredScore&&scoreCall>scorePut?"CALL"
+    :availableIndicators>=2&&scorePut>=requiredScore&&scorePut>scoreCall?"PUT":"WAIT";
   const indicators={ema5:Number(ema5.toFixed(digits)),ema13:Number(ema13.toFixed(digits)),emaDirection,
     macdLine:finite(macdLine)?Number(macdLine.toFixed(digits+2)):null,
     macdSignal:finite(macdSignal)?Number(macdSignal.toFixed(digits+2)):null,macdDirection,
