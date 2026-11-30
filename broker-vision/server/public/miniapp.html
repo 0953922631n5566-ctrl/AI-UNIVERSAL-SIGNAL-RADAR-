@@ -170,7 +170,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
    $("price").textContent=Number(d.price).toFixed(precision);
    $("priceState").textContent="รับราคาจริงแล้ว";
    $("priceState").style.color="#72edb5";
-   $("latency").textContent="ดีเลย์ "+(Number.isFinite(Number(d.captureLatencyMs))?d.captureLatencyMs+" ms":"กำลังวัด");
+   const captureMs=Number(d.captureLatencyMs),uiAgeMs=Date.now()-Date.parse(d.lastFrameAt||"");$("latency").textContent="APK→API "+(Number.isFinite(captureMs)?Math.round(captureMs)+"ms":"—")+" · ถึงจอ "+(Number.isFinite(uiAgeMs)&&uiAgeMs>=0?Math.round(uiAgeMs)+"ms":"—");
    const tickInfo=a.scalper?.tickAnalysis||a.nextCandlePrediction?.tickAnalysis||{};$("tickCount").textContent="TICK · "+(Number(tickInfo.totalTicks)||Number(a.scalper?.sampleCount)||0)+" / 60";
    const learn=d.learning||a.learning||{};const learnText=learn.accuracy!==null&&learn.accuracy!==undefined&&Number.isFinite(Number(learn.accuracy))?`เรียนรู้ ${learn.samples||0} ครั้ง · แม่น ${learn.accuracy}%`:`กำลังเริ่มเรียนรู้`;$("updated").textContent="รับล่าสุด "+new Date(d.lastFrameAt||d.captureTime).toLocaleTimeString("th-TH")+"\\n"+learnText;
   }else{
@@ -204,11 +204,39 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   const status=a.reason||"รอข้อมูลราคา APK V1";
   $("reason").innerHTML="<strong>สถานะ:</strong> "+String(status).replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
  }
- async function poll(){
-  try{const r=await fetch("/api/vision/miniapp",{cache:"no-store"});if(!r.ok)throw Error("HTTP "+r.status);render(await r.json());}
-  catch(e){setConnection(false);$("price").textContent="—";$("priceState").textContent="เชื่อมต่อไม่ได้";$("clock").textContent="—:—";$("reason").textContent="เซิร์ฟเวอร์ไม่ตอบสนอง · กำลังเชื่อมต่อใหม่";}
+ let stream=null,pollTimer=null,pollBusy=false,lastStreamAt=0;
+ function stopFallback(){if(pollTimer){clearTimeout(pollTimer);pollTimer=null;}}
+ async function fallbackPoll(){
+  if(pollBusy)return;
+  pollBusy=true;
+  try{
+   const r=await fetch("/api/vision/miniapp",{cache:"no-store"});
+   if(!r.ok)throw Error("HTTP "+r.status);
+   render(await r.json());
+  }catch(e){
+   setConnection(false);$("price").textContent="—";$("priceState").textContent="เชื่อมต่อไม่ได้";
+   $("clock").textContent="—:—";$("reason").textContent="เซิร์ฟเวอร์ไม่ตอบสนอง · กำลังเชื่อมต่อใหม่";
+  }finally{
+   pollBusy=false;
+   if(pollTimer!==null)pollTimer=setTimeout(fallbackPoll,600);
+  }
  }
- poll();setInterval(poll,300);
+ function startFallback(){if(pollTimer===null){pollTimer=-1;fallbackPoll();}}
+ function connectLiveStream(){
+  if(!("EventSource" in window)){startFallback();return;}
+  stream=new EventSource("/api/vision/events");
+  stream.addEventListener("update",event=>{
+   lastStreamAt=Date.now();stopFallback();
+   try{render(JSON.parse(event.data));}
+   catch(e){console.error("Invalid live update",e);}
+  });
+  stream.onopen=()=>{if(Date.now()-lastStreamAt<2500)stopFallback();};
+  stream.onerror=()=>{
+   if(Date.now()-lastStreamAt>1800)startFallback();
+  };
+ }
+ connectLiveStream();
+
 })();
 </script>
 </body>
