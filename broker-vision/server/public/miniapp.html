@@ -68,7 +68,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
 .feed{font-size:9px;color:#839bb3;text-align:right;line-height:1.45;white-space:pre-line}
 .reason{padding:10px 12px;font-size:10px;line-height:1.5;color:#9eb3c9}
 .reason strong{color:#dceaff}
-.candle-panel{padding:11px 13px;display:grid;gap:7px}.candle-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.candle-title{font-size:10px;color:#91a9c2;font-weight:900;letter-spacing:.7px}.candle-count{font-size:10px;color:#70f4b5;font-weight:850}.candle-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.candle-metric{background:#0c1d2c;border:1px solid #294057;border-radius:10px;padding:8px}.candle-metric small{display:block;font-size:8px;color:#8fa6bd}.candle-metric b{display:block;font-size:12px;margin-top:3px;color:#eaf4ff}.candle-note{font-size:9px;color:#8fa6bd;line-height:1.35}
+.analytics{padding:11px 13px;display:grid;gap:7px}.analytics-head{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#91a9c2;font-weight:900}.analytics-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.metric{background:#0c1d2c;border:1px solid #294057;border-radius:10px;padding:8px;min-width:0}.metric small{display:block;font-size:8px;color:#8fa6bd}.metric b{display:block;font-size:11px;margin-top:3px;color:#eaf4ff;overflow-wrap:anywhere}.analytics-note{font-size:9px;color:#8fa6bd;line-height:1.35}
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
 @keyframes pulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.55)}}
 @media(max-height:700px){body{padding-top:7px}main{gap:7px}.price-panel{padding:11px 13px}.clock-panel{padding:10px}.light-card{min-height:68px}.order-panel{padding:10px 12px}}
@@ -107,7 +107,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
     </div>
   </section>
 
-  <section class="panel candle-panel"><div class="candle-head"><div class="candle-title">CANDLE ROI · วิเคราะห์แท่งเทียนจริง</div><div id="candleCount" class="candle-count">รอภาพแท่งเทียน</div></div><div class="candle-grid"><div class="candle-metric"><small>แนวโน้ม</small><b id="candleTrend">—</b></div><div class="candle-metric"><small>Momentum</small><b id="candleMomentum">—</b></div><div class="candle-metric"><small>ประเมินภาพ</small><b id="candleCandidate">WAIT</b></div></div><div id="candlePattern" class="candle-note">กรอบเหลืองกำลังรอข้อมูลจาก APK</div><div id="candleConfluence" class="candle-note">ยังไม่ใช้ภาพแท่งเทียนเปลี่ยนสัญญาณหลักระหว่างเก็บผลทดสอบ</div></section>
+  <section class="panel analytics"><div class="analytics-head"><span>PRICE-ONLY MARKET ANALYSIS</span><span id="analysisState">รอข้อมูลราคา</span></div><div class="analytics-grid"><div class="metric"><small>แนวโน้ม</small><b id="trend">—</b></div><div class="metric"><small>แรงซื้อ / แรงขาย*</small><b id="pressure">—</b></div><div class="metric"><small>RSI 14</small><b id="rsi">—</b></div><div class="metric"><small>EMA 5 / 20</small><b id="emas">—</b></div><div class="metric"><small>ความผันผวน</small><b id="volatility">—</b></div><div class="metric"><small>วิเคราะห์รวม</small><b id="marketSignal">WAIT</b></div></div><div class="analytics-note" id="marketNote">สร้างแท่ง M1 จากราคา APK และวิเคราะห์หลายมิติ · *แรงซื้อขายเป็นค่าประมาณจาก tick ไม่ใช่ volume จริง</div></section>
 
   <section id="orderPanel" class="panel order-panel">
     <div><div class="order-name">NEXT CANDLE SIGNAL</div><div id="signal" class="order-signal">WAIT</div></div>
@@ -167,14 +167,16 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
  function setLight(card,mode){card.className="light-card"+(mode?" "+mode:"");}
  function render(d){
   const a=d.analysis||{},live=d.ok!==false&&d.priceFeed?.status==="LIVE"&&Number.isFinite(Number(d.price))&&Number(d.price)>0&&Number.isFinite(Date.parse(d.captureTime||""));
-  const vc=d.candleAnalysis||a.visualCandleAnalysis||{};
-  $("candleCount").textContent=vc.status==="READY" ? `พบ ${vc.candleCount} แท่ง · ${vc.confidence}%` : vc.status==="INSUFFICIENT_CANDLES" ? `พบ ${vc.candleCount||0} แท่ง · รอเพิ่ม` : "ยังไม่พบแท่ง";
-  $("candleTrend").textContent=({UP:"ขาขึ้น",DOWN:"ขาลง",SIDEWAYS:"Sideway"})[vc.trend]||"—";
-  $("candleMomentum").textContent=({BULLISH:"แรงซื้อ",BEARISH:"แรงขาย",MIXED:"ผสม"})[vc.momentum]||"—";
-  $("candleCandidate").textContent=vc.candidate||"WAIT";
-  $("candleCandidate").style.color=vc.candidate==="CALL"?"#54f0a8":vc.candidate==="PUT"?"#ff7187":"#eaf4ff";
-  $("candlePattern").textContent=vc.pattern?`รูปแบบ: ${vc.pattern} · ไส้เทียน: ${vc.wickRejection||"—"}`:"กรอบเหลืองกำลังรอข้อมูลจาก APK";
-  const cf=a.signalConfluence||{};$("candleConfluence").textContent=cf.status==="ALIGNED"?"ราคาและภาพแท่งเทียนไปในทิศทางเดียวกัน":cf.status==="CONFLICT"?"คำเตือน: ราคาและภาพแท่งเทียนให้ทิศทางขัดแย้งกัน":"กำลังสะสมข้อมูลเพื่อยืนยันร่วมกัน";
+  const m=a.marketAnalysis||{};
+  $("analysisState").textContent=m.status==="READY"?"วิเคราะห์แล้ว · "+(m.bars||0)+" แท่ง":m.status==="WARMUP"?"กำลังสะสมราคา":"รอข้อมูล";
+  $("trend").textContent=({UP:"ขาขึ้น",DOWN:"ขาลง",SIDEWAYS:"Sideway",WARMUP:"กำลังสร้างข้อมูล"})[m.trend]||"—";
+  $("pressure").textContent=Number.isFinite(Number(m.buyPressure))?m.buyPressure+"% / "+m.sellPressure+"%":"—";
+  $("rsi").textContent=Number.isFinite(Number(m.indicators?.rsi14))?Number(m.indicators.rsi14).toFixed(1):"—";
+  $("emas").textContent=Number.isFinite(Number(m.indicators?.ema5))&&Number.isFinite(Number(m.indicators?.ema20))?Number(m.indicators.ema5).toFixed(5)+" / "+Number(m.indicators.ema20).toFixed(5):"—";
+  $("volatility").textContent=m.volatility||"—";
+  $("marketSignal").textContent=m.signal||"WAIT";
+  $("marketSignal").style.color=m.signal==="CALL"?"#54f0a8":m.signal==="PUT"?"#ff7187":"#eaf4ff";
+  $("marketNote").textContent=m.note||"ระบบสร้าง OHLC M1 จากราคา APK เท่านั้น";
   setConnection(live);
   if(live){
    const precision=Number.isInteger(Number(d.pricePrecision))?Math.max(0,Math.min(10,Number(d.pricePrecision))):5;
