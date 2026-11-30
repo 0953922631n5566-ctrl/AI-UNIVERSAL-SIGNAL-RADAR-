@@ -459,7 +459,7 @@ export function evaluateM1TickDirection({ open, ticks, candles = [], precision =
   const scoreCall=votes.filter(v=>v==="CALL").length;
   const scorePut=votes.filter(v=>v==="PUT").length;
   const availableIndicators=votes.length;
-  const requiredScore=Math.max(2,Math.ceil(availableIndicators*0.6));
+  const requiredScore=Math.max(2,Math.ceil(availableIndicators*0.55));
   const order=availableIndicators>=3&&scoreCall>=requiredScore&&scoreCall>scorePut?"CALL"
     :availableIndicators>=3&&scorePut>=requiredScore&&scorePut>scoreCall?"PUT":"WAIT";
   const indicators={ema5:Number(ema5.toFixed(digits)),ema13:Number(ema13.toFixed(digits)),
