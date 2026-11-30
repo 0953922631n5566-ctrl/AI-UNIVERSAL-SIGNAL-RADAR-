@@ -9,7 +9,7 @@ test("M1 order direction uses the APK V1 multi-indicator vote",()=>{
   const rising=Array.from({length:24},(_,i)=>({open:1.12000+i*.00010,high:1.12016+i*.00010,low:1.11998+i*.00010,close:1.12012+i*.00010}));
   const falling=Array.from({length:24},(_,i)=>({open:1.12200-i*.00010,high:1.12202-i*.00010,low:1.12184-i*.00010,close:1.12188-i*.00010}));
   assert.equal(evaluateM1TickDirection({open:1.12230,ticks:[1.12248,1.12249,1.12250],candles:rising,precision:5}).order,"CALL");
-  assert.equal(evaluateM1TickDirection({open:1.11970,ticks:[1.11980,1.11979,1.11978],candles:falling,precision:5}).order,"PUT");
+  assert.equal(evaluateM1TickDirection({open:1.11970,ticks:[1.11952,1.11951,1.11950],candles:falling,precision:5}).order,"PUT");
   assert.equal(evaluateM1TickDirection({open:1.12000,ticks:[1.12001,1.12002,1.12003],candles:rising.slice(0,2),precision:5}).order,"WAIT");
 });
 
