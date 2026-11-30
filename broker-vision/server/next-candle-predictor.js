@@ -407,8 +407,14 @@ export function analyzeIntrabarPullback({ priceHistory, price, precision = 5 }) 
 
  
 /** The manual-entry window is inclusive from second 0 through second 25. */
-export function isWithinM1EarlyEntryWindow(elapsedSeconds) {
-  return finite(elapsedSeconds) && Number(elapsedSeconds) >= 0 && Number(elapsedSeconds) <= 25;
+/** True only while the current M1 candle is in its final 10 seconds (1..10).
+ * A value of 0 or 60 means the boundary has passed / a new candle has started.
+ */
+export function isWithinM1PreEntryWindow(secondsToNextCandle, windowSeconds = 10) {
+  return finite(secondsToNextCandle) && finite(windowSeconds) &&
+    Number(windowSeconds) > 0 &&
+    Number(secondsToNextCandle) >= 1 &&
+    Number(secondsToNextCandle) <= Number(windowSeconds);
 }
 
 /** Multi-indicator M1 decision engine. Every input is derived from APK V1 price ticks. */
