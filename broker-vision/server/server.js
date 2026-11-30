@@ -76,22 +76,25 @@ function updatePriceCandle(frame) {
 }
 
 const heldSignals = new Map();
+const latestEvaluations = new Map();
 
 function processOrderTick(frame) {
   const candle=priceCandles.at(-1);
   if(!candle||!finite(frame.price)||!finite(frame.deviceTime))return;
   const cycle=getM1CycleWindow(Number(frame.deviceTime));
   const remaining=cycle.secondsToNextCandle;
+  const symbol=frame.symbol||"UNKNOWN";
   if(remaining>0&&remaining<=5&&!candle.signalSentInThisCandle){
     const evaluated=evaluateM1TickDirection({open:candle.open,ticks:candle.ticks,candles:priceCandles,precision:frame.pricePrecision??candle.pricePrecision??5});
+    latestEvaluations.set(symbol,{...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,remainingSeconds:remaining});
     if(!["CALL","PUT"].includes(evaluated.order))return;
     candle.signalSentInThisCandle=true;
-    heldSignals.set(frame.symbol||"UNKNOWN",{
-      symbol:frame.symbol||"UNKNOWN",color:evaluated.color,order:evaluated.order,
+    heldSignals.set(symbol,{symbol,color:evaluated.color,order:evaluated.order,
       colorLabel:evaluated.label,reason:evaluated.reason,analysis:evaluated,triggeredPrice:Number(frame.price),
       candleOpen:candle.open,triggeredAtMs:Date.parse(frame.receivedAt),
-      expiresAtMs:Date.parse(frame.receivedAt)+30000,cycleId:cycle.cycleId
-    });
+      expiresAtMs:Date.parse(frame.receivedAt)+30000,cycleId:cycle.cycleId});
+  }else if(remaining>5){
+    latestEvaluations.delete(symbol);
   }
 }
 function getHeldSignal(symbol,nowMs) {
@@ -121,19 +124,23 @@ function makeAnalysis() {
   const cycle=getM1CycleWindow(nowMs-deviceClockOffsetMs);
   const alertPhase=getM1AlertPhase(cycle.secondsToNextCandle);
   const watchScreen=alertPhase==="WATCH";
+  const lastEvaluation=latestEvaluations.get(last.symbol||"UNKNOWN");
+  const activeEvaluation=lastEvaluation?.cycleId===cycle.cycleId?lastEvaluation:null;
   const held=getHeldSignal(last.symbol||"UNKNOWN",nowMs);
   const signal=held?.order||"WAIT";
   const signalVisible=!!held;
   const reason=held
     ?`สัญญาณ ORDER: ${held.colorLabel} (${held.order}) — ค้างอีก ${held.remainingHoldSec} วินาที · ${held.reason}`
     :watchScreen?`เฝ้าระวังหน้าจอ — เหลือเวลาท้ายแท่ง ${cycle.secondsToNextCandle} วินาที`
+     :alertPhase==="ANALYZE"&&activeEvaluation?.guarded?`กำลังกันสัญญาณกลับตัว · ${activeEvaluation.guardReason}`
+    :alertPhase==="ANALYZE"&&activeEvaluation?.order==="WAIT"?`รอความชัดเจน · ${activeEvaluation.reason}`
     :alertPhase==="ANALYZE"?"กำลังรอ tick ราคาจาก APK V1 เพื่อประมวลผลสัญญาณช่วง 5 วินาทีสุดท้าย"
     :"รอจังหวะท้ายแท่ง M1";
   const candle=priceCandles.at(-1);
   const activeCandle=candle&&candle.epoch===cycle.cycleId*60000?candle:null;
-  const prediction={signal:held?.order||"WAIT",status:held?"APK_V1_M1_MULTI_INDICATOR_ORDER_SIGNAL":"WAITING_FOR_FINAL_5_SECOND_TICK",
+  const prediction={signal:held?.order||"WAIT",status:held?"APK_V1_M1_MULTI_INDICATOR_ORDER_SIGNAL":activeEvaluation?.status||"WAITING_FOR_FINAL_5_SECOND_TICK",
     reason,source:"APK_V1_PRICE_DERIVED_M1",target:"NEXT_M1_CANDLE",
-    ...(held?.analysis||{}),
+    ...(held?.analysis||activeEvaluation||{}),
     open:activeCandle?.open??null,high:activeCandle?.high??null,low:activeCandle?.low??null,
     close:activeCandle?.close??null,tickCount:activeCandle?.samples??0};
   return {
@@ -161,7 +168,7 @@ function makeAnalysis() {
       price,strategy:"APK_V1_M1_MULTI_INDICATOR_EMA_MACD_RSI_BB_MOMENTUM",
       source:"APK_V1_PRICE_ONLY",passed:signalVisible},
     reason,analyzedAt:new Date().toISOString(),
-    note:"สูตรใหม่ใช้ EMA5/13, MACD5/13/4, RSI7, Bollinger Bands20/2 และโมเมนตัม tick จากราคา APK V1 เท่านั้น; ต้องมีอย่างน้อย 3 ตัวชี้วัดที่ออกเสียงและคะแนนผ่าน 60%; ประเมินใน 5 วินาทีท้าย M1; สัญญาณค้าง 30 วินาที"
+    note:"สูตรราคา APK V1: EMA5/13, MACD5/13/4, RSI7, Bollinger20/2, Momentum; เกณฑ์ 55%; Reversal/Pullback, Near-Open Chop และ Tick Confirmation Guard; WATCH 6–10s, ประเมิน 1–5s, ORDER ค้าง 30s"
   };
 }
 
