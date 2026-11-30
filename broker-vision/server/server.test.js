@@ -13,6 +13,19 @@ test("M1 order direction uses the APK V1 multi-indicator vote",()=>{
   assert.equal(evaluateM1TickDirection({open:1.12000,ticks:[1.12001,1.12002,1.12003],candles:rising.slice(0,2),precision:5}).order,"WAIT");
 });
 
+test("M1 direction can signal from one live candle after collecting APK ticks",()=>{
+  const rising=Array.from({length:12},(_,i)=>1.10001+i*0.00001);
+  const falling=Array.from({length:12},(_,i)=>1.20012-i*0.00001);
+  const upCandle=[{open:1.10000,high:1.10012,low:1.10001,close:1.10012}];
+  const downCandle=[{open:1.20013,high:1.20012,low:1.20001,close:1.20001}];
+  const call=evaluateM1TickDirection({open:1.10000,ticks:rising,candles:upCandle,precision:5});
+  const put=evaluateM1TickDirection({open:1.20013,ticks:falling,candles:downCandle,precision:5});
+  assert.equal(call.order,"CALL");
+  assert.equal(put.order,"PUT");
+  assert.equal(call.indicatorInput,"APK_V1_LIVE_TICKS");
+  assert.equal(put.indicatorInput,"APK_V1_LIVE_TICKS");
+});
+
 test("Broker Vision analyzes only live numeric price supplied by APK V1", async (t) => {
   const probe=net.createServer();
   await new Promise((resolve,reject)=>{probe.once("error",reject);probe.listen(0,"127.0.0.1",resolve);});
