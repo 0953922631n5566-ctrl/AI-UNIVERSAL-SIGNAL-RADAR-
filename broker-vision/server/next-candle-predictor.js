@@ -429,8 +429,10 @@ export function evaluateM1TickDirection({ open, ticks, candles = [], precision =
     return {...empty,reason:"กำลังสะสม Tick สดจาก APK V1 อย่างน้อย 8 จุด หรือประวัติแท่ง M1 ให้เพียงพอ",sampleCount:series.length,
       candleCount:valid.length,requiredTicks:8};
   const price=series.at(-1),openPrice=Number(open);
-  // EMA/MACD/RSI/BB are derived from APK numeric ticks, not external candles or screenshots.
-  const closes=series.slice(-60);
+  // Prefer completed APK-derived M1 closes when available; during startup, warm up
+  // from recent APK numeric ticks so the analyzer does not wait for three full candles.
+  const closes=(valid.length>=3?valid.map(c=>Number(c.close)):series).slice(-60);
+  closes[closes.length-1]=price;
   const ema5=calculateWarmupEma(closes,5),ema13=calculateWarmupEma(closes,13);
   const emaDirection=ema5>ema13&&price>=ema5?"CALL":ema5<ema13&&price<=ema5?"PUT":"WAIT";
   const macdValues=[];
