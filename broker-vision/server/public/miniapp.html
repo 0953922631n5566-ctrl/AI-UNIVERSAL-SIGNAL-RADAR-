@@ -108,20 +108,20 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
 
   <section id="orderPanel" class="panel order-panel">
     <div><div class="order-name">NEXT CANDLE SIGNAL</div><div id="signal" class="order-signal">WAIT</div></div>
-    <div class="order-time"><div id="orderSeconds" class="order-seconds">—</div><small>ค้างสัญญาณสูงสุด 30 วินาที</small></div>
+    <div class="order-time"><div id="orderSeconds" class="order-seconds">—</div><small>ค้างไฟ 30 วินาที</small></div>
     <div style="display:none" id="signalExpires"></div>
   </section>
   <div class="progress"><i id="progressBar"></i></div>
 
   <section class="bottom">
     <div class="controls">
-      <button id="soundButton">เปิดเสียงเตือน</button>
+      <button id="soundButton">แตะเพื่อเปิดเสียง</button>
       <button id="vibrateButton" class="active">สั่น: เปิด</button>
     </div>
     <div id="updated" class="feed">ยังไม่มีข้อมูล<br>จาก APK</div>
   </section>
 
-  <section id="reason" class="panel reason"><strong>สถานะระบบ:</strong> APK V1 → ราคา tick → WATCH 6–10s → CALL/PUT 1–5s → ค้าง 30s</section>
+  <section id="reason" class="panel reason"><strong>สถานะระบบ:</strong> APK V1 → ราคา tick → WATCH 10–6s → CALL/PUT 5–1s → ค้าง 30s</section>
 </main>
 <script>
 (()=>{
@@ -183,12 +183,12 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   $("clock").className="clock"+(watch?" watch":analyze?" analyze":"");
   $("clockCaption").textContent=watch?"WATCH · เตรียมพร้อม ยังไม่วิเคราะห์":analyze?"กำลังประมวลผลราคาเพื่อแท่งถัดไป":"ระบบติดตามราคาแบบต่อเนื่อง";
   setLight($("watchCard"),watch?"watch-on":"");
-  $("watchDesc").textContent=watch?"ไฟเหลืองติด · เฝ้าระวังแรงราคาและอาการกลับตัว":"เฝ้าระวังช่วง 6–10 วินาทีสุดท้าย · ยังไม่ส่ง Order";
+  $("watchDesc").textContent=watch?"ไฟเหลือง + เสียงเตือน · เฝ้าระวังเท่านั้น":"เฝ้าระวัง 10–6 วินาทีสุดท้าย · ยังไม่ใช่สัญญาณเข้า";
   const signal=a.signal||"WAIT",expiry=a.signalExpiresAt?Date.parse(a.signalExpiresAt):NaN,visible=!!a.signalVisible&&["CALL","PUT"].includes(signal)&&live&&Number.isFinite(expiry)&&expiry>Date.now();
   const remaining=visible&&Number.isFinite(expiry)?Math.max(0,Math.ceil((expiry-Date.now())/1000)):0;
   const mode=visible?(signal==="CALL"?"order-call":"order-put"):"";
   setLight($("orderCard"),mode);
-  $("orderDesc").textContent=visible?(signal==="CALL"?"ไฟเขียวติด · CALL":"ไฟแดงติด · PUT"):(a.alertPhase==="ANALYZE"&&a.guarded?"กำลังกันกลับตัว · รอความชัดเจน":a.alertPhase==="ANALYZE"?"รอ Tick ยืนยันใน 1–5 วินาทีสุดท้าย":"รอประเมินทิศทาง");
+  $("orderDesc").textContent=visible?(signal==="CALL"?"ไฟเขียวติด · CALL":"ไฟแดงติด · PUT"):(a.alertPhase==="ANALYZE"&&a.guarded?"กำลังกันกลับตัว · รอความชัดเจน":a.alertPhase==="ANALYZE"?"รอ Tick ยืนยันใน 5 วินาทีสุดท้าย":"รอประเมินทิศทาง");
   $("signal").textContent=visible?signal:"WAIT";
   $("signal").className="order-signal"+(visible?(signal==="CALL"?" call":" put"):"");
   $("orderPanel").className="panel order-panel"+(visible&&signal==="PUT"?" put":"");
