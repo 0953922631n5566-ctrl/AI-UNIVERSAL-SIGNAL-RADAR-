@@ -11,7 +11,6 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.*
-import android.util.Base64
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
@@ -23,7 +22,6 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteBuffer
-import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 
 class CaptureService:Service() {
@@ -45,7 +43,6 @@ class CaptureService:Service() {
  private val pendingUpload=java.util.concurrent.atomic.AtomicReference<JSONObject?>(null)
  private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
  private var priceOverlay:PriceRegionOverlay?=null
- private var candleOverlay:CandleRegionOverlay?=null
  private var captureWidth=0
  private var captureHeight=0
  private var displayListenerRegistered=false
@@ -78,7 +75,6 @@ class CaptureService:Service() {
  private fun startCapture(){
   val metrics=readDisplayMetrics()
   priceOverlay=PriceRegionOverlay(this).also{it.show(metrics.widthPixels,metrics.heightPixels)}
-  candleOverlay=CandleRegionOverlay(this).also{it.show(metrics.widthPixels,metrics.heightPixels)}
   worker=HandlerThread("vision-frame-reader").also{it.start()};handler=Handler(worker!!.looper)
   // Android 14+ requires a callback to be registered BEFORE createVirtualDisplay().
   projectionCallback=object:MediaProjection.Callback(){override fun onStop(){stopSelf()}}
@@ -116,7 +112,6 @@ class CaptureService:Service() {
   val metrics=readDisplayMetrics()
   if(metrics.widthPixels==captureWidth&&metrics.heightPixels==captureHeight)return
   priceOverlay?.updateDisplaySize(metrics.widthPixels,metrics.heightPixels)
-  candleOverlay?.updateDisplaySize(metrics.widthPixels,metrics.heightPixels)
   try{reader?.close()}catch(_:Exception){}
   reader=null
   captureWidth=metrics.widthPixels
@@ -140,7 +135,6 @@ class CaptureService:Service() {
   try{
    val full=toBitmap(image);bitmap=full;image.close()
    val region=PriceRegionOverlay.cropRect(this,full.width,full.height)
-   val candleRegion=CandleRegionOverlay.cropRect(this,full.width,full.height)
    val roi=Bitmap.createBitmap(full,region.left,region.top,region.width(),region.height());roiBitmap=roi
    recognizer.process(InputImage.fromBitmap(roi,0)).addOnSuccessListener{result->
     try{
@@ -171,23 +165,17 @@ class CaptureService:Service() {
      if(selectedPrice!=null) axisPrices.put(JSONObject()
       .put("price",selectedPrice.value).put("y",selectedPrice.y))
 
-     val detectedCandles=detectCandles(full,candleRegion)
      val payload=JSONObject().put("width",full.width).put("height",full.height)
       .put("deviceTime",capturedAt).put("symbol","UNKNOWN").put("timeframe","UNKNOWN")
       .put("price",selectedPrice?.value).put("pricePrecision",selectedPrice?.precision?:0)
-      .put("axisPrices",axisPrices).put("ocr",ocr).put("candles",detectedCandles)
-      .put("detectedCandleCount",detectedCandles.length())
-      .put("candleDetectionMode","FULL_RESOLUTION_COLOR_COLUMNS")
-      .put("candleLookback",getSharedPreferences("vision",Context.MODE_PRIVATE).getInt("candle_lookback",5))
-      .put("candleRegion",JSONObject().put("left",candleRegion.left).put("top",candleRegion.top)
-       .put("right",candleRegion.right).put("bottom",candleRegion.bottom))
+      .put("axisPrices",axisPrices).put("ocr",ocr)
       .put("ocrLatencyMs",(System.currentTimeMillis()-capturedAt).coerceAtLeast(0L))
       .put("priceReadSource","APK_FLOATING_ROI")
       .put("chart",JSONObject().put("capture","floating-price-roi")
        .put("priceRegion",JSONObject().put("left",region.left).put("top",region.top)
         .put("right",region.right).put("bottom",region.bottom)))
      roi.recycle();roiBitmap=null
-     upload(payload,full)
+     upload(payload)
      full.recycle();bitmap=null
      busy.set(false)
     }catch(e:Exception){
@@ -215,137 +203,7 @@ class CaptureService:Service() {
   val padded=Bitmap.createBitmap(image.width+((plane.rowStride-stride*image.width)/stride),image.height,Bitmap.Config.ARGB_8888)
   padded.copyPixelsFromBuffer(buffer);val cropped=Bitmap.createBitmap(padded,0,0,image.width,image.height);padded.recycle();return cropped
  }
- private fun detectCandles(bitmap:Bitmap,region:android.graphics.Rect):JSONArray {
-  val out=JSONArray()
-  val top=region.top.coerceIn(0,bitmap.height-1)
-  val bottom=region.bottom.coerceIn(top+1,bitmap.height)
-  val startX=region.left.coerceIn(0,bitmap.width-1)
-  val endX=region.right.coerceIn(startX+1,bitmap.width)
-  data class Column(val x:Int,val color:String,val top:Int,val bottom:Int)
-  val columns=mutableListOf<Column>()
-
-  // Scan every horizontal pixel. The previous 2px sampling plus the >=3px run
-  // and >=2-column group filters discarded narrow/small candle bodies.
-  for(x in startX until endX){
-   var runColor:String?=null
-   var runTop=top
-   var runBottom=top
-   var runLength=0
-   var bestColor:String?=null
-   var bestTop=top
-   var bestBottom=top
-   var bestLength=0
-   for(y in top until bottom){
-    val pixel=bitmap.getPixel(x,y)
-    val red=android.graphics.Color.red(pixel)
-    val green=android.graphics.Color.green(pixel)
-    val blue=android.graphics.Color.blue(pixel)
-    val kind=when{
-     green>red*1.20&&green>blue*1.05&&green>65->"GREEN"
-     red>green*1.18&&red>blue*1.05&&red>75->"RED"
-     else->null
-    }
-    if(kind!=null&&kind==runColor){
-     runLength++;runBottom=y
-    }else{
-     if(runLength>bestLength){
-      bestLength=runLength;bestColor=runColor;bestTop=runTop;bestBottom=runBottom
-     }
-     runColor=kind;runTop=y;runBottom=y;runLength=if(kind!=null)1 else 0
-    }
-   }
-   if(runLength>bestLength){
-    bestLength=runLength;bestColor=runColor;bestTop=runTop;bestBottom=runBottom
-   }
-   // Two contiguous colored pixels are enough to retain a thin candle body.
-   if(bestColor!=null&&bestLength>=2){
-    columns.add(Column(x,bestColor!!,bestTop,bestBottom))
-   }
-  }
-
-  val groups=mutableListOf<MutableList<Column>>()
-  // Group adjacent colored columns even when anti-aliasing changes a few pixels
-  // between red/green shades. This prevents one candle body from being counted twice.
-  val maxGap=2
-  columns.forEach{column->
-   val last=groups.lastOrNull()
-   if(last!=null&&column.x-last.last().x<=maxGap){
-    last.add(column)
-   }else{
-    groups.add(mutableListOf(column))
-   }
-  }
-
-  // A candle is one contiguous horizontal body cluster. Determine its dominant color,
-  // then calculate body and wick only from that color so UI marks cannot become a second candle.
-  val minimumBodyWidthPx=3
-  val minimumBodyHeightPx=3
-  groups.forEach{group->
-   val color=group.groupingBy{it.color}.eachCount().maxByOrNull{it.value}?.key ?: return@forEach
-   val bodyColumns=group.filter{it.color==color}
-   val left=bodyColumns.minOf{it.x}
-   val right=bodyColumns.maxOf{it.x}
-   if(right-left+1<minimumBodyWidthPx || bodyColumns.size<minimumBodyWidthPx) return@forEach
-   val bodyTop=bodyColumns.minOf{it.top}
-   val bodyBottom=bodyColumns.maxOf{it.bottom}
-   if(bodyBottom-bodyTop+1<minimumBodyHeightPx) return@forEach
-   val centerX=(left+right)/2
-   var wickTop=bodyTop
-   var wickBottom=bodyBottom
-   for(x in left..right){
-    for(y in top until bottom){
-     val pixel=bitmap.getPixel(x,y)
-     val red=android.graphics.Color.red(pixel)
-     val green=android.graphics.Color.green(pixel)
-     val blue=android.graphics.Color.blue(pixel)
-     val same=if(color=="GREEN")
-      green>red*1.20&&green>blue*1.05&&green>65
-     else red>green*1.18&&red>blue*1.05&&red>75
-     if(same){wickTop=minOf(wickTop,y);wickBottom=maxOf(wickBottom,y)}
-    }
-   }
-   out.put(JSONObject()
-    .put("x",centerX).put("xLeft",left).put("xRight",right)
-    .put("pixelWidth",right-left+1).put("columnCount",group.size)
-    .put("color",color)
-    .put("openY",if(color=="GREEN")bodyBottom else bodyTop)
-    .put("closeY",if(color=="GREEN")bodyTop else bodyBottom)
-    .put("bodyTopY",bodyTop).put("bodyBottomY",bodyBottom)
-    .put("highY",wickTop).put("lowY",wickBottom)
-    .put("bodyHeight",bodyBottom-bodyTop))
-  }
-  android.util.Log.i("BrokerVisionCandles","ROI ${endX-startX}x${bottom-top}: detected ${out.length()} candle candidates")
-  return out
- }
- private fun upload(payload:JSONObject,source:Bitmap){
-  // Keep a diagnostic screenshot occasionally, but avoid JPEG/base64 work on every live price frame.
-  val now=System.currentTimeMillis()
-  if(now-lastImageUploadAt>=5000L){
-   try{
-    val left=(source.width*.08f).toInt().coerceAtLeast(0)
-    val top=(source.height*.10f).toInt().coerceAtLeast(0)
-    val right=(source.width*.93f).toInt().coerceAtMost(source.width)
-    val bottom=(source.height*.90f).toInt().coerceAtMost(source.height)
-    val crop=Bitmap.createBitmap(source,left,top,(right-left).coerceAtLeast(1),(bottom-top).coerceAtLeast(1))
-    val scale=minOf(1f,960f/crop.width,1200f/crop.height)
-    val resized=if(scale<1f)Bitmap.createScaledBitmap(crop,(crop.width*scale).toInt().coerceAtLeast(1),(crop.height*scale).toInt().coerceAtLeast(1),true) else crop
-    if(resized!==crop)crop.recycle()
-    val output=ByteArrayOutputStream()
-    resized.compress(Bitmap.CompressFormat.JPEG,55,output)
-    resized.recycle()
-    val jpeg=output.toByteArray()
-    if(jpeg.isNotEmpty()&&jpeg.size<=3_750_000){
-     payload.put("imageMimeType","image/jpeg").put("imageBase64",Base64.encodeToString(jpeg,Base64.NO_WRAP))
-     lastImageUploadAt=now
-    }
-   }catch(e:Exception){android.util.Log.w("BrokerVision","Optional chart image encoding failed: ${e.message}")}
-  }
-  // Replace stale queued data with the freshest OCR result; do not build an ever-growing backlog.
-  pendingUpload.set(payload)
-  startUploadWorker()
- }
- private fun startUploadWorker(){
-  if(!uploadWorkerRunning.compareAndSet(false,true))return
+ private fun upload(payload:JSONObject){
   Thread{
    try{
     while(true){
@@ -383,7 +241,6 @@ class CaptureService:Service() {
   try{projectionCallback?.let{projection?.unregisterCallback(it)}}catch(_:Exception){}
   projectionCallback=null
   try{priceOverlay?.remove()}catch(_:Exception){};priceOverlay=null
-  try{candleOverlay?.remove()}catch(_:Exception){};candleOverlay=null
   try{display?.release()}catch(_:Exception){};display=null
   try{reader?.setOnImageAvailableListener(null,null)}catch(_:Exception){}
   try{reader?.close()}catch(_:Exception){};reader=null
