@@ -55,14 +55,29 @@ export class AdaptiveM1Engine {
     const closeB=(Number(b.close)-Number(b.low))/Math.max(Number(b.high)-Number(b.low),tick);
     const closePressure=(closeA+closeB)/2;
     const candlePressure=closePressure>=0.68?"CALL":closePressure<=0.32?"PUT":"WAIT";
-    const recent=series.slice(-6),momentumMove=recent.at(-1)-recent[0];
-    const up=recent.slice(1).filter((v,i)=>v>recent[i]).length;
-    const down=recent.slice(1).filter((v,i)=>v<recent[i]).length;
-    const momentum=Math.abs(momentumMove)>=tick*2&&up>=3?"CALL":
-      Math.abs(momentumMove)>=tick*2&&down>=3?"PUT":"WAIT";
+    // Analyze every valid Tick collected in the current M1 candle (not only the last six).
+    const firstTick=series[0],lastTick=series.at(-1),momentumMove=lastTick-firstTick;
+    const steps=series.slice(1).map((value,i)=>value-series[i]);
+    const up=steps.filter(value=>value>0).length;
+    const down=steps.filter(value=>value<0).length;
+    const directionalSteps=up+down;
+    const directionalConsistency=directionalSteps?Math.max(up,down)/directionalSteps:0;
+    const netDirection=momentumMove>0?"CALL":momentumMove<0?"PUT":"WAIT";
+    const tickTrend=Math.abs(momentumMove)>=tick*2&&directionalConsistency>=0.60?netDirection:"WAIT";
+    const momentum=Math.abs(momentumMove)>=tick*2&&directionalConsistency>=0.60?netDirection:"WAIT";
+    const pathLength=steps.reduce((sum,value)=>sum+Math.abs(value),0);
+    const pathEfficiency=pathLength?Math.abs(momentumMove)/pathLength:0;
+    const tickHigh=Math.max(...series),tickLow=Math.min(...series);
+    const recentTail=series.slice(-Math.min(3,series.length));
+    const earlier=series.slice(0,-recentTail.length);
+    const priorDirection=earlier.length>=2?(earlier.at(-1)>earlier[0]?"CALL":earlier.at(-1)<earlier[0]?"PUT":"WAIT"):"WAIT";
+    const tailDirection=recentTail.length>=2?(recentTail.at(-1)>recentTail[0]?"CALL":recentTail.at(-1)<recentTail[0]?"PUT":"WAIT"):"WAIT";
+    const reversal=priorDirection==="CALL"&&tailDirection==="PUT"&&tickHigh-lastTick>=tick*2?"PUT":
+      priorDirection==="PUT"&&tailDirection==="CALL"&&lastTick-tickLow>=tick*2?"CALL":"WAIT";
     const priorHigh=Math.max(Number(a.high),Number(b.high)),priorLow=Math.min(Number(a.low),Number(b.low));
-    const breakout=Number(price)>priorHigh+tick?"CALL":Number(price)<priorLow-tick?"PUT":"WAIT";
-    const votes={trend,candlePressure,momentum,breakout};
+    const breakout=Number(price)>priorHigh+tick||Number(price)>tickHigh+tick?"CALL":
+      Number(price)<priorLow-tick||Number(price)<tickLow-tick?"PUT":"WAIT";
+    const votes={trend,candlePressure,tickTrend,momentum,reversal,breakout};
     let scoreCall=0,scorePut=0,active=0;
     for(const [name,vote] of Object.entries(votes)){if(vote==="WAIT")continue;active++;
       if(vote==="CALL")scoreCall+=s.weights[name];else scorePut+=s.weights[name];}
@@ -78,11 +93,11 @@ export class AdaptiveM1Engine {
         "คะแนนจากแท่งย้อนหลัง 2 แท่งและ Tick สดยังไม่ตรงกันพอ · WAIT",
       scoreCall:Number(scoreCall.toFixed(3)),scorePut:Number(scorePut.toFixed(3)),
       availableIndicators:active,requiredScore:2,confidence:Number((confidence*100).toFixed(1)),
-      sampleCount:series.length,historicalCandles:2,votes,weights:{...s.weights},
+      sampleCount:series.length,historicalCandles:2,tickAnalysis:{totalTicks:series.length,upTicks:up,downTicks:down,directionalConsistency:Number((directionalConsistency*100).toFixed(1)),pathEfficiency:Number(pathEfficiency.toFixed(3)),tickHigh,tickLow},votes,weights:{...s.weights},
       learning:{samples:s.samples,wins:s.wins,losses:s.losses,neutral:s.neutral,accuracy},
       indicators:{bodyTrend:Number(bodyTrend.toFixed(3)),closePressure:Number(closePressure.toFixed(3)),
         momentum:Number(momentumMove.toFixed(digits)),priorHigh,priorLow},
-      source:"APK_V1_TWO_CLOSED_M1_PLUS_LIVE_TICKS",target:"NEXT_M1_CANDLE"};
+      source:"APK_V1_FULL_M1_TICK_STREAM_PLUS_TWO_CLOSED_CANDLES",tickInput:"ALL_VALID_TICKS_IN_CURRENT_M1",target:"NEXT_M1_CANDLE"};
   }
   snapshot(symbol){const s=this.state(symbol);return {samples:s.samples,wins:s.wins,losses:s.losses,
     neutral:s.neutral,accuracy:s.samples?Number((s.wins/s.samples*100).toFixed(1)):null,
