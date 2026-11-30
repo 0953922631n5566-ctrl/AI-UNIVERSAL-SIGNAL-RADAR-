@@ -97,13 +97,12 @@ function processOrderTick(frame) {
   latestEvaluations.set(symbol,{...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,
     remainingSeconds:cycle.secondsToNextCandle});
   // Trigger as soon as the adaptive criteria pass; the signal targets the NEXT M1 candle.
-  // Keep the lamp on through the first 30 seconds of that next candle, then switch it off.
+  // Keep the red/green ORDER lamp on for exactly 10 seconds after the signal is triggered.
   if(!["CALL","PUT"].includes(evaluated.order))return;
   candle.signalSentInThisCandle=true;
   adaptiveEngine.registerSignal({symbol,order:evaluated.order,price:Number(frame.price),nowMs,
     votes:evaluated.votes,precision:frame.pricePrecision??5});
-  const msUntilNextCandle=(cycle.cycleId+1)*60000-Number(frame.deviceTime);
-  const expiresAtMs=nowMs+Math.max(0,msUntilNextCandle)+30000;
+  const expiresAtMs=nowMs+10000;
   heldSignals.set(symbol,{symbol,color:evaluated.color,order:evaluated.order,
     colorLabel:evaluated.label,reason:evaluated.reason,analysis:evaluated,triggeredPrice:Number(frame.price),
     candleOpen:candle.open,triggeredAtMs:nowMs,expiresAtMs,cycleId:cycle.cycleId,
@@ -146,7 +145,7 @@ function makeAnalysis() {
   const signal=held?.order||"WAIT";
   const signalVisible=!!held;
   const reason=held
-    ?`สัญญาณ ORDER: ${held.colorLabel} (${held.order}) — ค้างถึงวินาทีที่ 30 ของแท่งใหม่ อีก ${held.remainingHoldSec} วินาที · ${held.reason}`
+    ?`สัญญาณ ORDER: ${held.colorLabel} (${held.order}) — ค้างอีก ${held.remainingHoldSec} วินาที · ${held.reason}`
     :activeEvaluation?.status==="WAITING_FOR_TWO_CLOSED_M1_CANDLES"?activeEvaluation.reason
      :watchScreen?`เฝ้าระวังหน้าจอ — เหลือเวลาท้ายแท่ง ${cycle.secondsToNextCandle} วินาที`
      :activeEvaluation?.guarded?`กำลังกันสัญญาณกลับตัว · ${activeEvaluation.guardReason}`
@@ -194,7 +193,7 @@ function makeAnalysis() {
       price,strategy:"APK_V1_FULL_M1_TICK_STREAM_PLUS_TWO_CLOSED_CANDLES",
       source:"APK_V1_PRICE_ONLY",passed:signalVisible},
     reason,analyzedAt:new Date().toISOString(),
-    note:"สูตร Full-Tick M1: ใช้ Tick ทุกจุดที่ APK ส่งเข้ามาในแท่งปัจจุบันร่วมกับแท่ง M1 ที่ปิดแล้ว 2 แท่ง; เมื่อคะแนนผ่านจะส่ง ORDER ทันทีสำหรับแท่งถัดไป และไฟค้างจนแท่งใหม่ครบ 30 วินาที"
+    note:"สูตร Full-Tick M1: ใช้ Tick ทุกจุดที่ APK ส่งเข้ามาในแท่งปัจจุบันร่วมกับแท่ง M1 ที่ปิดแล้ว 2 แท่ง; เมื่อคะแนนผ่านจะส่ง ORDER ทันทีสำหรับแท่งถัดไป และไฟ ORDER ค้าง 10 วินาทีหลังเกิดสัญญาณ"
   };
 }
 
