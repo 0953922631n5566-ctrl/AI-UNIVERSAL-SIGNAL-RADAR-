@@ -5,6 +5,24 @@ import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { evaluateM1TickDirection } from "./next-candle-predictor.js";
 import { AdaptiveM1Engine } from "./adaptive-m1-engine.js";
+import { analyzeVisualCandles } from "./visual-candle-engine.js";
+
+test("visual candle ROI detects trend, momentum, wick rejection and a separate candidate",()=>{
+  const candles=Array.from({length:7},(_,i)=>({x:i*12,color:"GREEN",highY:100-i*5,lowY:120-i*5,bodyTopY:104-i*5,bodyBottomY:116-i*5,openY:116-i*5,closeY:104-i*5,bodyHeight:12}));
+  const result=analyzeVisualCandles(candles,{top:80,bottom:150},Date.now());
+  assert.equal(result.status,"READY");
+  assert.equal(result.candleCount,7);
+  assert.equal(result.trend,"UP");
+  assert.equal(result.momentum,"BULLISH");
+  assert.equal(result.candidate,"CALL");
+  assert.equal(result.source,"APK_V1_CANDLE_ROI_PIXELS");
+});
+
+test("visual candle ROI waits when fewer than three candles are detected",()=>{
+  const result=analyzeVisualCandles([{x:1,color:"RED",highY:1,lowY:10,bodyTopY:3,bodyBottomY:8}],{top:0,bottom:20},Date.now());
+  assert.equal(result.status,"INSUFFICIENT_CANDLES");
+  assert.equal(result.candidate,"WAIT");
+});
 
 test("M1 order direction uses the APK V1 multi-indicator vote",()=>{
   const rising=Array.from({length:24},(_,i)=>({open:1.12000+i*.00010,high:1.12016+i*.00010,low:1.11998+i*.00010,close:1.12012+i*.00010}));
@@ -73,7 +91,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   }
   assert.equal(ready,true,`API should start; child output: ${childOutput}`);
   const health=await (await fetch(base+"/health")).json();
-  assert.equal(health.version,"0.9.0-apk-v1-full-tick-analysis");
+  assert.equal(health.version,"1.0.0-dual-roi-candle-analysis");
   assert.equal(health.receivedCandleFrames,0);
 
   assert.equal((await fetch(base+"/api/vision/status")).status,401);
@@ -98,7 +116,8 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
         price,pricePrecision:5,ocrLatencyMs:31,
         // These legacy visual fields and JPEG bytes must be ignored by the analyzer.
         ocr:[{text:"999.99",left:1400,top:300,right:1470,bottom:320}],
-        candles:[{color:"RED",openY:10,closeY:20}],
+        candles:[{x:12,color:"RED",openY:10,closeY:20,highY:8,lowY:22,bodyTopY:10,bodyBottomY:20,bodyHeight:10}],
+        candleRegion:{left:0,top:0,right:500,bottom:300},
         imageBase64:"not-used-by-price-only-backend"
       })
     });
@@ -113,13 +132,15 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.ok(["WAITING_FOR_TWO_CLOSED_M1_CANDLES","ADAPTIVE_CONFIRMATION_WAIT"].includes(accepted.analysis.scalper.status),`unexpected WAIT status for current M1 phase: ${accepted.analysis.scalper.status}`);
   assert.equal(accepted.analysis.signalVisible,false);
   assert.equal(accepted.analysis.signalConditions.source,"APK_V1_PRICE_ONLY");
-  assert.equal(accepted.analysis.candleFeed,undefined);
-  assert.equal(accepted.analysis.visualCandlePrediction,undefined);
+  assert.equal(accepted.analysis.visualCandleAnalysis.status,"INSUFFICIENT_CANDLES");
+  assert.equal(accepted.analysis.visualCandleAnalysis.candleCount,1);
+  assert.equal(accepted.candleFrameReceived,true);
 
   const mini=await (await fetch(base+"/api/vision/miniapp")).json();
   assert.equal(mini.price,prices.at(-1));
-  assert.equal(mini.chartSource,"APK_V1_PRICE_TICKS");
-  assert.equal(mini.receivedCandleFrames,0);
+  assert.equal(mini.chartSource,"APK_V1_PRICE_TICKS_PLUS_CANDLE_ROI");
+  assert.equal(mini.receivedCandleFrames,4);
+  assert.equal(mini.candleAnalysis.status,"INSUFFICIENT_CANDLES");
   assert.equal(mini.analysis.scalper.signal,"WAIT");
   assert.equal(mini.ocrLatencyMs,31);
 

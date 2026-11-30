@@ -1,6 +1,7 @@
 import express from "express";
 import { getM1CycleWindow, getM1AlertPhase } from "./next-candle-predictor.js";
 import { AdaptiveM1Engine } from "./adaptive-m1-engine.js";
+import { analyzeVisualCandles } from "./visual-candle-engine.js";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 
@@ -12,6 +13,9 @@ const frames = []; // APK1: live numeric price only
 const miniAppClients = new Set();
 let deviceClockOffsetMs = 0;
 const priceCandles = [];
+let receivedCandleFrames = 0;
+let latestCandleAnalysis = {status:"NO_CANDLE_DATA",source:"APK_V1_CANDLE_ROI_PIXELS",candleCount:0,candidate:"WAIT",confidence:0};
+let lastCandleFrameAt = null;
 let lastPriceScale = null;
 const enrollAttempts = new Map();
 const activeEnrollments = new Map();
@@ -115,19 +119,22 @@ function makeAnalysis() {
   const last=frames.at(-1);
   if(!last)return {signal:"WAIT",signalVisible:false,phase:"WAITING",status:"NO_PRICE_FROM_APK1",
     reason:"ยังไม่มีราคาจริงจาก APK V1",mode:"IDLE",watchScreen:false,
-    priceFeed:{status:"NO_DATA",source:"APK_V1_PRICE_ONLY"},source:"APK_V1_PRICE_ONLY"};
+    priceFeed:{status:"NO_DATA",source:"APK_V1_PRICE_ONLY"},source:"APK_V1_PRICE_ONLY",
+    visualCandleAnalysis:latestCandleAnalysis,candleFeed:{status:latestCandleAnalysis.status,source:"APK_V1_CANDLE_ROI_PIXELS"}};
   const priceAgeMs=Date.now()-Date.parse(last.receivedAt);
   if(!Number.isFinite(priceAgeMs)||priceAgeMs<0||priceAgeMs>10000)
     return {signal:"WAIT",signalVisible:false,phase:"WAITING",status:"STALE_PRICE",
       reason:"ราคาจาก APK V1 เก่าเกิน 10 วินาที จึงหยุดสัญญาณ",mode:"IDLE",watchScreen:false,
       ageMs:priceAgeMs,price:last.price,pricePrecision:last.pricePrecision,
-      priceFeed:{status:"STALE",ageMs:priceAgeMs,source:"APK_V1_PRICE_ONLY"},source:"APK_V1_PRICE_ONLY"};
+      priceFeed:{status:"STALE",ageMs:priceAgeMs,source:"APK_V1_PRICE_ONLY"},source:"APK_V1_PRICE_ONLY",
+      visualCandleAnalysis:latestCandleAnalysis,candleFeed:{status:latestCandleAnalysis.status,source:"APK_V1_CANDLE_ROI_PIXELS"}};
   const price=Number(last.price);
   if(!Number.isFinite(price)||price<=0)
     return {signal:"WAIT",signalVisible:false,phase:"LIVE",status:"PRICE_UNREADABLE",
       reason:"APK V1 ยังส่งค่าราคาเป็นตัวเลขที่ใช้วิเคราะห์ไม่ได้ · WAIT",
       mode:"IDLE",watchScreen:false,priceFeed:{status:"UNREADABLE",source:"APK_V1_PRICE_ONLY"},
-      price:null,source:"APK_V1_PRICE_ONLY"};
+      price:null,source:"APK_V1_PRICE_ONLY",visualCandleAnalysis:latestCandleAnalysis,
+      candleFeed:{status:latestCandleAnalysis.status,source:"APK_V1_CANDLE_ROI_PIXELS"}};
   const nowMs=Date.now();
   const cycle=getM1CycleWindow(nowMs-deviceClockOffsetMs);
   const alertPhase=getM1AlertPhase(cycle.secondsToNextCandle);
@@ -166,6 +173,12 @@ function makeAnalysis() {
     availableIndicators:activeEvaluation?.availableIndicators??null,requiredScore:activeEvaluation?.requiredScore??null,
     soundAlert:false,signalVisible,
     learning:adaptiveEngine.snapshot(last.symbol||"UNKNOWN"),
+    visualCandleAnalysis:latestCandleAnalysis,
+    candleFeed:{status:latestCandleAnalysis.status,receivedFrames:receivedCandleFrames,lastFrameAt:lastCandleFrameAt,source:"APK_V1_CANDLE_ROI_PIXELS"},
+    signalConfluence:{priceSignal:held?.order||activeEvaluation?.order||"WAIT",candleCandidate:latestCandleAnalysis.candidate||"WAIT",
+      status:["CALL","PUT"].includes(held?.order||activeEvaluation?.order)&&latestCandleAnalysis.candidate=== (held?.order||activeEvaluation?.order)?"ALIGNED":
+       ["CALL","PUT"].includes(held?.order||activeEvaluation?.order)&&["CALL","PUT"].includes(latestCandleAnalysis.candidate)?"CONFLICT":"UNCONFIRMED",
+      affectsOrder:false},
     signalExpiresAt:held?new Date(held.expiresAtMs).toISOString():null,
     signalTriggeredAt:held?new Date(held.triggeredAtMs).toISOString():null,
     signalCycleId:held?.cycleId??null,signalRemainingSec:held?.remainingHoldSec||0,
@@ -174,7 +187,7 @@ function makeAnalysis() {
     priceCandleCount:priceCandles.length,priceSamples:activeCandle?.samples||0,
     calibratedCandles:priceCandles.length,signalEligible:signalVisible,
     nextCandlePrediction:prediction,ema5:held?.analysis?.indicators?.ema5??null,priceCandles:priceCandles.slice(-100),
-    chartSource:"APK_V1_PRICE_TICKS",
+    chartSource:"APK_V1_PRICE_TICKS_PLUS_CANDLE_ROI",
     currentCandleOpen:activeCandle?.open??null,
     priceFeed:{status:"LIVE",ageMs:Math.round(priceAgeMs),deviceTime:last.deviceTime??null,
       source:"APK_V1_PRICE_ONLY",price},
@@ -187,7 +200,7 @@ function makeAnalysis() {
   };
 }
 
-app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.9.0-apk-v1-full-tick-analysis",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
+app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"1.0.0-dual-roi-candle-analysis",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});
@@ -231,13 +244,13 @@ function buildMiniAppPayload(analysis = makeAnalysis(), compact = false) {
   const receivedAtMs=last?Date.parse(last.receivedAt):NaN;
   const rawCaptureLatencyMs=last&&finite(last.deviceTime)?receivedAtMs-Number(last.deviceTime):NaN;
   const captureLatencyMs=Number.isFinite(rawCaptureLatencyMs)&&rawCaptureLatencyMs>=0&&rawCaptureLatencyMs<=10000?Math.round(rawCaptureLatencyMs):null;
-  const payload={ok:true,receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,
+  const payload={ok:true,receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames, lastCandleFrameAt, candleAnalysis:latestCandleAnalysis,
     lastFrameAt:last?.receivedAt||null,
     captureTime:last&&finite(last.deviceTime)?new Date(Number(last.deviceTime)).toISOString():null,
     captureLatencyMs,ocrLatencyMs:last?.ocrLatencyMs??null,
     symbol:last?.symbol||"UNKNOWN",timeframe:last?.timeframe||"UNKNOWN",
     price:last?.price??null,pricePrecision:last?.pricePrecision??null,
-    chartSource:"APK_V1_PRICE_TICKS",
+    chartSource:"APK_V1_PRICE_TICKS_PLUS_CANDLE_ROI",
     priceFeed:analysis.priceFeed||{status:"NO_DATA",source:"APK_V1_PRICE_ONLY"},
     analysis};
   if (!compact) payload.priceCandles=priceCandles.slice(-100);
@@ -303,6 +316,11 @@ app.post("/api/vision/frame", auth, (req,res)=>{
     price,pricePrecision:price===null?null:precision,
     priceReadStatus:price===null?"NO_APK_V1_PRICE":"PRICE_OK_APK_V1_DIRECT",
     source:"APK_V1_PRICE_ONLY"};
+  if (Array.isArray(b.candles) && b.candleRegion && typeof b.candleRegion === "object") {
+    receivedCandleFrames++;
+    latestCandleAnalysis=analyzeVisualCandles(b.candles,b.candleRegion,deviceTime);
+    lastCandleFrameAt=new Date(deviceTime).toISOString();
+  }
   frames.push(frame);if(frames.length>MAX_FRAMES)frames.splice(0,frames.length-MAX_FRAMES);
   deviceClockOffsetMs=Date.parse(frame.receivedAt)-deviceTime;
   updatePriceCandle(frame);
@@ -310,8 +328,8 @@ app.post("/api/vision/frame", auth, (req,res)=>{
   const analysis=makeAnalysis();
   publishMiniAppUpdate(analysis);
   res.status(202).json({ok:true,frameId:frame.id,receivedAt:frame.receivedAt,
-    imageReceived:false,analysis});
+    imageReceived:false,candleFrameReceived:Array.isArray(b.candles),candleAnalysis:latestCandleAnalysis,analysis});
 });
 app.get("/api/vision/snapshot", auth, (_req,res)=>res.json({ok:true,analysis:makeAnalysis(),priceFrames:frames.slice(-20),candleFrames:[]}));
-app.get("/api/vision/status", auth, (_req,res)=>res.json({ok:true,priceFrames:frames.length,candleFrames:0,lastPriceFrame:frames.at(-1)?.receivedAt||null,lastCandleFrame:null,analysis:makeAnalysis()}));
-app.listen(PORT,"0.0.0.0",()=>console.log(`Universal Broker Vision API listening on ${PORT}; APK V1 numeric price-only mode`));
+app.get("/api/vision/status", auth, (_req,res)=>res.json({ok:true,priceFrames:frames.length,candleFrames:receivedCandleFrames,lastPriceFrame:frames.at(-1)?.receivedAt||null,lastCandleFrame:lastCandleFrameAt,visualCandleAnalysis:latestCandleAnalysis,analysis:makeAnalysis()}));
+app.listen(PORT,"0.0.0.0",()=>console.log(`Universal Broker Vision API listening on ${PORT}; APK V1 dual ROI price + candle analysis`));
