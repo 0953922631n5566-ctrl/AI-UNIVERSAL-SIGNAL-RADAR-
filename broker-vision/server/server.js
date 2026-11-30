@@ -198,7 +198,7 @@ function makeAnalysis() {
   };
 }
 
-app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.6.0-price-only-multi-analysis",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
+app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.7.0-phone-clock-order-30s",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});
@@ -233,7 +233,7 @@ app.get("/miniapp", (_req,res)=>{
   res.setHeader("Cache-Control","no-store, no-cache, max-age=0, must-revalidate");
   res.setHeader("Pragma","no-cache");
   res.setHeader("Expires","0");
-  res.setHeader("X-MiniApp-Version","apk-v1-price-only-multi-analysis-2026-12-01");
+  res.setHeader("X-MiniApp-Version","apk-v1-phone-clock-order-30s-2026-11-30");
   res.sendFile(path.resolve("public/miniapp.html"));
 });
 app.get("/api/vision/chart-image", (_req,res)=>res.status(204).end());
