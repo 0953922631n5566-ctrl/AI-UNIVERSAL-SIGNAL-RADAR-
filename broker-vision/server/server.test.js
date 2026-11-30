@@ -129,8 +129,14 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.match(stream.headers.get("content-type")||"","text/event-stream");
   const reader=stream.body.getReader();
   const decoder=new TextDecoder();
-  const initial=await reader.read();
-  assert.match(decoder.decode(initial.value),"event: update");
+  let initialText="";
+  const initialDeadline=Date.now()+2500;
+  while(Date.now()<initialDeadline&&!initialText.includes("event: update")){
+    const part=await Promise.race([reader.read(),delay(2500).then(()=>({timeout:true}))]);
+    if(part.timeout)break;
+    initialText+=decoder.decode(part.value||new Uint8Array());
+  }
+  assert.ok(initialText.includes("event: update"),"SSE should send an initial snapshot to a newly connected Mini App");
   const streamedPrice=Number((prices.at(-1)+0.00003).toFixed(5));
   const streamTick=await fetch(base+"/api/vision/frame",{
     method:"POST",
