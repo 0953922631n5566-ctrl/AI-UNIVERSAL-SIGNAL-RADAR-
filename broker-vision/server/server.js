@@ -152,6 +152,7 @@ function makeAnalysis() {
   const prediction={signal:held?.order||"WAIT",status:held?"APK_V1_M1_MULTI_INDICATOR_ORDER_SIGNAL":activeEvaluation?.status||"WAITING_FOR_FINAL_5_SECOND_TICK",
     reason,source:"APK_V1_PRICE_DERIVED_M1",target:"NEXT_M1_CANDLE",
     ...(held?.analysis||activeEvaluation||{}),
+    source:"APK_V1_PRICE_DERIVED_M1",
     open:activeCandle?.open??null,high:activeCandle?.high??null,low:activeCandle?.low??null,
     close:activeCandle?.close??null,tickCount:activeCandle?.samples??0};
   return {
