@@ -34,12 +34,14 @@ test("adaptive engine signals from exactly two closed M1 candles and learns from
     {open:1.10000,high:1.10055,low:1.09995,close:1.10048},
     {open:1.10048,high:1.10105,low:1.10042,close:1.10100}
   ];
-  const ticks=[1.10110,1.10115,1.10120,1.10125,1.10130,1.10135];
+  const ticks=Array.from({length:10},(_,i)=>1.10110+i*0.000015);
   const result=engine.evaluate({symbol:"EUR/USD",closedCandles:bars,ticks,price:1.10135,precision:5});
   assert.equal(result.historicalCandles,2);
   assert.equal(result.order,"CALL");
   assert.equal(result.sampleCount,ticks.length);
   assert.equal(result.tickAnalysis.totalTicks,ticks.length);
+  assert.equal(result.tickAnalysis.tailAligned,true);
+  assert.equal(result.guarded,false);
   assert.equal(result.tickInput,"ALL_VALID_TICKS_IN_CURRENT_M1");
   assert.equal(result.source,"APK_V1_FULL_M1_TICK_STREAM_PLUS_TWO_CLOSED_CANDLES");
   engine.registerSignal({symbol:"EUR/USD",order:result.order,price:1.10135,nowMs:1000,votes:result.votes,precision:5});
@@ -48,6 +50,25 @@ test("adaptive engine signals from exactly two closed M1 candles and learns from
   assert.equal(learned.samples,1);
   assert.equal(learned.wins,1);
   assert.equal(learned.accuracy,100);
+});
+
+
+test("adaptive engine blocks choppy ticks and a late opposing reversal",()=>{
+  const engine=new AdaptiveM1Engine();
+  const bars=[
+    {open:1.10000,high:1.10055,low:1.09995,close:1.10048},
+    {open:1.10048,high:1.10105,low:1.10042,close:1.10100}
+  ];
+  const choppy=[1.10100,1.10105,1.10102,1.10106,1.10103,1.10107,1.10104,1.10108];
+  const blocked=engine.evaluate({symbol:"EUR/USD",closedCandles:bars,ticks:choppy,price:choppy.at(-1),precision:5});
+  assert.equal(blocked.order,"WAIT");
+  assert.equal(blocked.guarded,true);
+  assert.equal(blocked.guardCode,"MOMENTUM_NOT_SUSTAINED");
+
+  const reversing=[1.10100,1.10104,1.10108,1.10112,1.10116,1.10120,1.10117,1.10114,1.10111,1.10108];
+  const reversal=engine.evaluate({symbol:"EUR/USD",closedCandles:bars,ticks:reversing,price:reversing.at(-1),precision:5});
+  assert.equal(reversal.order,"WAIT");
+  assert.equal(reversal.guarded,true);
 });
 
 test("Broker Vision analyzes only live numeric price supplied by APK V1", async (t) => {
