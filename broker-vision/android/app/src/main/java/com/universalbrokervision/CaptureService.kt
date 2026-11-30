@@ -204,6 +204,12 @@ class CaptureService:Service() {
   padded.copyPixelsFromBuffer(buffer);val cropped=Bitmap.createBitmap(padded,0,0,image.width,image.height);padded.recycle();return cropped
  }
  private fun upload(payload:JSONObject){
+  // Keep only the freshest numeric price frame; never queue screenshots or candle pixels.
+  pendingUpload.set(payload)
+  startUploadWorker()
+ }
+ private fun startUploadWorker(){
+  if(!uploadWorkerRunning.compareAndSet(false,true))return
   Thread{
    try{
     while(true){
@@ -220,14 +226,13 @@ class CaptureService:Service() {
       val code=connection.responseCode
       val stream=if(code in 200..299)connection.inputStream else connection.errorStream
       val response=stream?.bufferedReader()?.use{it.readText()}.orEmpty()
-      if(code in 200..299)android.util.Log.i("BrokerVision","Frame accepted HTTP $code: $response")
-      else android.util.Log.w("BrokerVision","Frame rejected HTTP $code: $response")
-     }catch(e:Exception){android.util.Log.w("BrokerVision","Upload failed")}
+      if(code in 200..299)android.util.Log.i("BrokerVision","Price frame accepted HTTP $code")
+      else android.util.Log.w("BrokerVision","Price frame rejected HTTP $code: $response")
+     }catch(e:Exception){android.util.Log.w("BrokerVision","Price upload failed: ${e.message}")}
      finally{connection?.disconnect()}
     }
    }finally{
     uploadWorkerRunning.set(false)
-    // Close the race where a new OCR result arrived as the worker was exiting.
     if(pendingUpload.get()!=null)startUploadWorker()
    }
   }.start()
