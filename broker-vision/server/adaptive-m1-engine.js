@@ -7,7 +7,7 @@ export class AdaptiveM1Engine {
   state(symbol) {
     const key=String(symbol||"UNKNOWN");
     if(!this.states.has(key)) this.states.set(key,{samples:0,wins:0,losses:0,neutral:0,
-      weights:{trend:1,candlePressure:1,momentum:1,breakout:1},pending:[]});
+      weights:{trend:1,candlePressure:1,tickTrend:1,momentum:1,reversal:1,breakout:1},pending:[]});
     return this.states.get(key);
   }
   observeTick(symbol,price,nowMs,precision=5) {
@@ -67,7 +67,7 @@ export class AdaptiveM1Engine {
     const momentum=Math.abs(momentumMove)>=tick*2&&directionalConsistency>=0.60?netDirection:"WAIT";
     const pathLength=steps.reduce((sum,value)=>sum+Math.abs(value),0);
     const pathEfficiency=pathLength?Math.abs(momentumMove)/pathLength:0;
-    const tickHigh=Math.max(...series),tickLow=Math.min(...series);
+    const tickHistory=series.slice(0,-1);\n    const tickHigh=tickHistory.length?Math.max(...tickHistory):firstTick,tickLow=tickHistory.length?Math.min(...tickHistory):firstTick;
     const recentTail=series.slice(-Math.min(3,series.length));
     const earlier=series.slice(0,-recentTail.length);
     const priorDirection=earlier.length>=2?(earlier.at(-1)>earlier[0]?"CALL":earlier.at(-1)<earlier[0]?"PUT":"WAIT"):"WAIT";
