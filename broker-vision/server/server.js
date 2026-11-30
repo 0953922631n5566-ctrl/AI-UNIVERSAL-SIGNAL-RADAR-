@@ -130,8 +130,7 @@ function makeAnalysis() {
     return {signal:"WAIT",signalVisible:false,phase:"LIVE",status:"PRICE_UNREADABLE",
       reason:"APK V1 ยังส่งค่าราคาเป็นตัวเลขที่ใช้วิเคราะห์ไม่ได้ · WAIT",
       mode:"IDLE",watchScreen:false,priceFeed:{status:"UNREADABLE",source:"APK_V1_PRICE_ONLY"},
-      price:null,source:"APK_V1_PRICE_ONLY",visualCandleAnalysis:latestCandleAnalysis,
-      candleFeed:{status:latestCandleAnalysis.status,source:"APK_V1_CANDLE_ROI_PIXELS"}};
+      price:null,source:"APK_V1_PRICE_ONLY",marketAnalysis:{status:"INSUFFICIENT_DATA",source:"APK_PRICE_DERIVED_OHLC",signal:"WAIT"}};
   const nowMs=Date.now();
   const cycle=getM1CycleWindow(nowMs-deviceClockOffsetMs);
   const alertPhase=getM1AlertPhase(cycle.secondsToNextCandle);
