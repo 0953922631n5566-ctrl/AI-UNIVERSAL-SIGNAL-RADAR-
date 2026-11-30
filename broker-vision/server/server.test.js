@@ -5,24 +5,7 @@ import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { evaluateM1TickDirection } from "./next-candle-predictor.js";
 import { AdaptiveM1Engine } from "./adaptive-m1-engine.js";
-import { analyzeVisualCandles } from "./visual-candle-engine.js";
-
-test("visual candle ROI detects trend, momentum, wick rejection and a separate candidate",()=>{
-  const candles=Array.from({length:7},(_,i)=>({x:i*12,color:"GREEN",highY:100-i*5,lowY:120-i*5,bodyTopY:104-i*5,bodyBottomY:116-i*5,openY:116-i*5,closeY:104-i*5,bodyHeight:12}));
-  const result=analyzeVisualCandles(candles,{top:80,bottom:150},Date.now());
-  assert.equal(result.status,"READY");
-  assert.equal(result.candleCount,7);
-  assert.equal(result.trend,"UP");
-  assert.equal(result.momentum,"BULLISH");
-  assert.equal(result.candidate,"CALL");
-  assert.equal(result.source,"APK_V1_CANDLE_ROI_PIXELS");
-});
-
-test("visual candle ROI waits when fewer than three candles are detected",()=>{
-  const result=analyzeVisualCandles([{x:1,color:"RED",highY:1,lowY:10,bodyTopY:3,bodyBottomY:8}],{top:0,bottom:20},Date.now());
-  assert.equal(result.status,"INSUFFICIENT_CANDLES");
-  assert.equal(result.candidate,"WAIT");
-});
+import { analyzePriceHistory } from "./price-analytics-engine.js";
 
 test("M1 order direction uses the APK V1 multi-indicator vote",()=>{
   const rising=Array.from({length:24},(_,i)=>({open:1.12000+i*.00010,high:1.12016+i*.00010,low:1.11998+i*.00010,close:1.12012+i*.00010}));
@@ -91,7 +74,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   }
   assert.equal(ready,true,`API should start; child output: ${childOutput}`);
   const health=await (await fetch(base+"/health")).json();
-  assert.equal(health.version,"1.0.0-dual-roi-candle-analysis");
+  assert.equal(health.version,"0.6.0-price-only-multi-analysis");
   assert.equal(health.receivedCandleFrames,0);
 
   assert.equal((await fetch(base+"/api/vision/status")).status,401);
@@ -132,15 +115,16 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.ok(["WAITING_FOR_TWO_CLOSED_M1_CANDLES","ADAPTIVE_CONFIRMATION_WAIT"].includes(accepted.analysis.scalper.status),`unexpected WAIT status for current M1 phase: ${accepted.analysis.scalper.status}`);
   assert.equal(accepted.analysis.signalVisible,false);
   assert.equal(accepted.analysis.signalConditions.source,"APK_V1_PRICE_ONLY");
-  assert.equal(accepted.analysis.visualCandleAnalysis.status,"INSUFFICIENT_CANDLES");
-  assert.equal(accepted.analysis.visualCandleAnalysis.candleCount,1);
-  assert.equal(accepted.candleFrameReceived,true);
+  assert.equal(accepted.analysis.marketAnalysis.source,"APK_PRICE_DERIVED_OHLC");
+  assert.equal(accepted.analysis.visualCandleAnalysis,undefined);
+  assert.equal(accepted.candleFrameReceived,undefined);
 
   const mini=await (await fetch(base+"/api/vision/miniapp")).json();
   assert.equal(mini.price,prices.at(-1));
-  assert.equal(mini.chartSource,"APK_V1_PRICE_TICKS_PLUS_CANDLE_ROI");
-  assert.equal(mini.receivedCandleFrames,4);
-  assert.equal(mini.candleAnalysis.status,"INSUFFICIENT_CANDLES");
+  assert.equal(mini.chartSource,"APK_V1_PRICE_TICKS");
+  assert.equal(mini.receivedCandleFrames,0);
+  assert.equal(mini.candleAnalysis,undefined);
+  assert.equal(mini.analysis.marketAnalysis.source,"APK_PRICE_DERIVED_OHLC");
   assert.equal(mini.analysis.scalper.signal,"WAIT");
   assert.equal(mini.ocrLatencyMs,31);
 
@@ -200,4 +184,27 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
     body:JSON.stringify({width:1000,height:600,deviceTime:Date.now()-20000,price:1.12,pricePrecision:5})
   });
   assert.equal(stale.status,409,"stale APK V1 price captures must be rejected");
+});
+
+
+test("price analytics derives multi-factor indicators from backend OHLC",()=>{
+  const candles=[];
+  for(let i=0;i<60;i++){
+    const open=1.10000+i*0.00010,close=open+0.00008;
+    candles.push({open,high:close+0.00002,low:open-0.00002,close});
+  }
+  const result=analyzePriceHistory(candles,candles.at(-1).close);
+  assert.equal(result.status,"READY");
+  assert.equal(result.source,"APK_PRICE_DERIVED_OHLC");
+  assert.equal(result.trend,"UP");
+  assert.ok(result.indicators.ema5>result.indicators.ema20);
+  assert.equal(result.buyPressure,100);
+  assert.ok(result.levels.resistance>=result.levels.support);
+  assert.equal(typeof result.signal,"string");
+});
+
+test("price analytics marks insufficient candle history as warmup",()=>{
+  const result=analyzePriceHistory([{open:1,high:1.1,low:.9,close:1.05}],1.05);
+  assert.equal(result.status,"WARMUP");
+  assert.equal(result.bars,1);
 });
