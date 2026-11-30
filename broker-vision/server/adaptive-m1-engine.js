@@ -141,7 +141,8 @@ export class AdaptiveM1Engine {
       outcomeMethod:"NEXT_M1_OPEN_TO_CLOSE"};
   }
   snapshot(symbol){const s=this.state(symbol);return {samples:s.samples,wins:s.wins,losses:s.losses,
-    neutral:s.neutral,accuracy:s.samples>=30?Number((s.wins/s.samples*100).toFixed(1)):null,\n    provisionalAccuracy:s.samples?Number((s.wins/s.samples*100).toFixed(1)):null,minimumSamplesForAccuracy:30,
+    neutral:s.neutral,accuracy:s.samples>=30?Number((s.wins/s.samples*100).toFixed(1)):null,
+    provisionalAccuracy:s.samples?Number((s.wins/s.samples*100).toFixed(1)):null,minimumSamplesForAccuracy:30,
     pending:s.pending.length,weights:{...s.weights},persistence:"IN_MEMORY_SESSION_ONLY",
     outcomeMethod:"NEXT_M1_OPEN_TO_CLOSE"};}
 }
