@@ -93,7 +93,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   </section>
 
   <section class="panel clock-panel">
-    <div class="clock-label">เวลาถึงแท่ง M1 ถัดไป</div>
+    <div class="clock-label">เวลามือถือถึงแท่ง M1 ถัดไป</div>
     <div id="clock" class="clock">—:—</div>
     <div id="clockCaption" class="clock-caption">รอเวลาจากรอบ M1</div>
   </section>
@@ -188,7 +188,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
    $("price").textContent=Number(d.price).toFixed(precision);
    $("priceState").textContent="รับราคาจริงแล้ว";
    $("priceState").style.color="#72edb5";
-   const captureMs=Number(d.captureLatencyMs),uiAgeMs=Date.now()-Date.parse(d.lastFrameAt||"");$("latency").textContent="APK→API "+(Number.isFinite(captureMs)?Math.round(captureMs)+"ms":"—")+" · ถึงจอ "+(Number.isFinite(uiAgeMs)&&uiAgeMs>=0?Math.round(uiAgeMs)+"ms":"—");
+   const ocrMs=Number(d.ocrLatencyMs),uiAgeMs=Date.now()-Date.parse(d.lastFrameAt||"");$("latency").textContent="OCR "+(Number.isFinite(ocrMs)?Math.round(ocrMs)+"ms":"—")+" · API age "+(Number.isFinite(uiAgeMs)&&uiAgeMs>=0?Math.round(uiAgeMs)+"ms":"—");
    const tickInfo=a.scalper?.tickAnalysis||a.nextCandlePrediction?.tickAnalysis||{};$("tickCount").textContent="TICK · "+(Number(tickInfo.totalTicks)||Number(a.scalper?.sampleCount)||0)+" / 60";
    const learn=d.learning||a.learning||{};const learnText=learn.accuracy!==null&&learn.accuracy!==undefined&&Number.isFinite(Number(learn.accuracy))?`เรียนรู้ ${learn.samples||0} ครั้ง · แม่น ${learn.accuracy}%`:`กำลังเริ่มเรียนรู้`;$("updated").textContent="รับล่าสุด "+new Date(d.lastFrameAt||d.captureTime).toLocaleTimeString("th-TH")+"\\n"+learnText;
   }else{
@@ -200,7 +200,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   $("clock").textContent=secs===null?"—:—":fmtTime(secs);
   const watch=secs!==null&&secs<=10&&secs>=6,analyze=secs!==null&&secs<=5&&secs>=1;
   $("clock").className="clock"+(watch?" watch":analyze?" analyze":"");
-  $("clockCaption").textContent=watch?"WATCH · เตรียมพร้อม ยังไม่วิเคราะห์":analyze?"กำลังประมวลผลราคาเพื่อแท่งถัดไป":"ระบบติดตามราคาแบบต่อเนื่อง";
+  $("clockCaption").textContent=watch?"WATCH · เตรียมพร้อม ยังไม่วิเคราะห์":analyze?"กำลังประมวลผลราคาเพื่อแท่งถัดไป":"PHONE CLOCK · "+new Date(phoneNow).toLocaleTimeString("th-TH");
   setLight($("watchCard"),watch?"watch-on":"");
   $("watchDesc").textContent=watch?"ไฟเหลือง + เสียงเตือน · เฝ้าระวังเท่านั้น":"เฝ้าระวัง 10–6 วินาทีสุดท้าย · ยังไม่ใช่สัญญาณเข้า";
   const signal=a.signal||"WAIT",expiry=a.signalExpiresAt?Date.parse(a.signalExpiresAt):NaN,visible=!!a.signalVisible&&["CALL","PUT"].includes(signal)&&live&&Number.isFinite(expiry)&&expiry>Date.now();
