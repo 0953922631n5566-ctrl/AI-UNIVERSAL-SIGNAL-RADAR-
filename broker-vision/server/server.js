@@ -13,9 +13,6 @@ const frames = []; // APK V1 numeric live price only
 const miniAppClients = new Set();
 let deviceClockOffsetMs = 0;
 const priceCandles = [];
-let receivedCandleFrames = 0;
-let latestCandleAnalysis = {status:"NO_CANDLE_DATA",source:"APK_V1_CANDLE_ROI_PIXELS",candleCount:0,candidate:"WAIT",confidence:0};
-let lastCandleFrameAt = null;
 let lastPriceScale = null;
 const enrollAttempts = new Map();
 const activeEnrollments = new Map();
@@ -155,6 +152,7 @@ function makeAnalysis() {
     :"กำลังสะสมแท่ง M1 ย้อนหลัง 2 แท่ง";
   const candle=priceCandles.at(-1);
   const activeCandle=candle&&candle.epoch===cycle.cycleId*60000?candle:null;
+  const marketAnalysis=analyzePriceHistory(priceCandles,price);
   const prediction={signal:held?.order||"WAIT",status:held?"APK_V1_M1_MULTI_INDICATOR_ORDER_SIGNAL":activeEvaluation?.status||"WAITING_FOR_FINAL_5_SECOND_TICK",
     reason,source:"APK_V1_PRICE_DERIVED_M1",target:"NEXT_M1_CANDLE",
     ...(held?.analysis||activeEvaluation||{}),
@@ -173,12 +171,7 @@ function makeAnalysis() {
     availableIndicators:activeEvaluation?.availableIndicators??null,requiredScore:activeEvaluation?.requiredScore??null,
     soundAlert:false,signalVisible,
     learning:adaptiveEngine.snapshot(last.symbol||"UNKNOWN"),
-    visualCandleAnalysis:latestCandleAnalysis,
-    candleFeed:{status:latestCandleAnalysis.status,receivedFrames:receivedCandleFrames,lastFrameAt:lastCandleFrameAt,source:"APK_V1_CANDLE_ROI_PIXELS"},
-    signalConfluence:{priceSignal:held?.order||activeEvaluation?.order||"WAIT",candleCandidate:latestCandleAnalysis.candidate||"WAIT",
-      status:["CALL","PUT"].includes(held?.order||activeEvaluation?.order)&&latestCandleAnalysis.candidate=== (held?.order||activeEvaluation?.order)?"ALIGNED":
-       ["CALL","PUT"].includes(held?.order||activeEvaluation?.order)&&["CALL","PUT"].includes(latestCandleAnalysis.candidate)?"CONFLICT":"UNCONFIRMED",
-      affectsOrder:false},
+    marketAnalysis,
     signalExpiresAt:held?new Date(held.expiresAtMs).toISOString():null,
     signalTriggeredAt:held?new Date(held.triggeredAtMs).toISOString():null,
     signalCycleId:held?.cycleId??null,signalRemainingSec:held?.remainingHoldSec||0,
@@ -316,11 +309,6 @@ app.post("/api/vision/frame", auth, (req,res)=>{
     price,pricePrecision:price===null?null:precision,
     priceReadStatus:price===null?"NO_APK_V1_PRICE":"PRICE_OK_APK_V1_DIRECT",
     source:"APK_V1_PRICE_ONLY"};
-  if (Array.isArray(b.candles) && b.candleRegion && typeof b.candleRegion === "object") {
-    receivedCandleFrames++;
-    latestCandleAnalysis=analyzeVisualCandles(b.candles,b.candleRegion,deviceTime);
-    lastCandleFrameAt=new Date(deviceTime).toISOString();
-  }
   frames.push(frame);if(frames.length>MAX_FRAMES)frames.splice(0,frames.length-MAX_FRAMES);
   deviceClockOffsetMs=Date.parse(frame.receivedAt)-deviceTime;
   updatePriceCandle(frame);
