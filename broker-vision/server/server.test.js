@@ -16,8 +16,8 @@ test("M1 order direction uses the APK V1 multi-indicator vote",()=>{
 test("M1 direction can signal from one live candle after collecting APK ticks",()=>{
   const rising=Array.from({length:12},(_,i)=>1.10001+i*0.00001);
   const falling=Array.from({length:12},(_,i)=>1.20012-i*0.00001);
-  const upCandle=[{open:1.10000,high:1.10012,low:1.10001,close:1.10012}];
-  const downCandle=[{open:1.20013,high:1.20012,low:1.20001,close:1.20001}];
+  const upCandle=[{open:1.10000,high:1.10012,low:1.10000,close:1.10012}];
+  const downCandle=[{open:1.20013,high:1.20013,low:1.20001,close:1.20001}];
   const call=evaluateM1TickDirection({open:1.10000,ticks:rising,candles:upCandle,precision:5});
   const put=evaluateM1TickDirection({open:1.20013,ticks:falling,candles:downCandle,precision:5});
   assert.equal(call.order,"CALL");
