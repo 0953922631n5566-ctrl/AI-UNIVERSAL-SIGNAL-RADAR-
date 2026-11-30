@@ -460,9 +460,14 @@ export function evaluateM1TickDirection({ open, ticks, candles = [], precision =
   const downSteps=last5.slice(1).filter((v,i)=>v<last5[i]).length;
   const avg3=last3.reduce((a,b)=>a+b,0)/Math.max(1,last3.length);
   const candle=valid.at(-1),high=Number(candle.high),low=Number(candle.low);
-  const reversalTicks=Math.max(2,Math.ceil((high-low)/Math.max(tickSize,1e-12)*0.12));
   let guardCode=null,guardReason=null;
-  if(candidate==="CALL"){
+  const openBand=Math.abs(price-openPrice)<=tickSize*2;
+  const signed=last5.slice(1).map((v,i)=>Math.sign(v-last5[i])).filter(Boolean);
+  const flips=signed.slice(1).filter((v,i)=>v!==signed[i]).length;
+  if(candidate!=="WAIT"&&openBand&&flips>=2){
+    guardCode="NEAR_OPEN_CHOP";guardReason="ราคาแกว่งสลับบวก/ลบใกล้ราคาเปิดแท่ง — รอให้แยกจากโซน Open และเลือกทางชัดเจน";
+  }
+  if(!guardCode&&candidate==="CALL"){
     const pullback=Math.max(0,high-price);
     const sellPressure=last4.length>=3&&last4.slice(1).filter((v,i)=>v<last4[i]).length>=2;
     if(pullback>=tickSize*2&&(sellPressure||price<high-tickSize)){
@@ -482,12 +487,6 @@ export function evaluateM1TickDirection({ open, ticks, candles = [], precision =
     }else if(price>avg3+tickSize||last5.length>=3&&last5.at(-1)>last5.at(-2)+tickSize){
       guardCode="PUT_TICK_REVERSAL";guardReason="Tick ล่าสุดสวนแรงลง — รอแรงขายยืนยันต่อเนื่อง";
     }
-  }
-  const openBand=Math.abs(price-openPrice)<=tickSize*2;
-  const signed=last5.slice(1).map((v,i)=>Math.sign(v-last5[i])).filter(Boolean);
-  const flips=signed.slice(1).filter((v,i)=>v!==signed[i]).length;
-  if(!guardCode&&candidate!=="WAIT"&&openBand&&flips>=2){
-    guardCode="NEAR_OPEN_CHOP";guardReason="ราคาแกว่งสลับบวก/ลบใกล้ราคาเปิดแท่ง — รอให้แยกจากโซน Open และเลือกทางชัดเจน";
   }
   if(!guardCode&&candidate==="CALL"&&(price<=openPrice||upSteps<2||series.at(-1)<series.at(-2))){
     guardCode="CALL_TICK_CONFIRMATION";guardReason="Tick ล่าสุดยังยืนยันแรงขึ้นไม่พอเมื่อเทียบกับ Open/ค่าเฉลี่ย Tick — รอแรงซื้อยืนยัน";
