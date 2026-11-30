@@ -37,6 +37,10 @@ test("adaptive engine signals from exactly two closed M1 candles and learns from
   const result=engine.evaluate({symbol:"EUR/USD",closedCandles:bars,ticks,price:1.10135,precision:5});
   assert.equal(result.historicalCandles,2);
   assert.equal(result.order,"CALL");
+  assert.equal(result.sampleCount,ticks.length);
+  assert.equal(result.tickAnalysis.totalTicks,ticks.length);
+  assert.equal(result.tickInput,"ALL_VALID_TICKS_IN_CURRENT_M1");
+  assert.equal(result.source,"APK_V1_FULL_M1_TICK_STREAM_PLUS_TWO_CLOSED_CANDLES");
   engine.registerSignal({symbol:"EUR/USD",order:result.order,price:1.10135,nowMs:1000,votes:result.votes,precision:5});
   engine.observeTick("EUR/USD",1.10145,32001,5);
   const learned=engine.snapshot("EUR/USD");
