@@ -14,8 +14,11 @@ function makeHistory(direction = 1, count = 30) {
 }
 
 function runScenario(name, direction, tickMoves, options = {}) {
-  const candles = makeHistory(direction);
   const open = options.open ?? (BASE + direction * 30 * STEP);
+  const candles = makeHistory(direction).map(c => {
+    const shift = open - (BASE + direction * 30 * STEP);
+    return { open:c.open+shift, high:c.high+shift, low:c.low+shift, close:c.close+shift };
+  });
   const ticks = [open, ...tickMoves.map(n => open + n * STEP)];
   const last = ticks.at(-1);
   const candle = {
