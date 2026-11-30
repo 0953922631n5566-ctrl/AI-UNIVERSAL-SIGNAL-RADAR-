@@ -238,13 +238,11 @@ app.get("/miniapp", (_req,res)=>{
 app.get("/api/vision/chart-image", (_req,res)=>res.status(204).end());
 function buildMiniAppPayload(analysis = makeAnalysis(), compact = false) {
   const last=frames.at(-1);
-  const receivedAtMs=last?Date.parse(last.receivedAt):NaN;
-  const rawCaptureLatencyMs=last&&finite(last.deviceTime)?receivedAtMs-Number(last.deviceTime):NaN;
-  const captureLatencyMs=Number.isFinite(rawCaptureLatencyMs)&&rawCaptureLatencyMs>=0&&rawCaptureLatencyMs<=10000?Math.round(rawCaptureLatencyMs):null;
   const payload={ok:true,receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,
     lastFrameAt:last?.receivedAt||null,
     captureTime:last&&finite(last.deviceTime)?new Date(Number(last.deviceTime)).toISOString():null,
-    captureLatencyMs,ocrLatencyMs:last?.ocrLatencyMs??null,
+    clockSource:"PHONE_SYSTEM_CLOCK",phoneTime:last&&finite(last.deviceTime)?new Date(Number(last.deviceTime)).toISOString():null,
+    ocrLatencyMs:last?.ocrLatencyMs??null,
     symbol:last?.symbol||"UNKNOWN",timeframe:last?.timeframe||"UNKNOWN",
     price:last?.price??null,pricePrecision:last?.pricePrecision??null,
     chartSource:"APK_V1_PRICE_TICKS",
