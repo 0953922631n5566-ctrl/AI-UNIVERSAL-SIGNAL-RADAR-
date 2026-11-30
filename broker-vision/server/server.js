@@ -205,7 +205,7 @@ app.post("/api/vision/enroll", (req,res)=>{
   activeEnrollments.set(installationId,{token,expiresAt});
   res.status(201).json({ok:true,token,expiresAt:new Date(expiresAt).toISOString(),expiresInSeconds:DEVICE_TOKEN_TTL_MS/1000,reused:false});
 });
-app.get("/vision", (_req,res)=>res.sendFile(path.resolve("public/vision.html")));
+app.get("/vision", (_req,res)=>res.redirect(302, "/miniapp"));
 app.get("/miniapp", (_req,res)=>res.sendFile(path.resolve("public/miniapp.html")));
 app.get("/api/vision/chart-image", (_req,res)=>res.status(204).end());
 app.get("/api/vision/miniapp", (_req,res)=>{
