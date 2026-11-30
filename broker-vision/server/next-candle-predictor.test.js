@@ -235,3 +235,35 @@ test("new APK V1 multi-indicator engine waits for insufficient price history",()
  const result=evaluateM1TickDirection({open:1.1,ticks:[1.1,1.10001,1.10002],candles:risingCandles.slice(0,2),precision:5});
  assert.equal(result.order,"WAIT");assert.equal(result.color,"OFF");
 });
+
+
+test("reversal guard blocks CALL while price pulls back from the candle high",()=>{
+ const ticks=[1.10248,1.10250,1.10252,1.10251,1.10249];
+ const candles=[...risingCandles.slice(0,-1),{open:1.10240,high:1.10255,low:1.10240,close:1.10249}];
+ const result=evaluateM1TickDirection({open:1.10240,ticks,candles,precision:5});
+ assert.equal(result.order,"WAIT");assert.equal(result.guarded,true);assert.equal(result.guardCode,"CALL_PULLBACK_FROM_HIGH");
+});
+test("reversal guard blocks PUT while price bounces from the candle low",()=>{
+ const ticks=[1.09952,1.09950,1.09948,1.09949,1.09951];
+ const candles=[...fallingCandles.slice(0,-1),{open:1.09960,high:1.09960,low:1.09945,close:1.09951}];
+ const result=evaluateM1TickDirection({open:1.09960,ticks,candles,precision:5});
+ assert.equal(result.order,"WAIT");assert.equal(result.guarded,true);assert.equal(result.guardCode,"PUT_BOUNCE_FROM_LOW");
+});
+test("near-open alternating ticks are held instead of issuing a false direction",()=>{
+ const ticks=[1.10240,1.10241,1.10239,1.10241,1.10239];
+ const candles=[...risingCandles.slice(0,-1),{open:1.10240,high:1.10242,low:1.10238,close:1.10239}];
+ const result=evaluateM1TickDirection({open:1.10240,ticks,candles,precision:5});
+ assert.equal(result.order,"WAIT");assert.equal(result.guarded,true);assert.equal(result.guardCode,"NEAR_OPEN_CHOP");
+});
+test("final tick opposing CALL direction is held for renewed confirmation",()=>{
+ const ticks=[1.10248,1.10250,1.10252,1.10254,1.10251];
+ const candles=[...risingCandles.slice(0,-1),{open:1.10240,high:1.10254,low:1.10240,close:1.10251}];
+ const result=evaluateM1TickDirection({open:1.10240,ticks,candles,precision:5});
+ assert.equal(result.order,"WAIT");assert.equal(result.guarded,true);
+});
+test("strong aligned trend still confirms CALL after all guards",()=>{
+ const ticks=[1.10248,1.10249,1.10250,1.10251,1.10252];
+ const candles=[...risingCandles.slice(0,-1),{open:1.10240,high:1.10252,low:1.10240,close:1.10252}];
+ const result=evaluateM1TickDirection({open:1.10240,ticks,candles,precision:5});
+ assert.equal(result.order,"CALL");assert.equal(result.color,"GREEN");assert.equal(result.guarded,false);
+});
