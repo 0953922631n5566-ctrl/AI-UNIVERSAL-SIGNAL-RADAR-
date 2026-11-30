@@ -93,6 +93,9 @@ function processOrderTick(frame) {
     price:Number(frame.price),precision:frame.pricePrecision??candle.pricePrecision??5});
   latestEvaluations.set(symbol,{...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,
     remainingSeconds:cycle.secondsToNextCandle});
+  // Publish an actionable CALL/PUT only inside the final 5 seconds of this M1 candle.
+  // Earlier ticks may be evaluated, but they must never trigger an order alert.
+  if(cycle.secondsToNextCandle>5||cycle.secondsToNextCandle<1)return;
   if(!["CALL","PUT"].includes(evaluated.order))return;
   candle.signalSentInThisCandle=true;
   adaptiveEngine.registerSignal({symbol,order:evaluated.order,price:Number(frame.price),nowMs,
