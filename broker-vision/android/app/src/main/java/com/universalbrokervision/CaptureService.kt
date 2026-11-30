@@ -166,7 +166,8 @@ class CaptureService:Service() {
       .put("price",selectedPrice.value).put("y",selectedPrice.y))
 
      val payload=JSONObject().put("width",full.width).put("height",full.height)
-      .put("deviceTime",capturedAt).put("symbol","UNKNOWN").put("timeframe","UNKNOWN")
+      .put("deviceTime",capturedAt).put("clockSource","PHONE_SYSTEM_CLOCK")
+      .put("symbol","UNKNOWN").put("timeframe","UNKNOWN")
       .put("price",selectedPrice?.value).put("pricePrecision",selectedPrice?.precision?:0)
       .put("axisPrices",axisPrices).put("ocr",ocr)
       .put("ocrLatencyMs",(System.currentTimeMillis()-capturedAt).coerceAtLeast(0L))
