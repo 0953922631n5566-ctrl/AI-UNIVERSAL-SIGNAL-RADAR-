@@ -48,7 +48,7 @@ test("adaptive engine evaluates multi-factor APK data and learns from the next M
   const learned=engine.snapshot("EUR/USD");
   assert.equal(learned.samples,1);
   assert.equal(learned.wins,1);
-  assert.equal(learned.accuracy,100);
+  assert.equal(learned.accuracy,null);\n  assert.equal(learned.provisionalAccuracy,100);
 });
 
 test("Broker Vision analyzes only live numeric price supplied by APK V1", async (t) => {
