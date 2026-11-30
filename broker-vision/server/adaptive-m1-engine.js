@@ -69,10 +69,8 @@ export class AdaptiveM1Engine {
     const recentTail=series.slice(-3),earlier=series.slice(0,-3);
     const priorDirection=earlier.length>=2?(earlier.at(-1)>earlier[0]?"CALL":earlier.at(-1)<earlier[0]?"PUT":"WAIT"):"WAIT";
     const tailDirection=recentTail.at(-1)>recentTail[0]?"CALL":recentTail.at(-1)<recentTail[0]?"PUT":"WAIT";
-    // Slightly earlier reversal warning: 1.5 ticks (was 2) to catch a turn sooner
-    // without adding another confirmation requirement to normal trend signals.
-    const reversal=priorDirection==="CALL"&&tailDirection==="PUT"&&tickHigh-lastTick>=tick*1.5?"PUT":
-      priorDirection==="PUT"&&tailDirection==="CALL"&&lastTick-tickLow>=tick*1.5?"CALL":"WAIT";
+        const reversal=priorDirection==="CALL"&&tailDirection==="PUT"&&tickHigh-lastTick>=tick*2?"PUT":
+      priorDirection==="PUT"&&tailDirection==="CALL"&&lastTick-tickLow>=tick*2?"CALL":"WAIT";
     const priorHigh=Number(a.high),priorLow=Number(a.low);
     const breakout=Number(price)>priorHigh+tick||Number(price)>tickHigh+tick?"CALL":
       Number(price)<priorLow-tick||Number(price)<tickLow-tick?"PUT":"WAIT";
