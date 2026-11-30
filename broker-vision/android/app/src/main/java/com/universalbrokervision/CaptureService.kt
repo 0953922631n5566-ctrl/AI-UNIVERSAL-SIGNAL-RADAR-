@@ -32,8 +32,9 @@ class CaptureService:Service() {
   const val EXTRA_RESULT_CODE="resultCode";const val EXTRA_RESULT_DATA="resultData"
   const val EXTRA_ENDPOINT="endpoint";const val EXTRA_TOKEN="token"
   private const val CHANNEL="broker_vision_capture";private const val NOTIFICATION_ID=901
-  // Target a sub-second capture cadence; actual throughput is bounded by OCR and device load.
-  private const val CAPTURE_INTERVAL_MS=150L
+  // Capture one latest real broker price sample per second across each M1 candle (00..59).
+  // OCR/device load can cause gaps; missing seconds are never filled with synthetic prices.
+  private const val CAPTURE_INTERVAL_MS=1000L
  }
  private var projection:MediaProjection?=null;private var display:VirtualDisplay?=null;private var reader:ImageReader?=null
  private var worker:HandlerThread?=null;private var handler:Handler?=null;private var endpoint="";private var token=""
@@ -60,7 +61,7 @@ class CaptureService:Service() {
   endpoint=intent.getStringExtra(EXTRA_ENDPOINT).orEmpty();token=intent.getStringExtra(EXTRA_TOKEN).orEmpty()
   createChannel()
   val note=NotificationCompat.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_camera)
-   .setContentTitle("Broker Vision AI").setContentText("กำลังจับภาพหน้าจอและอ่านกราฟ").setOngoing(true).build()
+   .setContentTitle("Broker Vision AI").setContentText("กำลังอ่านราคาโบรกเกอร์ · 1 Tick/วินาที").setOngoing(true).build()
   if(Build.VERSION.SDK_INT>=29)startForeground(NOTIFICATION_ID,note,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
   else startForeground(NOTIFICATION_ID,note)
   val code=intent.getIntExtra(EXTRA_RESULT_CODE,0)
