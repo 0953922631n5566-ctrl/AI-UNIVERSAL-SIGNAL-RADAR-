@@ -174,7 +174,7 @@ function makeAnalysis() {
       source:"APK_V1_PRICE_ONLY",price},
     signalConditions:{readablePrice:true,entryWindowOpen:alertPhase==="ANALYZE",
       watchScreen,target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
-      price,strategy:"APK_V1_M1_MULTI_INDICATOR_EMA_MACD_RSI_BB_MOMENTUM",
+      price,strategy:"APK_V1_ADAPTIVE_TWO_CLOSED_M1_PLUS_LIVE_TICKS",
       source:"APK_V1_PRICE_ONLY",passed:signalVisible},
     reason,analyzedAt:new Date().toISOString(),
     note:"สูตร Adaptive M1: ใช้แท่ง M1 ที่ปิดแล้ว 2 แท่ง + Tick สดจาก APK V1; วิเคราะห์แนวโน้มแท่ง, ตำแหน่งปิด, Momentum และ Breakout; เรียนรู้จากผลสัญญาณย้อนหลังใน session; ORDER ค้าง 30s"
