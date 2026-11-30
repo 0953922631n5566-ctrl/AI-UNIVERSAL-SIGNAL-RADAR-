@@ -477,7 +477,7 @@ export function evaluateM1TickDirection({ open, ticks, candles = [], precision =
     }else if(price<avg3-tickSize||last5.length>=3&&last5.at(-1)<last5.at(-2)-tickSize){
       guardCode="CALL_TICK_REVERSAL";guardReason="Tick ล่าสุดสวนแรงขึ้น — รอแรงซื้อยืนยันต่อเนื่อง";
     }
-  }else if(candidate==="PUT"){
+  }else if(!guardCode&&candidate==="PUT"){
     const bounce=Math.max(0,price-low);
     const buyPressure=last4.length>=3&&last4.slice(1).filter((v,i)=>v>last4[i]).length>=2;
     if(bounce>=tickSize*2&&(buyPressure||price>low+tickSize)){
