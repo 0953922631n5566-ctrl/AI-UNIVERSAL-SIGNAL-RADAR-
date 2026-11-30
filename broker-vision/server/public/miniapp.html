@@ -88,7 +88,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
       <div class="price-meta"><div class="kicker">PRICE FEED</div><div id="priceState" class="price-delta">รอข้อมูล APK</div></div>
     </div>
     <div class="divider"></div>
-    <div class="market-meta"><span id="source">SOURCE · ANDROID APK</span><span id="latency">ดีเลย์ —</span></div>
+    <div class="market-meta"><span id="tickCount">TICK · 0 / 60</span><span id="latency">ดีเลย์ —</span></div>
   </section>
 
   <section class="panel clock-panel">
@@ -171,7 +171,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
    $("priceState").textContent="รับราคาจริงแล้ว";
    $("priceState").style.color="#72edb5";
    $("latency").textContent="ดีเลย์ "+(Number.isFinite(Number(d.captureLatencyMs))?d.captureLatencyMs+" ms":"กำลังวัด");
-   const learn=d.learning||a.learning||{};const learnText=learn.accuracy!==null&&learn.accuracy!==undefined&&Number.isFinite(Number(learn.accuracy))?`เรียนรู้ ${learn.samples||0} ครั้ง · แม่น ${learn.accuracy}%`:`กำลังเริ่มเรียนรู้`;$("updated").textContent="รับล่าสุด "+new Date(d.lastFrameAt||d.captureTime).toLocaleTimeString("th-TH")+"\\n"+learnText;
+   const tickInfo=a.scalper?.tickAnalysis||a.nextCandlePrediction?.tickAnalysis||{};$("tickCount").textContent="TICK · "+(Number(tickInfo.totalTicks)||Number(a.scalper?.sampleCount)||0)+" / 60";\n   const learn=d.learning||a.learning||{};const learnText=learn.accuracy!==null&&learn.accuracy!==undefined&&Number.isFinite(Number(learn.accuracy))?`เรียนรู้ ${learn.samples||0} ครั้ง · แม่น ${learn.accuracy}%`:`กำลังเริ่มเรียนรู้`;$("updated").textContent="รับล่าสุด "+new Date(d.lastFrameAt||d.captureTime).toLocaleTimeString("th-TH")+"\\n"+learnText;
   }else{
    $("price").textContent="—";$("priceState").textContent="ไม่มีราคาสด";$("priceState").style.color="#ff8a99";
    $("latency").textContent="ดีเลย์ —";$("updated").textContent="รอข้อมูลจาก APK";
