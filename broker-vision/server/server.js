@@ -86,9 +86,10 @@ function processOrderTick(frame) {
   if(!candle||!finite(frame.price)||!finite(frame.deviceTime))return;
   const symbol=frame.symbol||"UNKNOWN";
   const nowMs=Date.parse(frame.receivedAt);
-  adaptiveEngine.observeTick(symbol,Number(frame.price),nowMs,frame.pricePrecision??5);
   const cycle=getM1CycleWindow(Number(frame.deviceTime));
-  const closedCandles=priceCandles.filter(item=>item.closed).slice(-2);
+  const closedCandles=priceCandles.filter(item=>item.closed).slice(-50);
+  adaptiveEngine.observeTick(symbol,Number(frame.price),nowMs,frame.pricePrecision??5,
+    cycle.cycleId,closedCandles.at(-1)||null);
   if(candle.signalSentInThisCandle)return;
   const evaluated=adaptiveEngine.evaluate({symbol,closedCandles,ticks:candle.ticks,
     price:Number(frame.price),precision:frame.pricePrecision??candle.pricePrecision??5});
@@ -100,7 +101,7 @@ function processOrderTick(frame) {
   if(!["CALL","PUT"].includes(evaluated.order))return;
   candle.signalSentInThisCandle=true;
   adaptiveEngine.registerSignal({symbol,order:evaluated.order,price:Number(frame.price),nowMs,
-    votes:evaluated.votes,precision:frame.pricePrecision??5});
+    votes:evaluated.votes,precision:frame.pricePrecision??5,cycleId:cycle.cycleId});
   heldSignals.set(symbol,{symbol,color:evaluated.color,order:evaluated.order,
     colorLabel:evaluated.label,reason:evaluated.reason,analysis:evaluated,triggeredPrice:Number(frame.price),
     candleOpen:candle.open,triggeredAtMs:nowMs,expiresAtMs:nowMs+30000,cycleId:cycle.cycleId});
@@ -180,14 +181,14 @@ function makeAnalysis() {
       source:"APK_V1_PRICE_ONLY",price},
     signalConditions:{readablePrice:true,entryWindowOpen:historyReady,
       watchScreen,target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
-      price,strategy:"APK_V1_FULL_M1_TICK_STREAM_PLUS_TWO_CLOSED_CANDLES",
+      price,strategy:"APK_V1_PRICE_ONLY_MULTI_FACTOR_NEXT_M1",
       source:"APK_V1_PRICE_ONLY",passed:signalVisible},
     reason,analyzedAt:new Date().toISOString(),
-    note:"สูตร Full-Tick M1: ใช้ Tick ทุกจุดที่ APK ส่งเข้ามาในแท่งปัจจุบันร่วมกับแท่ง M1 ที่ปิดแล้ว 2 แท่ง; วิเคราะห์ Tick Trend, Momentum จากทั้งแท่ง, Reversal, Breakout และแรงกดดันของแท่ง; ORDER ค้าง 30s"
+    note:"สูตรหลายปัจจัยจากราคา APK V1: โครงสร้างราคา, EMA, RSI, MACD, ATR/ความผันผวน, Wick Rejection และคุณภาพ Tick; ประเมินผลสัญญาณด้วยราคาเปิดถึงปิดของแท่ง M1 ถัดไป"
   };
 }
 
-app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.9.0-apk-v1-full-tick-analysis",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
+app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"1.0.0-apk-v1-multifactor-next-m1",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});
@@ -222,7 +223,7 @@ app.get("/miniapp", (_req,res)=>{
   res.setHeader("Cache-Control","no-store, no-cache, max-age=0, must-revalidate");
   res.setHeader("Pragma","no-cache");
   res.setHeader("Expires","0");
-  res.setHeader("X-MiniApp-Version","apk-v1-adaptive-two-candle-2026-11-30");
+  res.setHeader("X-MiniApp-Version","apk-v1-multifactor-next-m1-2026-11-30");
   res.sendFile(path.resolve("public/miniapp.html"));
 });
 app.get("/api/vision/chart-image", (_req,res)=>res.status(204).end());
