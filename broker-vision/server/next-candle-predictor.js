@@ -419,60 +419,93 @@ export function evaluateM1TickDirection({ open, ticks, candles = [], precision =
     Number(c.high)>=Math.max(Number(c.open),Number(c.close))&&
     Number(c.low)<=Math.min(Number(c.open),Number(c.close))&&Number(c.high)>=Number(c.low)
   ).slice(-100);
-  if(!finite(open)||Number(open)<=0||series.length<3||valid.length<3)
-    return {color:"OFF",order:"WAIT",label:"รอข้อมูล",reason:"ต้องสะสมราคา APK V1 อย่างน้อย 3 แท่ง M1 และ 3 tick ก่อนคำนวณสูตรใหม่",scoreCall:0,scorePut:0,availableIndicators:0};
   const digits=Math.max(1,Math.min(10,Math.round(Number(precision)||5)));
   const tickSize=10**(-digits);
-  const price=series.at(-1);
-  const closes=valid.map(c=>Number(c.close));
-  closes[closes.length-1]=price;
-  const ema5=calculateWarmupEma(closes,5);
-  const ema13=calculateWarmupEma(closes,13);
+  const empty={color:"OFF",order:"WAIT",label:"รอข้อมูล",scoreCall:0,scorePut:0,availableIndicators:0,
+    status:"PRICE_HISTORY_INSUFFICIENT",guarded:false,guardCode:"INSUFFICIENT_HISTORY"};
+  if(!finite(open)||Number(open)<=0||series.length<3||valid.length<3)
+    return {...empty,reason:"ต้องมีข้อมูลราคา APK V1 อย่างน้อย 3 แท่ง M1 และ 3 tick ก่อนประเมิน",sampleCount:series.length};
+  const price=series.at(-1),openPrice=Number(open);
+  const closes=valid.map(c=>Number(c.close));closes[closes.length-1]=price;
+  const ema5=calculateWarmupEma(closes,5),ema13=calculateWarmupEma(closes,13);
   const emaDirection=ema5>ema13&&price>=ema5?"CALL":ema5<ema13&&price<=ema5?"PUT":"WAIT";
-
   const macdValues=[];
-  for(let i=0;i<closes.length;i++){
-    const slice=closes.slice(0,i+1);
-    if(slice.length>=2)macdValues.push(calculateWarmupEma(slice,5)-calculateWarmupEma(slice,13));
-  }
-  const macdSignal=calculateWarmupEma(macdValues,4);
-  const macdLine=macdValues.at(-1);
-  const macdDirection=finite(macdLine)&&finite(macdSignal)
-    ?macdLine>macdSignal?"CALL":macdLine<macdSignal?"PUT":"WAIT":"WAIT";
-
+  for(let i=0;i<closes.length;i++){const slice=closes.slice(0,i+1);if(slice.length>=2)macdValues.push(calculateWarmupEma(slice,5)-calculateWarmupEma(slice,13));}
+  const macdSignal=calculateWarmupEma(macdValues,4),macdLine=macdValues.at(-1);
+  const macdDirection=finite(macdLine)&&finite(macdSignal)?macdLine>macdSignal?"CALL":macdLine<macdSignal?"PUT":"WAIT":"WAIT";
   const changes=closes.slice(-8).slice(1).map((v,i)=>v-closes.slice(-8)[i]);
-  const gains=changes.filter(v=>v>0).reduce((a,b)=>a+b,0);
-  const losses=changes.filter(v=>v<0).reduce((a,b)=>a-b,0);
+  const gains=changes.filter(v=>v>0).reduce((a,b)=>a+b,0),losses=changes.filter(v=>v<0).reduce((a,b)=>a-b,0);
   const rsi=changes.length>=7?(losses===0?100:gains===0?0:100-(100/(1+gains/losses))):null;
   const rsiDirection=finite(rsi)?rsi>=52?"CALL":rsi<=48?"PUT":"WAIT":"WAIT";
-
   const bands=calculateBollingerBands(closes,20,2);
   const bbDirection=bands?price>bands.middle?"CALL":price<bands.middle?"PUT":"WAIT":"WAIT";
-  const recent=series.slice(-5);
-  const momentum=recent.at(-1)-recent[0];
+  const recent=series.slice(-5),momentum=recent.at(-1)-recent[0];
   const positiveSteps=recent.slice(1).filter((v,i)=>v>recent[i]).length;
   const negativeSteps=recent.slice(1).filter((v,i)=>v<recent[i]).length;
   const momentumDirection=Math.abs(momentum)>=tickSize*2&&positiveSteps>=2?"CALL"
     :Math.abs(momentum)>=tickSize*2&&negativeSteps>=2?"PUT":"WAIT";
-
   const votes=[emaDirection,macdDirection,rsiDirection,bbDirection,momentumDirection].filter(v=>v!=="WAIT");
-  const scoreCall=votes.filter(v=>v==="CALL").length;
-  const scorePut=votes.filter(v=>v==="PUT").length;
-  const availableIndicators=votes.length;
-  const requiredScore=Math.max(2,Math.ceil(availableIndicators*0.55));
-  const order=availableIndicators>=3&&scoreCall>=requiredScore&&scoreCall>scorePut?"CALL"
+  const scoreCall=votes.filter(v=>v==="CALL").length,scorePut=votes.filter(v=>v==="PUT").length;
+  const availableIndicators=votes.length,requiredScore=Math.max(2,Math.ceil(availableIndicators*0.55));
+  const candidate=availableIndicators>=3&&scoreCall>=requiredScore&&scoreCall>scorePut?"CALL"
     :availableIndicators>=3&&scorePut>=requiredScore&&scorePut>scoreCall?"PUT":"WAIT";
-  const indicators={ema5:Number(ema5.toFixed(digits)),ema13:Number(ema13.toFixed(digits)),
-    emaDirection,macdLine:finite(macdLine)?Number(macdLine.toFixed(digits+2)):null,
+  const indicators={ema5:Number(ema5.toFixed(digits)),ema13:Number(ema13.toFixed(digits)),emaDirection,
+    macdLine:finite(macdLine)?Number(macdLine.toFixed(digits+2)):null,
     macdSignal:finite(macdSignal)?Number(macdSignal.toFixed(digits+2)):null,macdDirection,
     rsi7:finite(rsi)?Number(rsi.toFixed(2)):null,rsiDirection,
     bollinger:bands?{upper:Number(bands.upper.toFixed(digits)),middle:Number(bands.middle.toFixed(digits)),lower:Number(bands.lower.toFixed(digits))}:null,
     bollingerDirection:bbDirection,momentum:Number(momentum.toFixed(digits)),momentumDirection};
-  const reason=order==="CALL"?"คะแนนฝั่งซื้อผ่านเกณฑ์จากอินดิเคเตอร์และแรงราคาที่คำนวณจาก APK V1 · CALL แท่งถัดไป"
-    :order==="PUT"?"คะแนนฝั่งขายผ่านเกณฑ์จากอินดิเคเตอร์และแรงราคาที่คำนวณจาก APK V1 · PUT แท่งถัดไป"
-    :"คะแนนยืนยันยังไม่ถึงเกณฑ์หรือสัญญาณหลายตัวขัดแย้งกัน · WAIT";
+  const last5=series.slice(-5),last4=series.slice(-4),last3=series.slice(-3);
+  const upSteps=last5.slice(1).filter((v,i)=>v>last5[i]).length;
+  const downSteps=last5.slice(1).filter((v,i)=>v<last5[i]).length;
+  const avg3=last3.reduce((a,b)=>a+b,0)/Math.max(1,last3.length);
+  const candle=valid.at(-1),high=Number(candle.high),low=Number(candle.low);
+  let guardCode=null,guardReason=null;
+  const openBand=Math.abs(price-openPrice)<=tickSize*2;
+  const signed=last5.slice(1).map((v,i)=>Math.sign(v-last5[i])).filter(Boolean);
+  const flips=signed.slice(1).filter((v,i)=>v!==signed[i]).length;
+  if(candidate!=="WAIT"&&openBand&&flips>=2){
+    guardCode="NEAR_OPEN_CHOP";guardReason="ราคาแกว่งสลับบวก/ลบใกล้ราคาเปิดแท่ง — รอให้แยกจากโซน Open และเลือกทางชัดเจน";
+  }
+  if(!guardCode&&candidate==="CALL"){
+    const pullback=Math.max(0,high-price);
+    const sellPressure=last4.length>=3&&last4.slice(1).filter((v,i)=>v<last4[i]).length>=2;
+    if(pullback>=tickSize*2&&(sellPressure||price<high-tickSize)){
+      guardCode="CALL_PULLBACK_FROM_HIGH";guardReason="พบแรงย่อลงจาก High/แรงขายใน Tick ท้ายแท่ง — รอราคาฟื้นและยืนเหนือแนวบวกก่อน";
+    }else if(price<openPrice-tickSize){
+      guardCode="CALL_BELOW_OPEN";guardReason="ราคา CALL ยังต่ำกว่าราคาเปิดแท่งอย่างมีนัยสำคัญ — รอให้กลับมายืนเหนือ Open";
+    }else if(price<avg3-tickSize||last5.length>=3&&last5.at(-1)<last5.at(-2)-tickSize){
+      guardCode="CALL_TICK_REVERSAL";guardReason="Tick ล่าสุดสวนแรงขึ้น — รอแรงซื้อยืนยันต่อเนื่อง";
+    }
+  }else if(!guardCode&&candidate==="PUT"){
+    const bounce=Math.max(0,price-low);
+    const buyPressure=last4.length>=3&&last4.slice(1).filter((v,i)=>v>last4[i]).length>=2;
+    if(bounce>=tickSize*2&&(buyPressure||price>low+tickSize)){
+      guardCode="PUT_BOUNCE_FROM_LOW";guardReason="พบแรงดีดขึ้นจาก Low/แรงซื้อใน Tick ท้ายแท่ง — รอราคากลับลงและยืนฝั่งลบก่อน";
+    }else if(price>openPrice+tickSize){
+      guardCode="PUT_ABOVE_OPEN";guardReason="ราคา PUT ยังสูงกว่าราคาเปิดแท่งอย่างมีนัยสำคัญ — รอให้กลับมายืนใต้ Open";
+    }else if(price>avg3+tickSize||last5.length>=3&&last5.at(-1)>last5.at(-2)+tickSize){
+      guardCode="PUT_TICK_REVERSAL";guardReason="Tick ล่าสุดสวนแรงลง — รอแรงขายยืนยันต่อเนื่อง";
+    }
+  }
+  if(!guardCode&&candidate==="CALL"&&(price<=openPrice||upSteps<2||series.at(-1)<series.at(-2))){
+    guardCode="CALL_TICK_CONFIRMATION";guardReason="Tick ล่าสุดยังยืนยันแรงขึ้นไม่พอเมื่อเทียบกับ Open/ค่าเฉลี่ย Tick — รอแรงซื้อยืนยัน";
+  }
+  if(!guardCode&&candidate==="PUT"&&(price>=openPrice||downSteps<2||series.at(-1)>series.at(-2))){
+    guardCode="PUT_TICK_CONFIRMATION";guardReason="Tick ล่าสุดยังยืนยันแรงลงไม่พอเมื่อเทียบกับ Open/ค่าเฉลี่ย Tick — รอแรงขายยืนยัน";
+  }
+  const order=guardCode? "WAIT":candidate;
+  const reason=guardCode?guardReason:order==="CALL"
+    ?"คะแนนผ่านและ Tick ยืนเหนือ Open พร้อมแรงซื้อยืนยัน — CALL แท่งถัดไป"
+    :order==="PUT"?"คะแนนผ่านและ Tick ยืนใต้ Open พร้อมแรงขายยืนยัน — PUT แท่งถัดไป"
+    :"คะแนนยืนยันยังไม่ถึงเกณฑ์หรือสัญญาณหลายตัวขัดแย้งกัน — รอความชัดเจน";
   return {color:order==="CALL"?"GREEN":order==="PUT"?"RED":"OFF",order,
-    label:order==="CALL"?"เขียว":order==="PUT"?"แดง":"รอยืนยัน",reason,
-    scoreCall,scorePut,availableIndicators,requiredScore,indicators,
+    label:order==="CALL"?"เขียว":order==="PUT"?"แดง":guardCode?"รอความชัดเจน":"รอยืนยัน",
+    reason,status:guardCode?"REVERSAL_GUARD_WAIT":order==="WAIT"?"INDICATOR_CONFIRMATION_WAIT":"CONFIRMED_ORDER",
+    guarded:Boolean(guardCode),guardCode,guardReason,scoreCall,scorePut,availableIndicators,requiredScore,candidate,
+    indicators,guardMetrics:{open:openPrice,high,low,price,averageLast3:Number(avg3.toFixed(digits)),
+      upStepsLast5:upSteps,downStepsLast5:downSteps,openDistanceTicks:Number((Math.abs(price-openPrice)/tickSize).toFixed(1)),
+      pullbackFromHighTicks:Number(((high-price)/tickSize).toFixed(1)),bounceFromLowTicks:Number(((price-low)/tickSize).toFixed(1)),
+      directionFlips:flips},
     source:"APK_V1_PRICE_DERIVED_M1",target:"NEXT_M1_CANDLE",sampleCount:series.length};
 }
