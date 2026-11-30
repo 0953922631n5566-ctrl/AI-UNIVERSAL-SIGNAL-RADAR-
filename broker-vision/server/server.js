@@ -9,6 +9,7 @@ const PORT = Number(process.env.PORT || 3000);
 const API_TOKEN = process.env.VISION_API_TOKEN || "";
 const MAX_FRAMES = 240;
 const frames = []; // APK1: live numeric price only
+const miniAppClients = new Set();
 let deviceClockOffsetMs = 0;
 const priceCandles = [];
 let lastPriceScale = null;
@@ -225,21 +226,52 @@ app.get("/miniapp", (_req,res)=>{
   res.sendFile(path.resolve("public/miniapp.html"));
 });
 app.get("/api/vision/chart-image", (_req,res)=>res.status(204).end());
-app.get("/api/vision/miniapp", (_req,res)=>{
-  res.setHeader("Cache-Control","no-store, no-cache, max-age=0, must-revalidate");
+function buildMiniAppPayload(analysis = makeAnalysis(), compact = false) {
   const last=frames.at(-1);
-  const analysis=makeAnalysis();
   const receivedAtMs=last?Date.parse(last.receivedAt):NaN;
   const rawCaptureLatencyMs=last&&finite(last.deviceTime)?receivedAtMs-Number(last.deviceTime):NaN;
   const captureLatencyMs=Number.isFinite(rawCaptureLatencyMs)&&rawCaptureLatencyMs>=0&&rawCaptureLatencyMs<=10000?Math.round(rawCaptureLatencyMs):null;
-  res.json({ok:true,receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,
+  const payload={ok:true,receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,
     lastFrameAt:last?.receivedAt||null,
     captureTime:last&&finite(last.deviceTime)?new Date(Number(last.deviceTime)).toISOString():null,
     captureLatencyMs,ocrLatencyMs:last?.ocrLatencyMs??null,
     symbol:last?.symbol||"UNKNOWN",timeframe:last?.timeframe||"UNKNOWN",
     price:last?.price??null,pricePrecision:last?.pricePrecision??null,
     priceFeed:analysis.priceFeed||{status:"NO_DATA",source:"APK_V1_PRICE_ONLY"},
-    priceCandles:priceCandles.slice(-100),chartSource:"APK_V1_PRICE_TICKS",analysis});
+    analysis};
+  if (!compact) payload.priceCandles=priceCandles.slice(-100);
+  else if (payload.analysis && typeof payload.analysis === "object") {
+    const {priceCandles: _omittedPriceCandles, ...smallAnalysis}=payload.analysis;
+    payload.analysis=smallAnalysis;
+  }
+  return payload;
+}
+function publishMiniAppUpdate(analysis) {
+  if (!miniAppClients.size) return;
+  const last=frames.at(-1);
+  const payload=buildMiniAppPayload(analysis, true);
+  const packet=`id: ${last?.id||Date.now()}\nevent: update\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const client of miniAppClients) {
+    try { if (!client.write(packet)) client.flush?.(); }
+    catch { miniAppClients.delete(client); }
+  }
+}
+app.get("/api/vision/miniapp", (_req,res)=>{
+  res.setHeader("Cache-Control","no-store, no-cache, max-age=0, must-revalidate");
+  res.json(buildMiniAppPayload());
+});
+app.get("/api/vision/events", (req,res)=>{
+  res.status(200);
+  res.setHeader("Content-Type","text/event-stream; charset=utf-8");
+  res.setHeader("Cache-Control","no-cache, no-transform");
+  res.setHeader("Connection","keep-alive");
+  res.setHeader("X-Accel-Buffering","no");
+  res.flushHeaders?.();
+  res.write("retry: 1000\n\n");
+  miniAppClients.add(res);
+  res.write(`event: update\ndata: ${JSON.stringify(buildMiniAppPayload(makeAnalysis(), true))}\n\n`);
+  const heartbeat=setInterval(()=>{ try { res.write(": keep-alive\n\n"); } catch { clearInterval(heartbeat); miniAppClients.delete(res); } },15000);
+  res.on("close",()=>{ clearInterval(heartbeat); miniAppClients.delete(res); });
 });
 app.get("/api/vision/public", (_req,res)=>{
   const last=frames.at(-1);
@@ -275,6 +307,7 @@ app.post("/api/vision/frame", auth, (req,res)=>{
   updatePriceCandle(frame);
   processOrderTick(frame);
   const analysis=makeAnalysis();
+  publishMiniAppUpdate(analysis);
   res.status(202).json({ok:true,frameId:frame.id,receivedAt:frame.receivedAt,
     imageReceived:false,analysis});
 });
