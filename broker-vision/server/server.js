@@ -1,5 +1,6 @@
 import express from "express";
 import { getM1CycleWindow, getM1AlertPhase, evaluateM1TickDirection } from "./next-candle-predictor.js";
+import { analyzePriceHistory } from "./price-analytics-engine.js";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 
@@ -70,7 +71,7 @@ function updatePriceCandle(frame) {
     last.close=price;last.samples++;last.ticks.push(price);
   }else{
     if(last)last.closed=true;
-    priceCandles.push({epoch,open:price,high:price,low:price,close:price,samples:1,closed:false,source:"APK_CAPTURED_PRICE"});
+    priceCandles.push({epoch,open:price,high:price,low:price,close:price,samples:1,ticks:[price],closed:false,source:"APK_CAPTURED_PRICE"});
     if(priceCandles.length>100)priceCandles.splice(0,priceCandles.length-100);
   }
 }
@@ -147,7 +148,7 @@ function makeAnalysis() {
     signalCycleId:held?.cycleId??null,signalRemainingSec:held?.remainingHoldSec||0,
     scalper:prediction,status:held?"APK_V1_PRICE_SIGNAL":prediction.status,
     price,pricePrecision:last.pricePrecision??null,
-    priceCandleCount:priceCandles.length,priceSamples:activeCandle?.samples||0,
+    priceCandleCount:priceCandles.length,priceSamples:activeCandle?.samples||0,\n    marketAnalysis,
     calibratedCandles:0,signalEligible:signalVisible,
     nextCandlePrediction:prediction,ema5:null,priceCandles:priceCandles.slice(-100),
     chartSource:"APK_V1_PRICE_TICKS",
@@ -163,7 +164,7 @@ function makeAnalysis() {
   };
 }
 
-app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.5.0-apk-v1-m1-tick-order",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
+app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.6.0-price-only-multi-analysis",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});
@@ -209,7 +210,7 @@ app.get("/api/vision/miniapp", (_req,res)=>{
     symbol:last?.symbol||"UNKNOWN",timeframe:last?.timeframe||"UNKNOWN",
     price:last?.price??null,pricePrecision:last?.pricePrecision??null,
     priceFeed:analysis.priceFeed||{status:"NO_DATA",source:"APK_V1_PRICE_ONLY"},
-    priceCandles:priceCandles.slice(-100),chartSource:"APK_V1_PRICE_TICKS",analysis});
+    priceCandles:priceCandles.slice(-100),marketAnalysis:analysis.marketAnalysis||analyzePriceHistory(priceCandles,last?.price),chartSource:"APK_V1_PRICE_TICKS",analysis});
 });
 app.get("/api/vision/public", (_req,res)=>{
   const last=frames.at(-1);
