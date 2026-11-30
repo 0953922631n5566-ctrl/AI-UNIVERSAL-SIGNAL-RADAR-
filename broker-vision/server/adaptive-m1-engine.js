@@ -67,7 +67,8 @@ export class AdaptiveM1Engine {
     const momentum=Math.abs(momentumMove)>=tick*2&&directionalConsistency>=0.60?netDirection:"WAIT";
     const pathLength=steps.reduce((sum,value)=>sum+Math.abs(value),0);
     const pathEfficiency=pathLength?Math.abs(momentumMove)/pathLength:0;
-    const tickHistory=series.slice(0,-1);\n    const tickHigh=tickHistory.length?Math.max(...tickHistory):firstTick,tickLow=tickHistory.length?Math.min(...tickHistory):firstTick;
+    const tickHistory=series.slice(0,-1);
+    const tickHigh=tickHistory.length?Math.max(...tickHistory):firstTick,tickLow=tickHistory.length?Math.min(...tickHistory):firstTick;
     const recentTail=series.slice(-Math.min(3,series.length));
     const earlier=series.slice(0,-recentTail.length);
     const priorDirection=earlier.length>=2?(earlier.at(-1)>earlier[0]?"CALL":earlier.at(-1)<earlier[0]?"PUT":"WAIT"):"WAIT";
