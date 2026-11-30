@@ -1,5 +1,5 @@
 import express from "express";
-import { getM1CycleWindow, getM1AlertPhase } from "./next-candle-predictor.js";
+import { getM1CycleWindow, getM1AlertPhase, isWithinM1PreEntryWindow } from "./next-candle-predictor.js";
 import { AdaptiveM1Engine } from "./adaptive-m1-engine.js";
 import { analyzePriceHistory } from "./price-analytics-engine.js";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
@@ -96,8 +96,12 @@ function processOrderTick(frame) {
     price:Number(frame.price),precision:frame.pricePrecision??candle.pricePrecision??5});
   latestEvaluations.set(symbol,{...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,
     remainingSeconds:cycle.secondsToNextCandle});
-  // Trigger as soon as the adaptive criteria pass; the signal targets the NEXT M1 candle.
-  // Keep the red/green ORDER lamp on for exactly 10 seconds after the signal is triggered.
+  // Only release an ORDER during the final 10 seconds BEFORE the next M1 candle.
+  // Continue evaluating each live APK tick, but never issue a late signal after the
+  // boundary: that would arrive after the target candle has already started.
+  if(!isWithinM1PreEntryWindow(cycle.secondsToNextCandle))return;
+  // As soon as the existing adaptive criteria pass inside this pre-entry window,
+  // send the signal immediately for the upcoming candle.
   if(!["CALL","PUT"].includes(evaluated.order))return;
   candle.signalSentInThisCandle=true;
   adaptiveEngine.registerSignal({symbol,order:evaluated.order,price:Number(frame.price),nowMs,
@@ -197,7 +201,7 @@ function makeAnalysis() {
   };
 }
 
-app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.7.0-phone-clock-order-30s",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
+app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.8.0-pre-entry-10s",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});
