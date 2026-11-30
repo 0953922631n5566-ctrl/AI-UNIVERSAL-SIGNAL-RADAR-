@@ -116,7 +116,8 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
         price,pricePrecision:5,ocrLatencyMs:31,
         // These legacy visual fields and JPEG bytes must be ignored by the analyzer.
         ocr:[{text:"999.99",left:1400,top:300,right:1470,bottom:320}],
-        candles:[{color:"RED",openY:10,closeY:20}],
+        candles:[{x:12,color:"RED",openY:10,closeY:20,highY:8,lowY:22,bodyTopY:10,bodyBottomY:20,bodyHeight:10}],
+        candleRegion:{left:0,top:0,right:500,bottom:300},
         imageBase64:"not-used-by-price-only-backend"
       })
     });

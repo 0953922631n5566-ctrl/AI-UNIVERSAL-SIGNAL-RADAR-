@@ -45,7 +45,6 @@ class CaptureService:Service() {
  private val pendingUpload=java.util.concurrent.atomic.AtomicReference<JSONObject?>(null)
  private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
  private var priceOverlay:PriceRegionOverlay?=null
- private var candleOverlay:CandleRegionOverlay?=null
  private var captureWidth=0
  private var captureHeight=0
  private var displayListenerRegistered=false
@@ -78,7 +77,6 @@ class CaptureService:Service() {
  private fun startCapture(){
   val metrics=readDisplayMetrics()
   priceOverlay=PriceRegionOverlay(this).also{it.show(metrics.widthPixels,metrics.heightPixels)}
-  candleOverlay=CandleRegionOverlay(this).also{it.show(metrics.widthPixels,metrics.heightPixels)}
   worker=HandlerThread("vision-frame-reader").also{it.start()};handler=Handler(worker!!.looper)
   // Android 14+ requires a callback to be registered BEFORE createVirtualDisplay().
   projectionCallback=object:MediaProjection.Callback(){override fun onStop(){stopSelf()}}
@@ -116,7 +114,6 @@ class CaptureService:Service() {
   val metrics=readDisplayMetrics()
   if(metrics.widthPixels==captureWidth&&metrics.heightPixels==captureHeight)return
   priceOverlay?.updateDisplaySize(metrics.widthPixels,metrics.heightPixels)
-  candleOverlay?.updateDisplaySize(metrics.widthPixels,metrics.heightPixels)
   try{reader?.close()}catch(_:Exception){}
   reader=null
   captureWidth=metrics.widthPixels
@@ -383,7 +380,6 @@ class CaptureService:Service() {
   try{projectionCallback?.let{projection?.unregisterCallback(it)}}catch(_:Exception){}
   projectionCallback=null
   try{priceOverlay?.remove()}catch(_:Exception){};priceOverlay=null
-  try{candleOverlay?.remove()}catch(_:Exception){};candleOverlay=null
   try{display?.release()}catch(_:Exception){};display=null
   try{reader?.setOnImageAvailableListener(null,null)}catch(_:Exception){}
   try{reader?.close()}catch(_:Exception){};reader=null

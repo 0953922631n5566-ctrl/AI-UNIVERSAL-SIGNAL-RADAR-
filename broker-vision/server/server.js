@@ -175,9 +175,9 @@ function makeAnalysis() {
     learning:adaptiveEngine.snapshot(last.symbol||"UNKNOWN"),
     visualCandleAnalysis:latestCandleAnalysis,
     candleFeed:{status:latestCandleAnalysis.status,receivedFrames:receivedCandleFrames,lastFrameAt:lastCandleFrameAt,source:"APK_V1_CANDLE_ROI_PIXELS"},
-    signalConfluence:{priceSignal:signal||activeEvaluation?.order||"WAIT",candleCandidate:latestCandleAnalysis.candidate||"WAIT",
-      status:["CALL","PUT"].includes(signal||activeEvaluation?.order)&&latestCandleAnalysis.candidate=== (signal||activeEvaluation?.order)?"ALIGNED":
-       ["CALL","PUT"].includes(signal||activeEvaluation?.order)&&["CALL","PUT"].includes(latestCandleAnalysis.candidate)?"CONFLICT":"UNCONFIRMED",
+    signalConfluence:{priceSignal:held?.order||activeEvaluation?.order||"WAIT",candleCandidate:latestCandleAnalysis.candidate||"WAIT",
+      status:["CALL","PUT"].includes(held?.order||activeEvaluation?.order)&&latestCandleAnalysis.candidate=== (held?.order||activeEvaluation?.order)?"ALIGNED":
+       ["CALL","PUT"].includes(held?.order||activeEvaluation?.order)&&["CALL","PUT"].includes(latestCandleAnalysis.candidate)?"CONFLICT":"UNCONFIRMED",
       affectsOrder:false},
     signalExpiresAt:held?new Date(held.expiresAtMs).toISOString():null,
     signalTriggeredAt:held?new Date(held.triggeredAtMs).toISOString():null,
@@ -250,7 +250,7 @@ function buildMiniAppPayload(analysis = makeAnalysis(), compact = false) {
     captureLatencyMs,ocrLatencyMs:last?.ocrLatencyMs??null,
     symbol:last?.symbol||"UNKNOWN",timeframe:last?.timeframe||"UNKNOWN",
     price:last?.price??null,pricePrecision:last?.pricePrecision??null,
-    chartSource:"APK_V1_PRICE_TICKS",
+    chartSource:"APK_V1_PRICE_TICKS_PLUS_CANDLE_ROI",
     priceFeed:analysis.priceFeed||{status:"NO_DATA",source:"APK_V1_PRICE_ONLY"},
     analysis};
   if (!compact) payload.priceCandles=priceCandles.slice(-100);
