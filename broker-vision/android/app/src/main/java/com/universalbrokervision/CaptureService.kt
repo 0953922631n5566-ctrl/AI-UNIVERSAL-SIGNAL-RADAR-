@@ -32,13 +32,17 @@ class CaptureService:Service() {
   const val EXTRA_RESULT_CODE="resultCode";const val EXTRA_RESULT_DATA="resultData"
   const val EXTRA_ENDPOINT="endpoint";const val EXTRA_TOKEN="token"
   private const val CHANNEL="broker_vision_capture";private const val NOTIFICATION_ID=901
-  // Capture one latest real broker price sample per second across each M1 candle (00..59).
-  // OCR/device load can cause gaps; missing seconds are never filled with synthetic prices.
-  private const val CAPTURE_INTERVAL_MS=1000L
+  // Aggressive event-driven sampling target: up to 5 captures/second.
+  // Actual cadence is automatically bounded by OCR/device load; never synthesize missing ticks.
+  private const val CAPTURE_INTERVAL_MS=200L
  }
  private var projection:MediaProjection?=null;private var display:VirtualDisplay?=null;private var reader:ImageReader?=null
  private var worker:HandlerThread?=null;private var handler:Handler?=null;private var endpoint="";private var token=""
- private var lastAt=0L;private var lastImageUploadAt=0L;private val busy=AtomicBoolean(false);private val uploading=AtomicBoolean(false)
+ private var lastAt=0L;private var lastImageUploadAt=0L
+ private val busy=AtomicBoolean(false)
+ // Keep OCR independent from network latency: one in-flight upload plus only the newest pending tick.
+ private val uploadWorkerRunning=AtomicBoolean(false)
+ private val pendingUpload=java.util.concurrent.atomic.AtomicReference<JSONObject?>(null)
  private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
  private var priceOverlay:PriceRegionOverlay?=null
  private var captureWidth=0
@@ -60,7 +64,7 @@ class CaptureService:Service() {
   endpoint=intent.getStringExtra(EXTRA_ENDPOINT).orEmpty();token=intent.getStringExtra(EXTRA_TOKEN).orEmpty()
   createChannel()
   val note=NotificationCompat.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_camera)
-   .setContentTitle("Broker Vision AI").setContentText("กำลังอ่านราคาโบรกเกอร์ · 1 Tick/วินาที").setOngoing(true).build()
+   .setContentTitle("Broker Vision AI").setContentText("กำลังอ่านราคาโบรกเกอร์ · โหมด Low Latency").setOngoing(true).build()
   if(Build.VERSION.SDK_INT>=29)startForeground(NOTIFICATION_ID,note,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
   else startForeground(NOTIFICATION_ID,note)
   val code=intent.getIntExtra(EXTRA_RESULT_CODE,0)
@@ -333,23 +337,38 @@ class CaptureService:Service() {
     }
    }catch(e:Exception){android.util.Log.w("BrokerVision","Optional chart image encoding failed: ${e.message}")}
   }
+  // Replace stale queued data with the freshest OCR result; do not build an ever-growing backlog.
+  pendingUpload.set(payload)
+  startUploadWorker()
+ }
+ private fun startUploadWorker(){
+  if(!uploadWorkerRunning.compareAndSet(false,true))return
   Thread{
-   var c:HttpURLConnection?=null
    try{
-    val body=payload.toString().toByteArray(Charsets.UTF_8)
-    c=(URL("$endpoint/api/vision/frame").openConnection() as HttpURLConnection).apply{
-     requestMethod="POST";connectTimeout=2500;readTimeout=2500;doOutput=true;useCaches=false
-     setRequestProperty("Content-Type","application/json");setRequestProperty("Authorization","Bearer $token")
-     setFixedLengthStreamingMode(body.size)
+    while(true){
+     val next=pendingUpload.getAndSet(null)?:break
+     var connection:HttpURLConnection?=null
+     try{
+      val body=next.toString().toByteArray(Charsets.UTF_8)
+      connection=(URL("$endpoint/api/vision/frame").openConnection() as HttpURLConnection).apply{
+       requestMethod="POST";connectTimeout=2500;readTimeout=2500;doOutput=true;useCaches=false
+       setRequestProperty("Content-Type","application/json");setRequestProperty("Authorization","Bearer $token")
+       setFixedLengthStreamingMode(body.size)
+      }
+      connection.outputStream.use{it.write(body)}
+      val code=connection.responseCode
+      val stream=if(code in 200..299)connection.inputStream else connection.errorStream
+      val response=stream?.bufferedReader()?.use{it.readText()}.orEmpty()
+      if(code in 200..299)android.util.Log.i("BrokerVision","Frame accepted HTTP $code: $response")
+      else android.util.Log.w("BrokerVision","Frame rejected HTTP $code: $response")
+     }catch(e:Exception){android.util.Log.w("BrokerVision","Upload failed")}
+     finally{connection?.disconnect()}
     }
-    c.outputStream.use{it.write(body)}
-    val code=c.responseCode
-    val stream=if(code in 200..299)c.inputStream else c.errorStream
-    val response=stream?.bufferedReader()?.use{it.readText()}.orEmpty()
-    if(code in 200..299)android.util.Log.i("BrokerVision","Frame accepted HTTP $code: $response")
-    else android.util.Log.w("BrokerVision","Frame rejected HTTP $code: $response")
-   }catch(e:Exception){android.util.Log.w("BrokerVision","Upload failed: ${e.message}")}
-   finally{c?.disconnect();uploading.set(false);busy.set(false)}
+   }finally{
+    uploadWorkerRunning.set(false)
+    // Close the race where a new OCR result arrived as the worker was exiting.
+    if(pendingUpload.get()!=null)startUploadWorker()
+   }
   }.start()
  }
  /** Tear down every object owned by one capture run before starting another run. */
@@ -367,7 +386,7 @@ class CaptureService:Service() {
   try{projection?.stop()}catch(_:Exception){};projection=null
   try{worker?.quitSafely()}catch(_:Exception){}
   worker=null;handler=null
-  busy.set(false);uploading.set(false)
+  busy.set(false);pendingUpload.set(null)
  }
  override fun onDestroy(){
   stopCaptureSession()
