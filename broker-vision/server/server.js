@@ -10,6 +10,7 @@ const PORT = Number(process.env.PORT || 3000);
 const API_TOKEN = process.env.VISION_API_TOKEN || "";
 const MAX_FRAMES = 240;
 const frames = []; // APK V1 numeric live price only
+let lastAcceptedDeviceTime = 0;
 const miniAppClients = new Set();
 const priceCandles = [];
 let lastPriceScale = null;
@@ -298,6 +299,9 @@ app.post("/api/vision/frame", auth, (req,res)=>{
   // the handset wall clock. Freshness is checked separately from server receive time.
   if(!Number.isFinite(deviceTime)||deviceTime<=0)
     return res.status(400).json({ok:false,error:"A valid phone deviceTime is required"});
+  // Reject out-of-order captures using the phone clock itself, not Render clock skew.
+  if(deviceTime<lastAcceptedDeviceTime)
+    return res.status(409).json({ok:false,error:"Out-of-order phone capture rejected"});
   const precision=finite(b.pricePrecision)?clamp(Math.round(Number(b.pricePrecision)),0,10):
     (String(b.price??"").split(".")[1]||"").length;
   const price=finite(b.price)&&Number(b.price)>0&&precision>=1?Number(b.price):null;
@@ -312,6 +316,7 @@ app.post("/api/vision/frame", auth, (req,res)=>{
     price,pricePrecision:price===null?null:precision,
     priceReadStatus:price===null?"NO_APK_V1_PRICE":"PRICE_OK_APK_V1_DIRECT",
     source:"APK_V1_PRICE_ONLY"};
+  lastAcceptedDeviceTime=deviceTime;
   frames.push(frame);if(frames.length>MAX_FRAMES)frames.splice(0,frames.length-MAX_FRAMES);
   updatePriceCandle(frame);
   processOrderTick(frame);
