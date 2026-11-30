@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { evaluateM1TickDirection } from "./next-candle-predictor.js";
+import { analyzePriceHistory } from "./price-analytics-engine.js";
 
 test("M1 order direction follows the supplied last-three-tick rule",()=>{
   assert.equal(evaluateM1TickDirection({open:1.12000,ticks:[1.12001,1.12002,1.12003]}).order,"CALL");
@@ -110,4 +111,27 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
     body:JSON.stringify({width:1000,height:600,deviceTime:Date.now()-20000,price:1.12,pricePrecision:5})
   });
   assert.equal(stale.status,409,"stale APK V1 price captures must be rejected");
+});
+
+
+test("price-only analytics derives trend, pressure, indicators and levels from APK OHLC",()=>{
+  const candles=[];
+  for(let i=0;i<60;i++){
+    const open=1.10000+i*0.00010,close=open+0.00008;
+    candles.push({open,high:close+0.00002,low:open-0.00002,close});
+  }
+  const result=analyzePriceHistory(candles,candles.at(-1).close);
+  assert.equal(result.status,"READY");
+  assert.equal(result.source,"APK_PRICE_DERIVED_OHLC");
+  assert.equal(result.trend,"UP");
+  assert.ok(result.indicators.ema5>result.indicators.ema20);
+  assert.equal(result.buyPressure,100);
+  assert.ok(result.levels.resistance>=result.levels.support);
+  assert.equal(typeof result.signal,"string");
+});
+
+test("price-only analytics clearly labels insufficient history",()=>{
+  const result=analyzePriceHistory([{open:1,high:1.1,low:.9,close:1.05}],1.05);
+  assert.equal(result.status,"WARMUP");
+  assert.equal(result.bars,1);
 });
