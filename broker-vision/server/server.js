@@ -176,14 +176,14 @@ function makeAnalysis() {
       source:"APK_V1_PRICE_ONLY",price},
     signalConditions:{readablePrice:true,entryWindowOpen:historyReady,
       watchScreen,target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
-      price,strategy:"APK_V1_ADAPTIVE_TWO_CLOSED_M1_PLUS_LIVE_TICKS",
+      price,strategy:"APK_V1_FULL_M1_TICK_STREAM_PLUS_TWO_CLOSED_CANDLES",
       source:"APK_V1_PRICE_ONLY",passed:signalVisible},
     reason,analyzedAt:new Date().toISOString(),
-    note:"สูตร Adaptive M1: ใช้แท่ง M1 ที่ปิดแล้ว 2 แท่ง + Tick สดจาก APK V1; วิเคราะห์แนวโน้มแท่ง, ตำแหน่งปิด, Momentum และ Breakout; เรียนรู้จากผลสัญญาณย้อนหลังใน session; ORDER ค้าง 30s"
+    note:"สูตร Full-Tick M1: ใช้ Tick ทุกจุดที่ APK ส่งเข้ามาในแท่งปัจจุบันร่วมกับแท่ง M1 ที่ปิดแล้ว 2 แท่ง; วิเคราะห์ Tick Trend, Momentum จากทั้งแท่ง, Reversal, Breakout และแรงกดดันของแท่ง; ORDER ค้าง 30s"
   };
 }
 
-app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.8.0-apk-v1-adaptive-two-candle",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
+app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.9.0-apk-v1-full-tick-analysis",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});
