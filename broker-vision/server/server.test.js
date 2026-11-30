@@ -122,6 +122,32 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(mini.receivedCandleFrames,0);
   assert.equal(mini.analysis.scalper.signal,"WAIT");
   assert.equal(mini.ocrLatencyMs,31);
+
+  // Mini App live stream must publish a fresh event as soon as an APK price frame is accepted.
+  const stream=await fetch(base+"/api/vision/events");
+  assert.equal(stream.status,200);
+  assert.match(stream.headers.get("content-type")||"","text/event-stream");
+  const reader=stream.body.getReader();
+  const decoder=new TextDecoder();
+  const initial=await reader.read();
+  assert.match(decoder.decode(initial.value),"event: update");
+  const streamedPrice=Number((prices.at(-1)+0.00003).toFixed(5));
+  const streamTick=await fetch(base+"/api/vision/frame",{
+    method:"POST",
+    headers:{"content-type":"application/json","authorization":"Bearer "+enrolled.token},
+    body:JSON.stringify({deviceTime:Date.now(),price:streamedPrice,pricePrecision:5})
+  });
+  assert.equal(streamTick.status,202);
+  let eventText="";
+  const deadline=Date.now()+2500;
+  while(Date.now()<deadline&&!eventText.includes(String(streamedPrice))){
+    const part=await Promise.race([reader.read(),delay(2500).then(()=>({timeout:true}))]);
+    if(part.timeout)break;
+    eventText+=decoder.decode(part.value||new Uint8Array());
+  }
+  assert.ok(eventText.includes(String(streamedPrice)),"SSE should deliver the newly accepted APK price without waiting for polling");
+  await reader.cancel();
+
   assert.equal((await fetch(base+"/api/vision/chart-image")).status,204);
 
   const apk2=await fetch(base+"/api/vision/candle-frame",{
