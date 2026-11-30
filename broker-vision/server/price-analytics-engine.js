@@ -1,4 +1,4 @@
-const finite = value => Number.isFinite(Number(value));
+const finite = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
 
 export function ema(values, period) {
   const xs = values.filter(finite).map(Number);
