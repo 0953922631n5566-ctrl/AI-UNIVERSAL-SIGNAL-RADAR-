@@ -71,7 +71,7 @@ export class AdaptiveM1Engine {
     const tailDirection=recentTail.at(-1)>recentTail[0]?"CALL":recentTail.at(-1)<recentTail[0]?"PUT":"WAIT";
     const reversal=priorDirection==="CALL"&&tailDirection==="PUT"&&tickHigh-lastTick>=tick*2?"PUT":
       priorDirection==="PUT"&&tailDirection==="CALL"&&lastTick-tickLow>=tick*2?"CALL":"WAIT";
-    const priorHigh=Math.max(Number(a.high),Number(b.high)),priorLow=Math.min(Number(a.low),Number(b.low));
+    const priorHigh=Number(a.high),priorLow=Number(a.low);
     const breakout=Number(price)>priorHigh+tick||Number(price)>tickHigh+tick?"CALL":
       Number(price)<priorLow-tick||Number(price)<tickLow-tick?"PUT":"WAIT";
     const votes={trend,candlePressure,tickTrend,momentum,reversal,breakout};
