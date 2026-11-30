@@ -6,9 +6,18 @@
 <meta name="theme-color" content="#07111d">
 <title>Universal Broker Vision · Live Price</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+(()=>{const w=window.Telegram&&window.Telegram.WebApp;const inside=!!(w&&typeof w.initData==="string"&&w.initData.length>0);if(!inside)document.documentElement.classList.add("telegram-required");})();
+</script>
 <style>
 :root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#07111d;color:#f4f8ff}
 *{box-sizing:border-box}
+html.telegram-required body>main{display:none!important}
+#telegramGate{display:none;min-height:100vh;align-items:center;justify-content:center;padding:28px;text-align:center;color:#dceaff;font:700 15px/1.7 system-ui;background:radial-gradient(ellipse at 50% 0%,#173454,#07111d 75%)}
+html.telegram-required #telegramGate{display:flex}
+#telegramGate .gate-card{max-width:380px;border:1px solid #29465b;background:#102638;border-radius:18px;padding:24px;box-shadow:0 8px 28px #0005}
+#telegramGate .gate-title{font-size:18px;font-weight:950;margin-bottom:8px}
+#telegramGate .gate-copy{font-size:12px;font-weight:500;color:#9eb3c9}
 html,body{margin:0;min-height:100%;background:#07111d}
 body{padding:10px 11px calc(12px + env(safe-area-inset-bottom));background:radial-gradient(ellipse at 50% -10%,#173454 0,#0b1b2c 42%,#07111d 78%);font-variant-numeric:tabular-nums}
 main{width:100%;max-width:540px;margin:0 auto;display:grid;gap:10px}
@@ -65,6 +74,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
 </style>
 </head>
 <body>
+<div id="telegramGate"><div class="gate-card"><div class="gate-title">เปิดผ่าน Telegram เท่านั้น</div><div class="gate-copy">หน้านี้ปิดการใช้งานผ่าน Browser แล้ว กรุณาเปิด Universal Broker Vision จาก Telegram Mini App เดิมของคุณ</div></div></div>
 <main>
   <header class="top">
     <div><div class="brand">◈ UNIVERSAL BROKER VISION</div><div class="subtitle">LIVE PRICE · APK V1 ONLY · M1</div></div>
@@ -116,6 +126,8 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
 <script>
 (()=>{
  const tg=window.Telegram&&window.Telegram.WebApp;
+ const inTelegram=!!(tg&&typeof tg.initData==="string"&&tg.initData.length>0);
+ if(!inTelegram)return;
  if(tg){tg.ready();tg.expand();if(tg.setHeaderColor)tg.setHeaderColor("#07111d");if(tg.setBackgroundColor)tg.setBackgroundColor("#07111d");}
  const $=id=>document.getElementById(id);
  let soundOn=false,vibrateOn=true,audio=null,lastWatchCycle=null,lastOrderKey=null,lastState=null;
@@ -151,7 +163,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
  function setConnection(live){$("connection").classList.toggle("live",live);$("connectionText").textContent=live?"APK LIVE":"รอราคา APK";}
  function setLight(card,mode){card.className="light-card"+(mode?" "+mode:"");}
  function render(d){
-  const a=d.analysis||{},live=d.ok!==false&&Number.isFinite(Number(d.price))&&Number(d.price)>0&&Number.isFinite(Number(d.captureTime?Date.parse(d.captureTime):NaN));
+  const a=d.analysis||{},live=d.ok!==false&&d.priceFeed?.status==="LIVE"&&Number.isFinite(Number(d.price))&&Number(d.price)>0&&Number.isFinite(Date.parse(d.captureTime||""));
   setConnection(live);
   if(live){
    const precision=Number.isInteger(Number(d.pricePrecision))?Math.max(0,Math.min(10,Number(d.pricePrecision))):5;
@@ -171,8 +183,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   $("clockCaption").textContent=watch?"WATCH · เตรียมพร้อม ยังไม่วิเคราะห์":analyze?"กำลังประมวลผลราคาเพื่อแท่งถัดไป":"ระบบติดตามราคาแบบต่อเนื่อง";
   setLight($("watchCard"),watch?"watch-on":"");
   $("watchDesc").textContent=watch?"ไฟเหลืองติด · เฝ้าระวังแรงราคาและอาการกลับตัว":"เฝ้าระวังช่วง 6–10 วินาทีสุดท้าย · ยังไม่ส่ง Order";
-  const signal=a.signal||"WAIT",visible=!!a.signalVisible&&["CALL","PUT"].includes(signal)&&live;
-  const expiry=a.signalExpiresAt?Date.parse(a.signalExpiresAt):NaN;
+  const signal=a.signal||"WAIT",expiry=a.signalExpiresAt?Date.parse(a.signalExpiresAt):NaN,visible=!!a.signalVisible&&["CALL","PUT"].includes(signal)&&live&&Number.isFinite(expiry)&&expiry>Date.now();
   const remaining=visible&&Number.isFinite(expiry)?Math.max(0,Math.ceil((expiry-Date.now())/1000)):0;
   const mode=visible?(signal==="CALL"?"order-call":"order-put"):"";
   setLight($("orderCard"),mode);
