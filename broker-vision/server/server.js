@@ -213,7 +213,14 @@ app.post("/api/vision/enroll", (req,res)=>{
   res.status(201).json({ok:true,token,expiresAt:new Date(expiresAt).toISOString(),expiresInSeconds:DEVICE_TOKEN_TTL_MS/1000,reused:false});
 });
 app.get("/vision", (_req,res)=>res.redirect(302, "/miniapp"));
-app.get("/miniapp", (_req,res)=>{\n  // Telegram WebView can retain an older Mini App document; force a fresh UI on every open.\n  res.setHeader("Cache-Control","no-store, no-cache, max-age=0, must-revalidate");\n  res.setHeader("Pragma","no-cache");\n  res.setHeader("Expires","0");\n  res.setHeader("X-MiniApp-Version","apk-v1-adaptive-two-candle-2026-11-30");\n  res.sendFile(path.resolve("public/miniapp.html"));\n});
+app.get("/miniapp", (_req,res)=>{
+  // Telegram WebView can retain an older Mini App document; force a fresh UI on every open.
+  res.setHeader("Cache-Control","no-store, no-cache, max-age=0, must-revalidate");
+  res.setHeader("Pragma","no-cache");
+  res.setHeader("Expires","0");
+  res.setHeader("X-MiniApp-Version","apk-v1-adaptive-two-candle-2026-11-30");
+  res.sendFile(path.resolve("public/miniapp.html"));
+});
 app.get("/api/vision/chart-image", (_req,res)=>res.status(204).end());
 app.get("/api/vision/miniapp", (_req,res)=>{
   res.setHeader("Cache-Control","no-store, no-cache, max-age=0, must-revalidate");
