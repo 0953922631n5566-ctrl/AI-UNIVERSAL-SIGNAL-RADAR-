@@ -237,6 +237,7 @@ function buildMiniAppPayload(analysis = makeAnalysis(), compact = false) {
     captureLatencyMs,ocrLatencyMs:last?.ocrLatencyMs??null,
     symbol:last?.symbol||"UNKNOWN",timeframe:last?.timeframe||"UNKNOWN",
     price:last?.price??null,pricePrecision:last?.pricePrecision??null,
+    chartSource:"APK_V1_PRICE_TICKS",
     priceFeed:analysis.priceFeed||{status:"NO_DATA",source:"APK_V1_PRICE_ONLY"},
     analysis};
   if (!compact) payload.priceCandles=priceCandles.slice(-100);
