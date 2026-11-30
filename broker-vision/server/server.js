@@ -9,7 +9,7 @@ const app = express();
 const PORT = Number(process.env.PORT || 3000);
 const API_TOKEN = process.env.VISION_API_TOKEN || "";
 const MAX_FRAMES = 240;
-const frames = []; // APK1: live numeric price only
+const frames = []; // APK V1 numeric live price only
 const miniAppClients = new Set();
 let deviceClockOffsetMs = 0;
 const priceCandles = [];
@@ -120,14 +120,14 @@ function makeAnalysis() {
   if(!last)return {signal:"WAIT",signalVisible:false,phase:"WAITING",status:"NO_PRICE_FROM_APK1",
     reason:"ยังไม่มีราคาจริงจาก APK V1",mode:"IDLE",watchScreen:false,
     priceFeed:{status:"NO_DATA",source:"APK_V1_PRICE_ONLY"},source:"APK_V1_PRICE_ONLY",
-    visualCandleAnalysis:latestCandleAnalysis,candleFeed:{status:latestCandleAnalysis.status,source:"APK_V1_CANDLE_ROI_PIXELS"}};
+    marketAnalysis:{status:"INSUFFICIENT_DATA",source:"APK_PRICE_DERIVED_OHLC",signal:"WAIT"}};
   const priceAgeMs=Date.now()-Date.parse(last.receivedAt);
   if(!Number.isFinite(priceAgeMs)||priceAgeMs<0||priceAgeMs>10000)
     return {signal:"WAIT",signalVisible:false,phase:"WAITING",status:"STALE_PRICE",
       reason:"ราคาจาก APK V1 เก่าเกิน 10 วินาที จึงหยุดสัญญาณ",mode:"IDLE",watchScreen:false,
       ageMs:priceAgeMs,price:last.price,pricePrecision:last.pricePrecision,
       priceFeed:{status:"STALE",ageMs:priceAgeMs,source:"APK_V1_PRICE_ONLY"},source:"APK_V1_PRICE_ONLY",
-      visualCandleAnalysis:latestCandleAnalysis,candleFeed:{status:latestCandleAnalysis.status,source:"APK_V1_CANDLE_ROI_PIXELS"}};
+      marketAnalysis:{status:"INSUFFICIENT_DATA",source:"APK_PRICE_DERIVED_OHLC",signal:"WAIT"}};
   const price=Number(last.price);
   if(!Number.isFinite(price)||price<=0)
     return {signal:"WAIT",signalVisible:false,phase:"LIVE",status:"PRICE_UNREADABLE",
@@ -235,7 +235,7 @@ app.get("/miniapp", (_req,res)=>{
   res.setHeader("Cache-Control","no-store, no-cache, max-age=0, must-revalidate");
   res.setHeader("Pragma","no-cache");
   res.setHeader("Expires","0");
-  res.setHeader("X-MiniApp-Version","apk-v1-adaptive-two-candle-2026-11-30");
+  res.setHeader("X-MiniApp-Version","apk-v1-price-only-multi-analysis-2026-12-01");
   res.sendFile(path.resolve("public/miniapp.html"));
 });
 app.get("/api/vision/chart-image", (_req,res)=>res.status(204).end());
