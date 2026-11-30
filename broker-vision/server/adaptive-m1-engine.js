@@ -38,23 +38,19 @@ export class AdaptiveM1Engine {
     const bars=(Array.isArray(closedCandles)?closedCandles:[]).filter(c=>
       c&&[c.open,c.high,c.low,c.close].every(finite)&&
       Number(c.high)>=Math.max(Number(c.open),Number(c.close))&&
-      Number(c.low)<=Math.min(Number(c.open),Number(c.close))&&Number(c.high)>=Number(c.low)).slice(-2);
+      Number(c.low)<=Math.min(Number(c.open),Number(c.close))&&Number(c.high)>=Number(c.low)).slice(-1);
     const series=(Array.isArray(ticks)?ticks:[]).filter(v=>finite(v)&&Number(v)>0).map(Number);
     const digits=clamp(Math.round(Number(precision)||5),1,10),tick=10**(-digits);
-    if(bars.length<2||series.length<8||!finite(price))return {
-      order:"WAIT",candidate:"WAIT",status:"WAITING_FOR_STRONG_TICK_CONFIRMATION",
-      reason:"กำลังสะสมแท่ง M1 ปิดแล้ว 2 แท่งและ Tick สดอย่างน้อย 8 จุด",
-      sampleCount:series.length,historicalCandles:bars.length,requiredCandles:2,requiredTicks:8,
+    if(bars.length<1||series.length<5||!finite(price))return {
+      order:"WAIT",candidate:"WAIT",status:"WAITING_FOR_QUICK_CONFIRMATION",
+      reason:"กำลังสะสมแท่ง M1 ปิดแล้ว 1 แท่งและ Tick สดอย่างน้อย 5 จุด",
+      sampleCount:series.length,historicalCandles:bars.length,requiredCandles:1,requiredTicks:5,
       scoreCall:0,scorePut:0,confidence:0,votes:{}};
-    const [a,b]=bars;
-    const bodyA=(Number(a.close)-Number(a.open))/Math.max(Number(a.high)-Number(a.low),tick);
-    const bodyB=(Number(b.close)-Number(b.open))/Math.max(Number(b.high)-Number(b.low),tick);
-    const bodyTrend=bodyA*0.4+bodyB*0.6;
-    const trend=bodyTrend>0.18?"CALL":bodyTrend< -0.18?"PUT":"WAIT";
-    const closeA=(Number(a.close)-Number(a.low))/Math.max(Number(a.high)-Number(a.low),tick);
-    const closeB=(Number(b.close)-Number(b.low))/Math.max(Number(b.high)-Number(b.low),tick);
-    const closePressure=(closeA+closeB)/2;
-    const candlePressure=closePressure>=0.70?"CALL":closePressure<=0.30?"PUT":"WAIT";
+    const [a]=bars;
+    const bodyTrend=(Number(a.close)-Number(a.open))/Math.max(Number(a.high)-Number(a.low),tick);
+    const trend=bodyTrend>0?"CALL":bodyTrend<0?"PUT":"WAIT";
+    const closePressure=(Number(a.close)-Number(a.low))/Math.max(Number(a.high)-Number(a.low),tick);
+    const candlePressure=closePressure>=0.60?"CALL":closePressure<=0.40?"PUT":"WAIT";
 
     // Use the complete current-candle APK tick stream, but demand sustained directional movement.
     const firstTick=series[0],lastTick=series.at(-1),momentumMove=lastTick-firstTick;
@@ -65,10 +61,10 @@ export class AdaptiveM1Engine {
     const netDirection=momentumMove>0?"CALL":momentumMove<0?"PUT":"WAIT";
     const pathLength=steps.reduce((sum,value)=>sum+Math.abs(value),0);
     const pathEfficiency=pathLength?Math.abs(momentumMove)/pathLength:0;
-    const tickTrend=Math.abs(momentumMove)>=tick*3&&directionalConsistency>=0.70?netDirection:"WAIT";
+    const tickTrend=Math.abs(momentumMove)>=tick*1.5&&directionalConsistency>=0.60?netDirection:"WAIT";
     const momentum=tickTrend;
-    const tail=steps.slice(-3);
-    const tailAligned=tail.length===3&&tail.every(v=>netDirection==="CALL"?v>0:netDirection==="PUT"?v<0:false);
+    const tail=steps.slice(-2);
+    const tailAligned=tail.length===2&&tail.every(v=>netDirection==="CALL"?v>0:netDirection==="PUT"?v<0:false);
     const tickHigh=Math.max(...series.slice(0,-1)),tickLow=Math.min(...series.slice(0,-1));
     const recentTail=series.slice(-3),earlier=series.slice(0,-3);
     const priorDirection=earlier.length>=2?(earlier.at(-1)>earlier[0]?"CALL":earlier.at(-1)<earlier[0]?"PUT":"WAIT"):"WAIT";
@@ -88,12 +84,12 @@ export class AdaptiveM1Engine {
     const alignedHistory=weightedSide!=="WAIT"&&(trend===weightedSide||candlePressure===weightedSide);
     const opposingReversal=reversal!== "WAIT"&&reversal!==weightedSide;
     const strongTicks=tickTrend===weightedSide&&momentum===weightedSide&&tailAligned&&
-      directionalConsistency>=0.70&&pathEfficiency>=0.55&&Math.abs(momentumMove)>=tick*3;
+      directionalConsistency>=0.60&&pathEfficiency>=0.35&&Math.abs(momentumMove)>=tick*1.5;
     let guardCode=null,guardReason=null;
-    if(!strongTicks){guardCode="MOMENTUM_NOT_SUSTAINED";guardReason="แรงราคา Tick ยังไม่ต่อเนื่องพอ — รอให้เคลื่อนที่ทิศเดียวกันและยืนยัน 3 Tick ล่าสุด";}
+    if(!strongTicks){guardCode="MOMENTUM_NOT_SUSTAINED";guardReason="แรงราคา Tick ยังไม่ต่อเนื่องพอ — รอให้ยืนยัน 2 Tick ล่าสุด";}
     else if(!alignedHistory){guardCode="HISTORICAL_TREND_NOT_ALIGNED";guardReason="แท่ง M1 ปิดแล้วยังไม่สนับสนุนทิศทางเดียวกับแรงราคา — WAIT";}
     else if(opposingReversal){guardCode="REVERSAL_AGAINST_SIGNAL";guardReason="พบรูปแบบกลับทิศใน Tick ล่าสุด — งดเข้าเพื่อหลีกเลี่ยงการไล่ราคาก่อนกลับตัว";}
-    else if(active<3||confidence<0.70||margin<0.90){guardCode="INSUFFICIENT_CONSENSUS";guardReason="คะแนนและจำนวนตัวชี้วัดที่เห็นตรงกันยังไม่สูงพอ — WAIT";}
+    else if(active<2||confidence<0.60||margin<0.45){guardCode="INSUFFICIENT_CONSENSUS";guardReason="คะแนนยืนยันยังไม่พอ — WAIT";}
     const candidate=guardCode? "WAIT":weightedSide;
     const accuracy=s.samples?Number((s.wins/s.samples*100).toFixed(1)):null;
     const reason=candidate==="CALL"?"แรงซื้อ Tick ต่อเนื่อง 3 จุดขึ้นไปและแท่งย้อนหลังสนับสนุน · CALL แท่งถัดไป":
@@ -103,15 +99,15 @@ export class AdaptiveM1Engine {
       status:guardCode?"MOMENTUM_CONFIRMATION_WAIT": "ADAPTIVE_CONFIRMED_ORDER",
       guarded:Boolean(guardCode),guardCode,guardReason,
       scoreCall:Number(scoreCall.toFixed(3)),scorePut:Number(scorePut.toFixed(3)),
-      availableIndicators:active,requiredScore:3,confidence:Number((confidence*100).toFixed(1)),
-      sampleCount:series.length,historicalCandles:2,
+      availableIndicators:active,requiredScore:2,confidence:Number((confidence*100).toFixed(1)),
+      sampleCount:series.length,historicalCandles:1,
       tickAnalysis:{totalTicks:series.length,upTicks:up,downTicks:down,
         directionalConsistency:Number((directionalConsistency*100).toFixed(1)),
         pathEfficiency:Number(pathEfficiency.toFixed(3)),tailAligned,tickHigh,tickLow},
       votes,weights:{...s.weights},learning:{samples:s.samples,wins:s.wins,losses:s.losses,neutral:s.neutral,accuracy},
       indicators:{bodyTrend:Number(bodyTrend.toFixed(3)),closePressure:Number(closePressure.toFixed(3)),
         momentum:Number(momentumMove.toFixed(digits)),priorHigh,priorLow},
-      source:"APK_V1_FULL_M1_TICK_STREAM_PLUS_TWO_CLOSED_CANDLES",
+      source:"APK_V1_QUICK_M1_CONFIRMATION_ONE_CLOSED_CANDLE",
       tickInput:"ALL_VALID_TICKS_IN_CURRENT_M1",target:"NEXT_M1_CANDLE"};
   }
   snapshot(symbol){const s=this.state(symbol);return {samples:s.samples,wins:s.wins,losses:s.losses,
