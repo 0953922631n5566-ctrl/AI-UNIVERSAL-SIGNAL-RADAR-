@@ -417,6 +417,11 @@ export function isWithinM1PreEntryWindow(secondsToNextCandle, windowSeconds = 10
     Number(secondsToNextCandle) <= Number(windowSeconds);
 }
 
+/** Legacy manual-entry helper retained for existing strategy callers/tests. */
+export function isWithinM1EarlyEntryWindow(elapsedSeconds) {
+  return finite(elapsedSeconds) && Number(elapsedSeconds) >= 0 && Number(elapsedSeconds) <= 25;
+}
+
 /** Multi-indicator M1 decision engine. Every input is derived from APK V1 price ticks. */
 export function evaluateM1TickDirection({ open, ticks, candles = [], precision = 5 }) {
   const series=(Array.isArray(ticks)?ticks:[]).filter(value=>finite(value)&&Number(value)>0).map(Number);
