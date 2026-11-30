@@ -10,8 +10,8 @@ const PORT = Number(process.env.PORT || 3000);
 const API_TOKEN = process.env.VISION_API_TOKEN || "";
 const MAX_FRAMES = 240;
 const frames = []; // APK V1 numeric live price only
+let lastAcceptedDeviceTime = 0;
 const miniAppClients = new Set();
-let deviceClockOffsetMs = 0;
 const priceCandles = [];
 let lastPriceScale = null;
 const enrollAttempts = new Map();
@@ -86,7 +86,8 @@ function processOrderTick(frame) {
   const candle=priceCandles.at(-1);
   if(!candle||!finite(frame.price)||!finite(frame.deviceTime))return;
   const symbol=frame.symbol||"UNKNOWN";
-  const nowMs=Date.parse(frame.receivedAt);
+  // All M1 timing and learning settlement use the phone's captured wall-clock timestamp.
+  const nowMs=Number(frame.deviceTime);
   adaptiveEngine.observeTick(symbol,Number(frame.price),nowMs,frame.pricePrecision??5);
   const cycle=getM1CycleWindow(Number(frame.deviceTime));
   const closedCandles=priceCandles.filter(item=>item.closed).slice(-2);
@@ -95,16 +96,18 @@ function processOrderTick(frame) {
     price:Number(frame.price),precision:frame.pricePrecision??candle.pricePrecision??5});
   latestEvaluations.set(symbol,{...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,
     remainingSeconds:cycle.secondsToNextCandle});
-  // Publish an actionable CALL/PUT only inside the final 5 seconds of this M1 candle.
-  // Earlier ticks may be evaluated, but they must never trigger an order alert.
-  if(cycle.secondsToNextCandle>5||cycle.secondsToNextCandle<1)return;
+  // Trigger as soon as the adaptive criteria pass; the signal targets the NEXT M1 candle.
+  // Keep the lamp on through the first 30 seconds of that next candle, then switch it off.
   if(!["CALL","PUT"].includes(evaluated.order))return;
   candle.signalSentInThisCandle=true;
   adaptiveEngine.registerSignal({symbol,order:evaluated.order,price:Number(frame.price),nowMs,
     votes:evaluated.votes,precision:frame.pricePrecision??5});
+  const msUntilNextCandle=(cycle.cycleId+1)*60000-Number(frame.deviceTime);
+  const expiresAtMs=nowMs+Math.max(0,msUntilNextCandle)+30000;
   heldSignals.set(symbol,{symbol,color:evaluated.color,order:evaluated.order,
     colorLabel:evaluated.label,reason:evaluated.reason,analysis:evaluated,triggeredPrice:Number(frame.price),
-    candleOpen:candle.open,triggeredAtMs:nowMs,expiresAtMs:nowMs+30000,cycleId:cycle.cycleId});
+    candleOpen:candle.open,triggeredAtMs:nowMs,expiresAtMs,cycleId:cycle.cycleId,
+    targetCandleId:cycle.cycleId+1});
 }
 function getHeldSignal(symbol,nowMs) {
   const current=heldSignals.get(symbol);
@@ -131,8 +134,9 @@ function makeAnalysis() {
       reason:"APK V1 ยังส่งค่าราคาเป็นตัวเลขที่ใช้วิเคราะห์ไม่ได้ · WAIT",
       mode:"IDLE",watchScreen:false,priceFeed:{status:"UNREADABLE",source:"APK_V1_PRICE_ONLY"},
       price:null,source:"APK_V1_PRICE_ONLY",marketAnalysis:{status:"INSUFFICIENT_DATA",source:"APK_PRICE_DERIVED_OHLC",signal:"WAIT"}};
-  const nowMs=Date.now();
-  const cycle=getM1CycleWindow(nowMs-deviceClockOffsetMs);
+  // The APK timestamp is the single source of truth for M1 boundaries and ORDER expiry.
+  const nowMs=Number(last.deviceTime);
+  const cycle=getM1CycleWindow(nowMs);
   const alertPhase=getM1AlertPhase(cycle.secondsToNextCandle);
   const watchScreen=alertPhase==="WATCH";
   const historyReady=priceCandles.filter(item=>item.closed).length>=2;
@@ -142,7 +146,7 @@ function makeAnalysis() {
   const signal=held?.order||"WAIT";
   const signalVisible=!!held;
   const reason=held
-    ?`สัญญาณ ORDER: ${held.colorLabel} (${held.order}) — ค้างอีก ${held.remainingHoldSec} วินาที · ${held.reason}`
+    ?`สัญญาณ ORDER: ${held.colorLabel} (${held.order}) — ค้างถึงวินาทีที่ 30 ของแท่งใหม่ อีก ${held.remainingHoldSec} วินาที · ${held.reason}`
     :activeEvaluation?.status==="WAITING_FOR_TWO_CLOSED_M1_CANDLES"?activeEvaluation.reason
      :watchScreen?`เฝ้าระวังหน้าจอ — เหลือเวลาท้ายแท่ง ${cycle.secondsToNextCandle} วินาที`
      :activeEvaluation?.guarded?`กำลังกันสัญญาณกลับตัว · ${activeEvaluation.guardReason}`
@@ -152,7 +156,7 @@ function makeAnalysis() {
   const candle=priceCandles.at(-1);
   const activeCandle=candle&&candle.epoch===cycle.cycleId*60000?candle:null;
   const marketAnalysis=analyzePriceHistory(priceCandles,price);
-  const prediction={signal:held?.order||"WAIT",status:held?"APK_V1_M1_MULTI_INDICATOR_ORDER_SIGNAL":activeEvaluation?.status||"WAITING_FOR_FINAL_5_SECOND_TICK",
+  const prediction={signal:held?.order||"WAIT",status:held?"APK_V1_M1_MULTI_INDICATOR_ORDER_SIGNAL":activeEvaluation?.status||"WAITING_FOR_ADAPTIVE_CONFIRMATION",
     reason,source:"APK_V1_PRICE_DERIVED_M1",target:"NEXT_M1_CANDLE",
     ...(held?.analysis||activeEvaluation||{}),
     open:activeCandle?.open??null,high:activeCandle?.high??null,low:activeCandle?.low??null,
@@ -181,18 +185,20 @@ function makeAnalysis() {
     nextCandlePrediction:prediction,ema5:held?.analysis?.indicators?.ema5??null,priceCandles:priceCandles.slice(-100),
     chartSource:"APK_V1_PRICE_TICKS",
     currentCandleOpen:activeCandle?.open??null,
+    clockSource:"PHONE_SYSTEM_CLOCK",phoneTime:new Date(nowMs).toISOString(),
     priceFeed:{status:"LIVE",ageMs:Math.round(priceAgeMs),deviceTime:last.deviceTime??null,
-      source:"APK_V1_PRICE_ONLY",price},
+      clockSource:"PHONE_SYSTEM_CLOCK",source:"APK_V1_PRICE_ONLY",price},
+
     signalConditions:{readablePrice:true,entryWindowOpen:historyReady,
       watchScreen,target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
       price,strategy:"APK_V1_FULL_M1_TICK_STREAM_PLUS_TWO_CLOSED_CANDLES",
       source:"APK_V1_PRICE_ONLY",passed:signalVisible},
     reason,analyzedAt:new Date().toISOString(),
-    note:"สูตร Full-Tick M1: ใช้ Tick ทุกจุดที่ APK ส่งเข้ามาในแท่งปัจจุบันร่วมกับแท่ง M1 ที่ปิดแล้ว 2 แท่ง; วิเคราะห์ Tick Trend, Momentum จากทั้งแท่ง, Reversal, Breakout และแรงกดดันของแท่ง; ORDER ค้าง 30s"
+    note:"สูตร Full-Tick M1: ใช้ Tick ทุกจุดที่ APK ส่งเข้ามาในแท่งปัจจุบันร่วมกับแท่ง M1 ที่ปิดแล้ว 2 แท่ง; เมื่อคะแนนผ่านจะส่ง ORDER ทันทีสำหรับแท่งถัดไป และไฟค้างจนแท่งใหม่ครบ 30 วินาที"
   };
 }
 
-app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.6.0-price-only-multi-analysis",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
+app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.7.0-phone-clock-order-30s",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});
@@ -227,19 +233,17 @@ app.get("/miniapp", (_req,res)=>{
   res.setHeader("Cache-Control","no-store, no-cache, max-age=0, must-revalidate");
   res.setHeader("Pragma","no-cache");
   res.setHeader("Expires","0");
-  res.setHeader("X-MiniApp-Version","apk-v1-price-only-multi-analysis-2026-12-01");
+  res.setHeader("X-MiniApp-Version","apk-v1-phone-clock-order-30s-2026-11-30");
   res.sendFile(path.resolve("public/miniapp.html"));
 });
 app.get("/api/vision/chart-image", (_req,res)=>res.status(204).end());
 function buildMiniAppPayload(analysis = makeAnalysis(), compact = false) {
   const last=frames.at(-1);
-  const receivedAtMs=last?Date.parse(last.receivedAt):NaN;
-  const rawCaptureLatencyMs=last&&finite(last.deviceTime)?receivedAtMs-Number(last.deviceTime):NaN;
-  const captureLatencyMs=Number.isFinite(rawCaptureLatencyMs)&&rawCaptureLatencyMs>=0&&rawCaptureLatencyMs<=10000?Math.round(rawCaptureLatencyMs):null;
   const payload={ok:true,receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,
     lastFrameAt:last?.receivedAt||null,
     captureTime:last&&finite(last.deviceTime)?new Date(Number(last.deviceTime)).toISOString():null,
-    captureLatencyMs,ocrLatencyMs:last?.ocrLatencyMs??null,
+    clockSource:"PHONE_SYSTEM_CLOCK",phoneTime:last&&finite(last.deviceTime)?new Date(Number(last.deviceTime)).toISOString():null,
+    ocrLatencyMs:last?.ocrLatencyMs??null,
     symbol:last?.symbol||"UNKNOWN",timeframe:last?.timeframe||"UNKNOWN",
     price:last?.price??null,pricePrecision:last?.pricePrecision??null,
     chartSource:"APK_V1_PRICE_TICKS",
@@ -291,9 +295,13 @@ app.post("/api/vision/candle-frame", auth, (_req,res)=>res.status(410).json({ok:
 app.post("/api/vision/frame", auth, (req,res)=>{
   const b=req.body||{};
   const deviceTime=finite(b.deviceTime)?Number(b.deviceTime):NaN;
-  const deviceAge=Date.now()-deviceTime;
-  if(!Number.isFinite(deviceAge)||deviceAge < -3000||deviceAge > 10000)
-    return res.status(409).json({ok:false,error:"Stale or future APK V1 capture rejected"});
+  // Do not compare the phone clock with Render's clock: broker alignment is based on
+  // the handset wall clock. Freshness is checked separately from server receive time.
+  if(!Number.isFinite(deviceTime)||deviceTime<=0)
+    return res.status(400).json({ok:false,error:"A valid phone deviceTime is required"});
+  // Reject out-of-order captures using the phone clock itself, not Render clock skew.
+  if(deviceTime<lastAcceptedDeviceTime)
+    return res.status(409).json({ok:false,error:"Out-of-order phone capture rejected"});
   const precision=finite(b.pricePrecision)?clamp(Math.round(Number(b.pricePrecision)),0,10):
     (String(b.price??"").split(".")[1]||"").length;
   const price=finite(b.price)&&Number(b.price)>0&&precision>=1?Number(b.price):null;
@@ -302,14 +310,14 @@ app.post("/api/vision/frame", auth, (req,res)=>{
   const symbol=pairMatch?pairMatch[1]+"/"+pairMatch[2]+(rawSymbol.endsWith("(OTC)")?"(OTC)":""):"UNKNOWN";
   const rawTimeframe=String(b.timeframe||"").toUpperCase().trim();
   const timeframeMatch=rawTimeframe.match(/^([1-9]\d?)(S|M|H|D)$/);
-  const frame={id:randomUUID(),receivedAt:new Date().toISOString(),deviceTime,
+  const frame={id:randomUUID(),receivedAt:new Date().toISOString(),deviceTime,clockSource:"PHONE_SYSTEM_CLOCK",
     ocrLatencyMs:finite(b.ocrLatencyMs)?clamp(Math.round(Number(b.ocrLatencyMs)),0,30000):null,
     symbol,timeframe:timeframeMatch?timeframeMatch[1]+timeframeMatch[2]:"UNKNOWN",
     price,pricePrecision:price===null?null:precision,
     priceReadStatus:price===null?"NO_APK_V1_PRICE":"PRICE_OK_APK_V1_DIRECT",
     source:"APK_V1_PRICE_ONLY"};
+  lastAcceptedDeviceTime=deviceTime;
   frames.push(frame);if(frames.length>MAX_FRAMES)frames.splice(0,frames.length-MAX_FRAMES);
-  deviceClockOffsetMs=Date.parse(frame.receivedAt)-deviceTime;
   updatePriceCandle(frame);
   processOrderTick(frame);
   const analysis=makeAnalysis();

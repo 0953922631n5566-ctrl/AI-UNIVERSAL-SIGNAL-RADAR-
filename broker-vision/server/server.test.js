@@ -74,7 +74,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   }
   assert.equal(ready,true,`API should start; child output: ${childOutput}`);
   const health=await (await fetch(base+"/health")).json();
-  assert.equal(health.version,"0.6.0-price-only-multi-analysis");
+  assert.equal(health.version,"0.7.0-phone-clock-order-30s");
   assert.equal(health.receivedCandleFrames,0);
 
   assert.equal((await fetch(base+"/api/vision/status")).status,401);
@@ -87,7 +87,8 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(typeof enrolled.token,"string");
 
   const prices=[1.12000,1.12003,1.12006,1.12009];
-  const captureTime=Date.now();
+  // Simulate a handset clock one hour behind Render; it must remain the M1 time source.
+  const captureTime=Date.now()-60*60*1000;
   let lastResponse;
   for(const price of prices){
     const deviceTime=Date.now();
@@ -110,6 +111,8 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(accepted.imageReceived,false);
   assert.equal(accepted.analysis.price,prices.at(-1));
   assert.equal(accepted.analysis.priceFeed.source,"APK_V1_PRICE_ONLY");
+  assert.equal(accepted.analysis.clockSource,"PHONE_SYSTEM_CLOCK");
+  assert.equal(accepted.analysis.priceFeed.clockSource,"PHONE_SYSTEM_CLOCK");
   assert.equal(accepted.analysis.nextCandlePrediction.source,"APK_V1_PRICE_DERIVED_M1");
   assert.equal(accepted.analysis.scalper.signal,"WAIT");
   assert.ok(["WAITING_FOR_TWO_CLOSED_M1_CANDLES","ADAPTIVE_CONFIRMATION_WAIT"].includes(accepted.analysis.scalper.status),`unexpected WAIT status for current M1 phase: ${accepted.analysis.scalper.status}`);
@@ -122,6 +125,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   const mini=await (await fetch(base+"/api/vision/miniapp")).json();
   assert.equal(mini.price,prices.at(-1));
   assert.equal(mini.chartSource,"APK_V1_PRICE_TICKS");
+  assert.equal(mini.clockSource,"PHONE_SYSTEM_CLOCK");
   assert.equal(mini.receivedCandleFrames,0);
   assert.equal(mini.candleAnalysis,undefined);
   assert.equal(mini.analysis.marketAnalysis.source,"APK_PRICE_DERIVED_OHLC");

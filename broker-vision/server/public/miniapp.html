@@ -78,7 +78,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
 <div id="telegramGate"><div class="gate-card"><div class="gate-title">เปิดผ่าน Telegram เท่านั้น</div><div class="gate-copy">หน้านี้ปิดการใช้งานผ่าน Browser แล้ว กรุณาเปิด Universal Broker Vision จาก Telegram Mini App เดิมของคุณ</div></div></div>
 <main>
   <header class="top">
-    <div><div class="brand">◈ UNIVERSAL BROKER VISION</div><div class="subtitle">LIVE PRICE · APK V1 ONLY · M1</div></div>
+    <div><div class="brand">◈ UNIVERSAL BROKER VISION</div><div class="subtitle">LIVE PRICE · PHONE CLOCK ONLY · APK V1 · M1</div></div>
     <div id="connection" class="connection"><i class="led"></i><span id="connectionText">รอราคา</span></div>
   </header>
 
@@ -93,7 +93,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   </section>
 
   <section class="panel clock-panel">
-    <div class="clock-label">เวลาถึงแท่ง M1 ถัดไป</div>
+    <div class="clock-label">เวลามือถือถึงแท่ง M1 ถัดไป</div>
     <div id="clock" class="clock">—:—</div>
     <div id="clockCaption" class="clock-caption">รอเวลาจากรอบ M1</div>
   </section>
@@ -124,7 +124,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
     <div id="updated" class="feed">ยังไม่มีข้อมูล<br>จาก APK</div>
   </section>
 
-  <section id="reason" class="panel reason"><strong>สถานะระบบ:</strong> APK V1 → ราคา tick → WATCH 10–6s → CALL/PUT 5–1s → ค้าง 30s</section>
+  <section id="reason" class="panel reason"><strong>สถานะระบบ:</strong> APK V1 → ราคา tick → นับแท่งด้วยเวลามือถือ → ORDER ทันทีเมื่อผ่านเกณฑ์ → ดับเมื่อแท่งใหม่ครบ 30s</section>
 </main>
 <script>
 (()=>{
@@ -134,7 +134,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
  if(tg){tg.ready();tg.expand();if(tg.setHeaderColor)tg.setHeaderColor("#07111d");if(tg.setBackgroundColor)tg.setBackgroundColor("#07111d");}
  const $=id=>document.getElementById(id);
  let soundOn=false,vibrateOn=true,audio=null,lastWatchCycle=null,lastOrderKey=null,lastState=null;
- let latestExpiry=null;
+ let latestExpiry=null,lastPayload=null;
  const fmtTime=seconds=>String(Math.max(0,seconds)).padStart(2,"0")+"s";
  function ensureAudio(){if(!audio){const Ctx=window.AudioContext||window.webkitAudioContext;if(Ctx)audio=new Ctx();}if(audio&&audio.state==="suspended")audio.resume();return audio;}
  function tone(freq,duration,delay,gain){
@@ -166,6 +166,11 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
  function setConnection(live){$("connection").classList.toggle("live",live);$("connectionText").textContent=live?"APK LIVE":"รอราคา APK";}
  function setLight(card,mode){card.className="light-card"+(mode?" "+mode:"");}
  function render(d){
+  lastPayload=d;
+  const phoneNow=Date.now();
+  const phoneElapsedMs=((phoneNow%60000)+60000)%60000;
+  const phoneSecondsToNext=Math.max(0,Math.ceil((60000-phoneElapsedMs)/1000));
+  const phoneCycleId=Math.floor(phoneNow/60000);
   const a=d.analysis||{},live=d.ok!==false&&d.priceFeed?.status==="LIVE"&&Number.isFinite(Number(d.price))&&Number(d.price)>0&&Number.isFinite(Date.parse(d.captureTime||""));
   const m=a.marketAnalysis||{};
   $("analysisState").textContent=m.status==="READY"?"วิเคราะห์แล้ว · "+(m.bars||0)+" แท่ง":m.status==="WARMUP"?"กำลังสะสมราคา":"รอข้อมูล";
@@ -183,25 +188,26 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
    $("price").textContent=Number(d.price).toFixed(precision);
    $("priceState").textContent="รับราคาจริงแล้ว";
    $("priceState").style.color="#72edb5";
-   const captureMs=Number(d.captureLatencyMs),uiAgeMs=Date.now()-Date.parse(d.lastFrameAt||"");$("latency").textContent="APK→API "+(Number.isFinite(captureMs)?Math.round(captureMs)+"ms":"—")+" · ถึงจอ "+(Number.isFinite(uiAgeMs)&&uiAgeMs>=0?Math.round(uiAgeMs)+"ms":"—");
+   const ocrMs=Number(d.ocrLatencyMs),uiAgeMs=Date.now()-Date.parse(d.lastFrameAt||"");$("latency").textContent="OCR "+(Number.isFinite(ocrMs)?Math.round(ocrMs)+"ms":"—")+" · API age "+(Number.isFinite(uiAgeMs)&&uiAgeMs>=0?Math.round(uiAgeMs)+"ms":"—");
    const tickInfo=a.scalper?.tickAnalysis||a.nextCandlePrediction?.tickAnalysis||{};$("tickCount").textContent="TICK · "+(Number(tickInfo.totalTicks)||Number(a.scalper?.sampleCount)||0)+" / 60";
    const learn=d.learning||a.learning||{};const learnText=learn.accuracy!==null&&learn.accuracy!==undefined&&Number.isFinite(Number(learn.accuracy))?`เรียนรู้ ${learn.samples||0} ครั้ง · แม่น ${learn.accuracy}%`:`กำลังเริ่มเรียนรู้`;$("updated").textContent="รับล่าสุด "+new Date(d.lastFrameAt||d.captureTime).toLocaleTimeString("th-TH")+"\\n"+learnText;
   }else{
    $("price").textContent="—";$("priceState").textContent="ไม่มีราคาสด";$("priceState").style.color="#ff8a99";
    $("latency").textContent="ดีเลย์ —";$("updated").textContent="รอข้อมูลจาก APK";
   }
-  const secs=Number.isFinite(Number(a.secondsToNextCandle))?Math.max(0,Number(a.secondsToNextCandle)):null;
+  // The Telegram WebView runs on the same handset: use its wall clock for the visible M1 timer.
+  const secs=live?phoneSecondsToNext:null;
   $("clock").textContent=secs===null?"—:—":fmtTime(secs);
-  const watch=a.alertPhase==="WATCH"&&live,analyze=a.alertPhase==="ANALYZE"&&live;
+  const watch=secs!==null&&secs<=10&&secs>=6,analyze=secs!==null&&secs<=5&&secs>=1;
   $("clock").className="clock"+(watch?" watch":analyze?" analyze":"");
-  $("clockCaption").textContent=watch?"WATCH · เตรียมพร้อม ยังไม่วิเคราะห์":analyze?"กำลังประมวลผลราคาเพื่อแท่งถัดไป":"ระบบติดตามราคาแบบต่อเนื่อง";
+  $("clockCaption").textContent=watch?"WATCH · เตรียมพร้อม ยังไม่วิเคราะห์":analyze?"กำลังประมวลผลราคาเพื่อแท่งถัดไป":"PHONE CLOCK · "+new Date(phoneNow).toLocaleTimeString("th-TH");
   setLight($("watchCard"),watch?"watch-on":"");
   $("watchDesc").textContent=watch?"ไฟเหลือง + เสียงเตือน · เฝ้าระวังเท่านั้น":"เฝ้าระวัง 10–6 วินาทีสุดท้าย · ยังไม่ใช่สัญญาณเข้า";
   const signal=a.signal||"WAIT",expiry=a.signalExpiresAt?Date.parse(a.signalExpiresAt):NaN,visible=!!a.signalVisible&&["CALL","PUT"].includes(signal)&&live&&Number.isFinite(expiry)&&expiry>Date.now();
   const remaining=visible&&Number.isFinite(expiry)?Math.max(0,Math.ceil((expiry-Date.now())/1000)):0;
   const mode=visible?(signal==="CALL"?"order-call":"order-put"):"";
   setLight($("orderCard"),mode);
-  $("orderDesc").textContent=visible?(signal==="CALL"?"ไฟเขียวติด · CALL":"ไฟแดงติด · PUT"):(a.alertPhase==="ANALYZE"&&a.guarded?"กำลังกันกลับตัว · รอความชัดเจน":a.alertPhase==="ANALYZE"?"รอ Tick ยืนยันใน 5 วินาทีสุดท้าย":"รอประเมินทิศทาง");
+  $("orderDesc").textContent=visible?(signal==="CALL"?"ไฟเขียวติด · CALL":"ไฟแดงติด · PUT"):(a.guarded?"กำลังกันกลับตัว · รอความชัดเจน":"ประเมินทุก Tick · รอคะแนนผ่านเกณฑ์");
   $("signal").textContent=visible?signal:"WAIT";
   $("signal").className="order-signal"+(visible?(signal==="CALL"?" call":" put"):"");
   $("orderPanel").className="panel order-panel"+(visible&&signal==="PUT"?" put":"");
@@ -209,7 +215,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   $("progressBar").style.width=visible?(Math.min(100,remaining/30*100)+"%"):"0%";
   latestExpiry=visible?expiry:null;
   $("signalExpires").textContent=latestExpiry||"";
-  if(watch&&a.cycleId!==lastWatchCycle){playWatch();vibrate([100,70,100],"warning");lastWatchCycle=a.cycleId;}
+  if(watch&&phoneCycleId!==lastWatchCycle){playWatch();vibrate([100,70,100],"warning");lastWatchCycle=phoneCycleId;}
   const orderKey=visible?(String(a.signalTriggeredAt||a.signalCycleId||a.cycleId)+":"+signal):null;
   if(orderKey&&orderKey!==lastOrderKey){playOrder(signal);vibrate([180,80,180,80,320],signal==="CALL"?"success":"warning");lastOrderKey=orderKey;}
   if(!visible&&lastState==="ORDER")lastOrderKey=null;
@@ -249,6 +255,8 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   };
  }
  connectLiveStream();
+ // Refresh the countdown against the phone clock between APK frames; stop exactly at expiry.
+ setInterval(()=>{if(lastPayload)render(lastPayload);},100);
 
 })();
 </script>
