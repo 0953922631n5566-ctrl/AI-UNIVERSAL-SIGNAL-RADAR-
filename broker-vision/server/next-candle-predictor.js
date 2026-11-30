@@ -423,10 +423,14 @@ export function evaluateM1TickDirection({ open, ticks, candles = [], precision =
   const tickSize=10**(-digits);
   const empty={color:"OFF",order:"WAIT",label:"รอข้อมูล",scoreCall:0,scorePut:0,availableIndicators:0,
     status:"PRICE_HISTORY_INSUFFICIENT",guarded:false,guardCode:"INSUFFICIENT_HISTORY"};
-  if(!finite(open)||Number(open)<=0||series.length<3||valid.length<3)
-    return {...empty,reason:"ต้องมีข้อมูลราคา APK V1 อย่างน้อย 3 แท่ง M1 และ 3 tick ก่อนประเมิน",sampleCount:series.length};
+  // Start from the current APK tick stream; do not require three full M1 candles
+  // after a server restart. A minimum of eight live ticks gives seven observed moves.
+  if(!finite(open)||Number(open)<=0||series.length<8||valid.length<1)
+    return {...empty,reason:"กำลังสะสม Tick สดจาก APK V1 อย่างน้อย 8 จุดเพื่อเริ่มประเมิน",sampleCount:series.length,
+      candleCount:valid.length,requiredTicks:8};
   const price=series.at(-1),openPrice=Number(open);
-  const closes=valid.map(c=>Number(c.close));closes[closes.length-1]=price;
+  // EMA/MACD/RSI/BB are derived from APK numeric ticks, not external candles or screenshots.
+  const closes=series.slice(-60);
   const ema5=calculateWarmupEma(closes,5),ema13=calculateWarmupEma(closes,13);
   const emaDirection=ema5>ema13&&price>=ema5?"CALL":ema5<ema13&&price<=ema5?"PUT":"WAIT";
   const macdValues=[];
@@ -470,7 +474,8 @@ export function evaluateM1TickDirection({ open, ticks, candles = [], precision =
   if(!guardCode&&candidate==="CALL"){
     const pullback=Math.max(0,high-price);
     const sellPressure=last4.length>=3&&last4.slice(1).filter((v,i)=>v<last4[i]).length>=2;
-    if(pullback>=tickSize*2&&(sellPressure||price<high-tickSize)){
+    const lastTwoFalling=last4.length>=3&&last4.at(-1)<last4.at(-2)&&last4.at(-2)<=last4.at(-3);
+    if(pullback>=tickSize*2&&(sellPressure||lastTwoFalling)){
       guardCode="CALL_PULLBACK_FROM_HIGH";guardReason="พบแรงย่อลงจาก High/แรงขายใน Tick ท้ายแท่ง — รอราคาฟื้นและยืนเหนือแนวบวกก่อน";
     }else if(price<openPrice-tickSize){
       guardCode="CALL_BELOW_OPEN";guardReason="ราคา CALL ยังต่ำกว่าราคาเปิดแท่งอย่างมีนัยสำคัญ — รอให้กลับมายืนเหนือ Open";
@@ -480,7 +485,8 @@ export function evaluateM1TickDirection({ open, ticks, candles = [], precision =
   }else if(!guardCode&&candidate==="PUT"){
     const bounce=Math.max(0,price-low);
     const buyPressure=last4.length>=3&&last4.slice(1).filter((v,i)=>v>last4[i]).length>=2;
-    if(bounce>=tickSize*2&&(buyPressure||price>low+tickSize)){
+    const lastTwoRising=last4.length>=3&&last4.at(-1)>last4.at(-2)&&last4.at(-2)>=last4.at(-3);
+    if(bounce>=tickSize*2&&(buyPressure||lastTwoRising)){
       guardCode="PUT_BOUNCE_FROM_LOW";guardReason="พบแรงดีดขึ้นจาก Low/แรงซื้อใน Tick ท้ายแท่ง — รอราคากลับลงและยืนฝั่งลบก่อน";
     }else if(price>openPrice+tickSize){
       guardCode="PUT_ABOVE_OPEN";guardReason="ราคา PUT ยังสูงกว่าราคาเปิดแท่งอย่างมีนัยสำคัญ — รอให้กลับมายืนใต้ Open";
@@ -507,5 +513,6 @@ export function evaluateM1TickDirection({ open, ticks, candles = [], precision =
       upStepsLast5:upSteps,downStepsLast5:downSteps,openDistanceTicks:Number((Math.abs(price-openPrice)/tickSize).toFixed(1)),
       pullbackFromHighTicks:Number(((high-price)/tickSize).toFixed(1)),bounceFromLowTicks:Number(((price-low)/tickSize).toFixed(1)),
       directionFlips:flips},
-    source:"APK_V1_PRICE_DERIVED_M1",target:"NEXT_M1_CANDLE",sampleCount:series.length};
+    source:"APK_V1_PRICE_DERIVED_M1",target:"NEXT_M1_CANDLE",sampleCount:series.length,
+    indicatorInput:"APK_V1_LIVE_TICKS",indicatorSampleCount:closes.length};
 }
