@@ -186,6 +186,7 @@ class CaptureService:Service() {
      roi.recycle();roiBitmap=null
      upload(payload,full)
      full.recycle();bitmap=null
+     busy.set(false)
     }catch(e:Exception){
      android.util.Log.w("BrokerVision","Price ROI processing failed: ${e.message}")
      try{roi.recycle()}catch(_:Exception){}
@@ -314,7 +315,6 @@ class CaptureService:Service() {
   return out
  }
  private fun upload(payload:JSONObject,source:Bitmap){
-  if(!uploading.compareAndSet(false,true)){busy.set(false);return}
   // Keep a diagnostic screenshot occasionally, but avoid JPEG/base64 work on every live price frame.
   val now=System.currentTimeMillis()
   if(now-lastImageUploadAt>=5000L){
