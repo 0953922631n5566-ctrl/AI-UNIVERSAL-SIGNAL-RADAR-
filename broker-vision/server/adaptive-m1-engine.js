@@ -136,7 +136,7 @@ export class AdaptiveM1Engine {
       indicators:{ema5,ema13,ema21,rsi14,macdLine,macdSignal,atr14,body:Number(body.toFixed(3)),
         upperWick:Number((upperWick/range).toFixed(3)),lowerWick:Number((lowerWick/range).toFixed(3)),
         structure,candleDirection,priorHigh,priorLow,volatility},
-      source:"APK_V1_PRICE_ONLY_DERIVED_M1",target:"NEXT_M1_CANDLE",
+      source:"APK_V1_PRICE_DERIVED_M1",target:"NEXT_M1_CANDLE",
       confidenceMeaning:"weighted indicator agreement; not measured win rate",
       outcomeMethod:"NEXT_M1_OPEN_TO_CLOSE"};
   }
