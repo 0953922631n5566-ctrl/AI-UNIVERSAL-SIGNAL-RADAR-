@@ -126,7 +126,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   // Mini App live stream must publish a fresh event as soon as an APK price frame is accepted.
   const stream=await fetch(base+"/api/vision/events");
   assert.equal(stream.status,200);
-  assert.match(stream.headers.get("content-type")||"","text/event-stream");
+  assert.match(stream.headers.get("content-type")||"",/text\\/event-stream/);
   const reader=stream.body.getReader();
   const decoder=new TextDecoder();
   let initialText="";
