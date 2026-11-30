@@ -128,6 +128,7 @@ function makeAnalysis() {
   const cycle=getM1CycleWindow(nowMs-deviceClockOffsetMs);
   const alertPhase=getM1AlertPhase(cycle.secondsToNextCandle);
   const watchScreen=alertPhase==="WATCH";
+  const historyReady=priceCandles.filter(item=>item.closed).length>=2;
   const lastEvaluation=latestEvaluations.get(last.symbol||"UNKNOWN");
   const activeEvaluation=lastEvaluation?.cycleId===cycle.cycleId?lastEvaluation:null;
   const held=getHeldSignal(last.symbol||"UNKNOWN",nowMs);
@@ -135,11 +136,12 @@ function makeAnalysis() {
   const signalVisible=!!held;
   const reason=held
     ?`สัญญาณ ORDER: ${held.colorLabel} (${held.order}) — ค้างอีก ${held.remainingHoldSec} วินาที · ${held.reason}`
-    :watchScreen?`เฝ้าระวังหน้าจอ — เหลือเวลาท้ายแท่ง ${cycle.secondsToNextCandle} วินาที`
-     :alertPhase==="ANALYZE"&&activeEvaluation?.guarded?`กำลังกันสัญญาณกลับตัว · ${activeEvaluation.guardReason}`
-    :alertPhase==="ANALYZE"&&activeEvaluation?.order==="WAIT"?`รอความชัดเจน · ${activeEvaluation.reason}`
-    :alertPhase==="ANALYZE"?"กำลังรอ tick ราคาจาก APK V1 เพื่อประมวลผลสัญญาณช่วง 5 วินาทีสุดท้าย"
-    :"รอจังหวะท้ายแท่ง M1";
+    :activeEvaluation?.status==="WAITING_FOR_TWO_CLOSED_M1_CANDLES"?activeEvaluation.reason
+     :watchScreen?`เฝ้าระวังหน้าจอ — เหลือเวลาท้ายแท่ง ${cycle.secondsToNextCandle} วินาที`
+     :activeEvaluation?.guarded?`กำลังกันสัญญาณกลับตัว · ${activeEvaluation.guardReason}`
+    :activeEvaluation?.order==="WAIT"?`รอความชัดเจน · ${activeEvaluation.reason}`
+    :historyReady?"กำลังประมวลผลราคาเพื่อแท่ง M1 ถัดไป"
+    :"กำลังสะสมแท่ง M1 ย้อนหลัง 2 แท่ง";
   const candle=priceCandles.at(-1);
   const activeCandle=candle&&candle.epoch===cycle.cycleId*60000?candle:null;
   const prediction={signal:held?.order||"WAIT",status:held?"APK_V1_M1_MULTI_INDICATOR_ORDER_SIGNAL":activeEvaluation?.status||"WAITING_FOR_FINAL_5_SECOND_TICK",
@@ -149,8 +151,8 @@ function makeAnalysis() {
     close:activeCandle?.close??null,tickCount:activeCandle?.samples??0};
   return {
     signal,phase:"LIVE",cyclePhase:cycle.phase,alertPhase,
-    mode:held?"ORDER_SIGNAL":watchScreen?"WATCH_SCREEN":alertPhase==="ANALYZE"?"ANALYZING":"IDLE",
-    entryWindowOpen:alertPhase==="ANALYZE",watchScreen,
+    mode:held?"ORDER_SIGNAL":watchScreen?"WATCH_SCREEN":historyReady?"ANALYZING":"WARMING_UP",
+    entryWindowOpen:historyReady,watchScreen,
     screenNotice:reason,remainingSecInCandle:cycle.secondsToNextCandle,
     secondsToNextCandle:cycle.secondsToNextCandle,elapsedSeconds:cycle.elapsedSeconds,
     cycleId:cycle.cycleId,alertColor:held?.color||"OFF",
@@ -172,7 +174,7 @@ function makeAnalysis() {
     currentCandleOpen:activeCandle?.open??null,
     priceFeed:{status:"LIVE",ageMs:Math.round(priceAgeMs),deviceTime:last.deviceTime??null,
       source:"APK_V1_PRICE_ONLY",price},
-    signalConditions:{readablePrice:true,entryWindowOpen:alertPhase==="ANALYZE",
+    signalConditions:{readablePrice:true,entryWindowOpen:historyReady,
       watchScreen,target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
       price,strategy:"APK_V1_ADAPTIVE_TWO_CLOSED_M1_PLUS_LIVE_TICKS",
       source:"APK_V1_PRICE_ONLY",passed:signalVisible},
