@@ -119,7 +119,7 @@ function processOrderTick(frame) {
   heldSignals.set(symbol,{symbol,color:evaluated.color,order:evaluated.order,
     colorLabel:evaluated.label,reason:evaluated.reason,analysis:evaluated,triggeredPrice:Number(frame.price),
     candleOpen:candle.open,triggeredAtMs:nowMs,expiresAtMs,cycleId:cycle.cycleId,
-    targetCandleId:cycle.cycleId});
+    targetCandleId:cycle.cycleId,target:"CURRENT_M1_CANDLE",targetCandleOpenMs:cycle.cycleId*60000});
 }
 function getHeldSignal(symbol,nowMs) {
   const current=heldSignals.get(symbol);
@@ -193,7 +193,7 @@ function makeAnalysis() {
     marketAnalysis,
     signalExpiresAt:held?new Date(held.expiresAtMs).toISOString():null,
     signalTriggeredAt:held?new Date(held.triggeredAtMs).toISOString():null,
-    signalCycleId:held?.cycleId??null,signalRemainingSec:held?.remainingHoldSec||0,
+    signalCycleId:held?.cycleId??null,signalTarget:"CURRENT_M1_CANDLE",signalTargetCandleId:held?.targetCandleId??null,signalRemainingSec:held?.remainingHoldSec||0,
     scalper:prediction,status:held?"APK_V1_PRICE_SIGNAL":prediction.status,
     price,pricePrecision:last.pricePrecision??null,
     priceCandleCount:priceCandles.length,priceSamples:activeCandle?.samples||0,
@@ -214,7 +214,7 @@ function makeAnalysis() {
   };
 }
 
-app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"1.0.0-early-entry-current-m1-0-25s",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
+app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"1.0.1-current-candle-immediate-0-25s",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});
