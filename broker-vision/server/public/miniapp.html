@@ -79,20 +79,20 @@ button.active{border-color:#238d58;color:#61ed9d;background:#0d2418}
   for(let i=0;i<=5;i++){const x=left+pw*i/5;ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,top+ph);ctx.stroke();}
   const valid=candles.filter(c=>[c.open,c.high,c.low,c.close].every(v=>Number.isFinite(Number(v))));
   if(!valid.length){ctx.fillStyle="#69747d";ctx.font="12px system-ui";ctx.textAlign="center";ctx.fillText("กำลังรอข้อมูลแท่งเทียนจาก APK",w/2,h/2);return;}
-  // Match the reference: fewer, wider candles with clear spacing and fine wicks.
-  const shown=valid.slice(-10);
+  // Wider field of view: show up to 20 recent candles instead of a close-up of 10.
+  const shown=valid.slice(-20);
   let lo=Math.min(...shown.map(c=>Number(c.low))),hi=Math.max(...shown.map(c=>Number(c.high)));
   if(Number.isFinite(livePrice)){lo=Math.min(lo,livePrice);hi=Math.max(hi,livePrice);}
-  const pad=Math.max((hi-lo)*.10,Math.pow(10,-precision)*3);lo-=pad;hi+=pad;
+  const pad=Math.max((hi-lo)*.16,Math.pow(10,-precision)*5);lo-=pad;hi+=pad;
   const y=v=>top+(hi-v)/(hi-lo)*ph;
-  const slot=pw/shown.length,cw=Math.max(5,Math.min(22,slot*.62));
+  const slot=pw/shown.length,cw=Math.max(2.5,Math.min(12,slot*.50));
   shown.forEach((c,i)=>{
    const x=left+slot*i+slot/2,o=y(Number(c.open)),cl=y(Number(c.close)),high=y(Number(c.high)),low=y(Number(c.low));
    const up=Number(c.close)>=Number(c.open),color=up?"#08c84f":"#e34b3b";
    // Thin wick extends exactly from the candle high to low.
    ctx.strokeStyle=color;ctx.lineWidth=Math.max(1,Math.min(1.5,slot*.055));
    ctx.beginPath();ctx.moveTo(x,high);ctx.lineTo(x,low);ctx.stroke();
-   // Wider solid body; height remains proportional to the actual OHLC values.
+   // Compact body; keep candle height proportional to actual OHLC values.
    const bh=Math.max(2,Math.abs(cl-o));
    ctx.fillStyle=color;ctx.fillRect(x-cw/2,Math.min(o,cl),cw,bh);
   });
