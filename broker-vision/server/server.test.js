@@ -5,7 +5,28 @@ import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { evaluateM1TickDirection, isWithinM1SignalWindow } from "./next-candle-predictor.js";
 import { AdaptiveM1Engine } from "./adaptive-m1-engine.js";
+import { evaluateCandleAt25 } from "./candle-intelligence-v2.js";
 import { analyzePriceHistory } from "./price-analytics-engine.js";
+
+test("Broker Vision V2 makes a one-shot candle decision from first-25-second data",()=>{
+  const rising=Array.from({length:26},(_,i)=>Number((1.10000+i*0.00002).toFixed(5)));
+  const candle={open:rising[0],high:rising.at(-1),low:rising[0],close:rising.at(-1)};
+  const result=evaluateCandleAt25({candle,ticks:rising,precision:5});
+  assert.equal(result.order,"CALL");
+  assert.equal(result.decisionPointSecond,25);
+  assert.equal(result.source,"BROKER_VISION_V2_CANDLE_INTELLIGENCE");
+  assert.equal(result.features.evidence.bullishCandle,true);
+  assert.equal(result.features.evidence.bullishTicks,true);
+});
+
+test("Broker Vision V2 returns WAIT for insufficient ticks and conflicting evidence",()=>{
+  const short=evaluateCandleAt25({candle:{open:1.1,high:1.1001,low:1.1,close:1.1001},ticks:[1.1,1.10001],precision:5});
+  assert.equal(short.order,"WAIT");
+  assert.equal(short.status,"INSUFFICIENT_DATA");
+  const chop=[1.1,1.1001,1.0999,1.1001,1.0999,1.1001,1.0999,1.1001,1.0999];
+  const result=evaluateCandleAt25({candle:{open:1.1,high:1.1001,low:1.0999,close:1.0999},ticks:chop,precision:5});
+  assert.equal(result.order,"WAIT");
+});
 
 test("M1 signal window opens at second zero and closes after 25 seconds",()=>{
   assert.equal(isWithinM1SignalWindow(0),true);
@@ -110,7 +131,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   }
   assert.equal(ready,true,`API should start; child output: ${childOutput}`);
   const health=await (await fetch(base+"/health")).json();
-  assert.equal(health.version,"1.0.3-current-m1-stability-guard-0-25s");
+  assert.equal(health.version,"2.0.0-candle-intelligence-decision-at-25s");
   assert.equal(health.receivedCandleFrames,0);
 
   assert.equal((await fetch(base+"/api/vision/status")).status,401);
@@ -122,13 +143,13 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   const enrolled=await enrollment.json();
   assert.equal(typeof enrolled.token,"string");
 
-  const prices=Array.from({length:40},(_,i)=>Number((1.12000+i*0.00003).toFixed(5)));
+  const prices=Array.from({length:26},(_,i)=>Number((1.12000+i*0.00003).toFixed(5)));
   // Simulate a handset clock one hour behind Render; it must remain the M1 time source.
   const captureTime=Math.floor((Date.now()-60*60*1000)/60000)*60000;
   let lastResponse;
   for(let i=0;i<prices.length;i++){
     const price=prices[i];
-    const deviceTime=captureTime+Math.floor(i/14)*60000+(i%14)*1000;
+    const deviceTime=captureTime+i*1000;
     lastResponse=await fetch(base+"/api/vision/frame",{
       method:"POST",
       headers:{"content-type":"application/json","authorization":"Bearer "+enrolled.token},
@@ -143,6 +164,11 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
       })
     });
     assert.equal(lastResponse.status,202);
+    if(i<25){
+      const progress=await lastResponse.clone().json();
+      assert.equal(progress.analysis.signal,"WAIT","V2 must not issue CALL/PUT before second 25");
+      assert.equal(progress.analysis.signalVisible,false,"V2 order light must remain off before second 25");
+    }
   }
   const accepted=await lastResponse.json();
   assert.equal(accepted.imageReceived,false);
@@ -150,10 +176,10 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(accepted.analysis.priceFeed.source,"APK_V1_PRICE_ONLY");
   assert.equal(accepted.analysis.clockSource,"PHONE_SYSTEM_CLOCK");
   assert.equal(accepted.analysis.priceFeed.clockSource,"PHONE_SYSTEM_CLOCK");
-  assert.equal(accepted.analysis.currentCandleSignal.source,"APK_V1_CURRENT_M1_STABLE_TICKS_0_25S");
+  assert.equal(accepted.analysis.currentCandleSignal.source,"BROKER_VISION_V2_CANDLE_INTELLIGENCE");
   assert.equal(accepted.analysis.scalper.signal,"CALL");
-  assert.equal(accepted.analysis.scalper.status,"CURRENT_CANDLE_IMMEDIATE_SIGNAL");
-  assert.ok(accepted.analysis.scalper.tickAnalysis.totalTicks>=8&&accepted.analysis.scalper.tickAnalysis.totalTicks<=25);
+  assert.equal(accepted.analysis.scalper.status,"V2_DECISION_READY");
+  assert.equal(accepted.analysis.scalper.tickAnalysis.totalTicks,26);
   assert.equal(accepted.analysis.scalper.historicalCandles,0);
   assert.equal(accepted.analysis.scalper.currentCandleIncluded,true);
   assert.equal(accepted.analysis.scalper.target,"CURRENT_M1_CANDLE");
@@ -161,8 +187,8 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(accepted.analysis.signalTarget,"CURRENT_M1_CANDLE");
   assert.equal(accepted.analysis.currentCandleSignal.target,"CURRENT_M1_CANDLE");
   assert.ok(Date.parse(accepted.analysis.currentCandleSignal.triggeredAt)>0);
-  assert.ok(((Date.parse(accepted.analysis.currentCandleSignal.triggeredAt)-captureTime)%60000)<25000);
-  assert.equal(accepted.analysis.signalTargetCandleId,Math.floor((captureTime+Math.floor((prices.length-1)/14)*60000+((prices.length-1)%14)*1000)/60000));
+  assert.ok(((Date.parse(accepted.analysis.currentCandleSignal.triggeredAt)-captureTime)%60000)>=25000);
+  assert.equal(accepted.analysis.signalTargetCandleId,Math.floor((captureTime+25000)/60000));
   assert.equal(accepted.analysis.scalper.target,"CURRENT_M1_CANDLE");
   assert.equal(accepted.analysis.signalConditions.source,"APK_V1_PRICE_ONLY");
   assert.equal(accepted.analysis.marketAnalysis.source,"APK_PRICE_DERIVED_OHLC");
@@ -177,6 +203,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(mini.candleAnalysis,undefined);
   assert.equal(mini.analysis.marketAnalysis.source,"APK_PRICE_DERIVED_OHLC");
   assert.equal(mini.analysis.scalper.signal,"CALL");
+  assert.equal(mini.analysis.earlyEntry.decisionSecond,25);
   assert.equal(mini.ocrLatencyMs,31);
 
   // Mini App live stream must publish a fresh event as soon as an APK price frame is accepted.

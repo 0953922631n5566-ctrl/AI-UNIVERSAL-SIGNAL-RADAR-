@@ -1,6 +1,6 @@
 import express from "express";
-import { getM1CycleWindow, getM1AlertPhase, isWithinM1SignalWindow } from "./next-candle-predictor.js";
-import { AdaptiveM1Engine } from "./adaptive-m1-engine.js";
+import { getM1CycleWindow, getM1AlertPhase } from "./next-candle-predictor.js";
+import { evaluateCandleAt25 } from "./candle-intelligence-v2.js";
 import { analyzePriceHistory } from "./price-analytics-engine.js";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import path from "node:path";
@@ -70,56 +70,75 @@ function updatePriceCandle(frame) {
   if(last && epoch<last.epoch) return;
   if(last && epoch===last.epoch){
     last.high=Math.max(last.high,price);last.low=Math.min(last.low,price);
-    last.close=price;last.samples++;last.ticks.push(price);last.pricePrecision=frame.pricePrecision??last.pricePrecision??5;
+    last.close=price;last.samples++;last.ticks.push(price);last.tickTimes.push(Number(frame.deviceTime));last.pricePrecision=frame.pricePrecision??last.pricePrecision??5;
   }else{
     if(last)last.closed=true;
-    priceCandles.push({epoch,open:price,high:price,low:price,close:price,samples:1,ticks:[price],signalSentInThisCandle:false,closed:false,pricePrecision:frame.pricePrecision??5,source:"APK_V1_PRICE_ONLY"});
+    priceCandles.push({epoch,open:price,high:price,low:price,close:price,samples:1,ticks:[price],tickTimes:[Number(frame.deviceTime)],signalSentInThisCandle:false,decisionMade:false,closed:false,pricePrecision:frame.pricePrecision??5,source:"APK_V1_PRICE_ONLY"});
     if(priceCandles.length>100)priceCandles.splice(0,priceCandles.length-100);
   }
 }
 
 const heldSignals = new Map();
 const latestEvaluations = new Map();
-const adaptiveEngine = new AdaptiveM1Engine();
 
 function processOrderTick(frame) {
   const candle=priceCandles.at(-1);
   if(!candle||!finite(frame.price)||!finite(frame.deviceTime))return;
   const symbol=frame.symbol||"UNKNOWN";
-  // All M1 timing and learning settlement use the phone's captured wall-clock timestamp.
   const nowMs=Number(frame.deviceTime);
-  adaptiveEngine.observeTick(symbol,Number(frame.price),nowMs,frame.pricePrecision??5);
-  const cycle=getM1CycleWindow(Number(frame.deviceTime));
-  const analysisCandles=[...priceCandles.filter(item=>item.closed).slice(-1),candle];
-  const baselineSignalAlreadySent=Boolean(candle.signalSentInThisCandle);
-  const currentCandleTicks=(Array.isArray(candle.ticks)?candle.ticks:[]).map(Number);
-  const rollingTicks=currentCandleTicks;
-  if(!isWithinM1SignalWindow(cycle.elapsedMs)){
-    latestEvaluations.set(symbol,{order:"WAIT",candidate:"WAIT",status:"ENTRY_WINDOW_CLOSED",
-      reason:"ครบช่วงวิเคราะห์ 25 วินาทีแรกแล้ว · ไม่สร้างสัญญาณใหม่ในแท่งนี้",
-      sampleCount:rollingTicks.length,requiredTicks:8,candleCount:analysisCandles.length,
-      tickAnalysis:{totalTicks:rollingTicks.length,requiredTicks:8,ready:rollingTicks.length>=8},
-      cycleId:cycle.cycleId,elapsedSeconds:cycle.elapsedSeconds,entryPhase:"ENTRY_WINDOW_CLOSED"});
+  const cycle=getM1CycleWindow(nowMs);
+  const elapsedMs=cycle.elapsedMs;
+
+  if(candle.decisionMade)return;
+  if(elapsedMs<25000){
+    latestEvaluations.set(symbol,{
+      order:"WAIT",candidate:"WAIT",status:"V2_COLLECTING_FIRST_25_SECONDS",
+      reason:"กำลังเก็บ Tick และวิเคราะห์แท่ง M1 · จะตัดสินใจที่วินาที 25",
+      sampleCount:candle.ticks.length,requiredTicks:8,
+      tickAnalysis:{totalTicks:candle.ticks.length,requiredTicks:8,ready:candle.ticks.length>=8},
+      cycleId:cycle.cycleId,elapsedSeconds:cycle.elapsedSeconds,
+      decisionPointSecond:25,decisionMade:false,
+      source:"BROKER_VISION_V2_CANDLE_INTELLIGENCE"
+    });
     return;
   }
-  const evaluated=adaptiveEngine.evaluate({symbol,closedCandles:analysisCandles,ticks:rollingTicks,
-    price:Number(frame.price),precision:frame.pricePrecision??candle.pricePrecision??5});
-  latestEvaluations.set(symbol,{...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,
-    elapsedSeconds:cycle.elapsedSeconds,remainingSeconds:cycle.secondsToNextCandle,
-    entryPhase:isWithinM1SignalWindow(cycle.elapsedMs)?"SIGNAL_WINDOW":"ENTRY_WINDOW_CLOSED"});
-  // Analyze from second 0 through 25; after second 25, do not create a new order signal.
-  // Seconds 25-30 are reserved for the user to act on an already-issued signal.
-  if(!isWithinM1SignalWindow(cycle.elapsedMs) || baselineSignalAlreadySent || !["CALL","PUT"].includes(evaluated.order))return;
+
+  // Freeze the decision set at the 25-second cutoff. A delayed first tick after
+  // the cutoff must not leak later prices into the decision.
+  const cutoffMs=candle.epoch+25000;
+  const tickTimes=Array.isArray(candle.tickTimes)?candle.tickTimes:[];
+  const frozenTicks=candle.ticks.filter((_,index)=>Number(tickTimes[index])<=cutoffMs);
+  const open=Number(candle.open);
+  const high=Math.max(open,...frozenTicks);
+  const low=Math.min(open,...frozenTicks);
+  const close=frozenTicks.length?frozenTicks.at(-1):open;
+  const frozenCandle={open,high,low,close};
+  const evaluated=evaluateCandleAt25({
+    candle:frozenCandle,ticks:frozenTicks,
+    precision:frame.pricePrecision??candle.pricePrecision??5
+  });
+  candle.decisionMade=true;
+  candle.decisionAt=nowMs;
+  candle.decisionAtSecond=25;
+  latestEvaluations.set(symbol,{
+    ...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,
+    elapsedSeconds:cycle.elapsedSeconds,decisionAt:new Date(nowMs).toISOString(),
+    decisionPointSecond:25,decisionMade:true,
+    tickAnalysis:{totalTicks:frozenTicks.length,requiredTicks:8,ready:frozenTicks.length>=8,
+      ...(evaluated.features||{})}
+  });
+
+  if(!["CALL","PUT"].includes(evaluated.order))return;
   candle.signalSentInThisCandle=true;
-  const candleCloseMs=(cycle.cycleId+1)*60000;
-  adaptiveEngine.registerSignal({symbol,order:evaluated.order,price:Number(frame.price),nowMs,
-    votes:evaluated.votes,precision:frame.pricePrecision??5,settleAtMs:candleCloseMs});
-  const entryDeadlineMs=cycle.cycleId*60000+30000;
-  const expiresAtMs=Math.min(entryDeadlineMs,candleCloseMs);
-  heldSignals.set(symbol,{symbol,color:evaluated.color,order:evaluated.order,
-    colorLabel:evaluated.label,reason:evaluated.reason,analysis:evaluated,triggeredPrice:Number(frame.price),
-    candleOpen:candle.open,triggeredAtMs:nowMs,expiresAtMs,cycleId:cycle.cycleId,
-    targetCandleId:cycle.cycleId,target:"CURRENT_M1_CANDLE",targetCandleOpenMs:cycle.cycleId*60000});
+  const expiresAtMs=candle.epoch+30000;
+  heldSignals.set(symbol,{
+    symbol,color:evaluated.order==="CALL"?"GREEN":"RED",order:evaluated.order,
+    colorLabel:evaluated.order==="CALL"?"เขียว":"แดง",reason:evaluated.reason,
+    analysis:latestEvaluations.get(symbol),triggeredPrice:close,candleOpen:open,
+    triggeredAtMs:nowMs,expiresAtMs,cycleId:cycle.cycleId,
+    targetCandleId:cycle.cycleId,target:"CURRENT_M1_CANDLE",
+    targetCandleOpenMs:candle.epoch
+  });
 }
 function getHeldSignal(symbol,nowMs) {
   const current=heldSignals.get(symbol);
@@ -153,34 +172,30 @@ function makeAnalysis() {
   const watchScreen=alertPhase==="WATCH";
   const lastEvaluation=latestEvaluations.get(last.symbol||"UNKNOWN");
   const activeEvaluation=lastEvaluation?.cycleId===cycle.cycleId?lastEvaluation:null;
-  const historyReady=Number(activeEvaluation?.candleCount??0)>=1;
   const tickWindowReady=activeEvaluation?.tickAnalysis?.ready===true;
   const held=getHeldSignal(last.symbol||"UNKNOWN",nowMs);
   const signal=held?.order||"WAIT";
   const signalVisible=!!held;
   const reason=held
     ?`สัญญาณ ORDER: ${held.colorLabel} (${held.order}) — ค้างอีก ${held.remainingHoldSec} วินาที · ${held.reason}`
-    :["WAITING_FOR_8_CURRENT_CANDLE_TICKS","WAITING_FOR_CURRENT_M1_CANDLE","ENTRY_WINDOW_CLOSED"].includes(activeEvaluation?.status)?activeEvaluation.reason
-     :activeEvaluation?.guarded?`กำลังกันสัญญาณกลับตัว · ${activeEvaluation.guardReason}`
-     :cycle.elapsedMs>25000?`รอแท่งถัดไป (00s) · ข้ามแท่งนี้`
-     :watchScreen?`เฝ้าระวังหน้าจอ — เหลือเวลาท้ายแท่ง ${cycle.secondsToNextCandle} วินาที`
-    :activeEvaluation?.order==="WAIT"?`รอความชัดเจน · ${activeEvaluation.reason}`
-    :"กำลังวิเคราะห์ราคา Tick สดเพื่อหาจังหวะเข้าออเดอร์";
+    :cycle.elapsedMs<25000?`กำลังเก็บข้อมูลและวิเคราะห์แท่ง M1 · ${activeEvaluation?.sampleCount??0} Tick · ตัดสินใจที่วินาที 25`
+    :activeEvaluation?.decisionMade?`ผลวิเคราะห์ V2: WAIT · ${activeEvaluation.reason}`
+    :`รอแท่งถัดไป (00s) · ยังไม่มีผลตัดสินใจ`;
   const candle=priceCandles.at(-1);
   const activeCandle=candle&&candle.epoch===cycle.cycleId*60000?candle:null;
   const marketAnalysis=analyzePriceHistory(priceCandles,price);
-  const prediction={signal:held?.order||"WAIT",status:held?"APK_V1_M1_MULTI_INDICATOR_ORDER_SIGNAL":activeEvaluation?.status||"WAITING_FOR_ADAPTIVE_CONFIRMATION",
-    reason,source:"APK_V1_CURRENT_M1_STABLE_TICKS_0_25S",target:"CURRENT_M1_CANDLE",
+  const prediction={signal:held?.order||"WAIT",status:held?"V2_DECISION_READY":activeEvaluation?.status||"V2_COLLECTING_FIRST_25_SECONDS",
+    reason,source:"BROKER_VISION_V2_CANDLE_INTELLIGENCE",target:"CURRENT_M1_CANDLE",
     ...(held?.analysis||activeEvaluation||{}),
-    open:activeCandle?.open??null,high:activeCandle?.high??null,low:activeCandle?.low??null,
-    close:activeCandle?.close??null,tickCount:activeCandle?.samples??0};
+    open:held?.analysis?.features?.open??activeCandle?.open??null,high:held?.analysis?.features?.high??activeCandle?.high??null,low:held?.analysis?.features?.low??activeCandle?.low??null,
+    close:held?.analysis?.features?.close??activeCandle?.close??null,tickCount:held?.analysis?.tickAnalysis?.totalTicks??activeCandle?.samples??0};
   return {
     signal,phase:"LIVE",cyclePhase:cycle.phase,alertPhase,
-    mode:held?"ORDER_SIGNAL":isWithinM1SignalWindow(cycle.elapsedMs)&&historyReady&&tickWindowReady?"ANALYZING":cycle.elapsedMs<=30000?"ENTRY_GRACE":"ENTRY_WINDOW_CLOSED",
-    entryWindowOpen:historyReady&&tickWindowReady&&cycle.elapsedMs<=30000,watchScreen,
+    mode:held?"ORDER_SIGNAL":cycle.elapsedMs<25000?"V2_COLLECTING":"V2_DECIDED",
+    entryWindowOpen:!!held&&cycle.elapsedMs<=30000,watchScreen,
     tickWindow:{ready:tickWindowReady,samples:activeEvaluation?.sampleCount??0,required:8,source:"CURRENT_M1_CANDLE"},
-    earlyEntry:{analysisStartSecond:0,analysisEndSecond:25,manualEntryDeadlineSecond:30,phaseLabel:held?"ORDER_READY":cycle.elapsedMs>25000?"WAIT_NEXT_CANDLE": "ANALYZING_FIRST_25S",
-      elapsedSeconds:cycle.elapsedSeconds,signalWindowOpen:isWithinM1SignalWindow(cycle.elapsedMs),
+    earlyEntry:{analysisStartSecond:0,analysisEndSecond:25,decisionSecond:25,manualEntryDeadlineSecond:30,phaseLabel:held?"ORDER_READY":cycle.elapsedMs<25000?"COLLECTING_00_24":activeEvaluation?.decisionMade?"WAIT_NEXT_CANDLE":"WAITING_FOR_DECISION",
+      elapsedSeconds:cycle.elapsedSeconds,signalWindowOpen:!!held&&cycle.elapsedMs<=30000,
       manualEntryWindowOpen:cycle.elapsedMs<=30000},
     screenNotice:reason,remainingSecInCandle:cycle.secondsToNextCandle,
     secondsToNextCandle:cycle.secondsToNextCandle,elapsedSeconds:cycle.elapsedSeconds,
@@ -190,7 +205,7 @@ function makeAnalysis() {
     scoreCall:activeEvaluation?.scoreCall??null,scorePut:activeEvaluation?.scorePut??null,
     availableIndicators:activeEvaluation?.availableIndicators??null,requiredScore:activeEvaluation?.requiredScore??null,
     soundAlert:false,signalVisible,
-    learning:adaptiveEngine.snapshot(last.symbol||"UNKNOWN"),
+    learning:{model:"BROKER_VISION_V2_CANDLE_INTELLIGENCE",decisionSecond:25},
     marketAnalysis,
     signalExpiresAt:held?new Date(held.expiresAtMs).toISOString():null,
     signalTriggeredAt:held?new Date(held.triggeredAtMs).toISOString():null,
@@ -206,16 +221,16 @@ function makeAnalysis() {
     priceFeed:{status:"LIVE",ageMs:Math.round(priceAgeMs),deviceTime:last.deviceTime??null,
       clockSource:"PHONE_SYSTEM_CLOCK",source:"APK_V1_PRICE_ONLY",price},
 
-    signalConditions:{readablePrice:true,entryWindowOpen:historyReady&&tickWindowReady&&cycle.elapsedMs<=30000,
+    signalConditions:{readablePrice:true,entryWindowOpen:!!held&&cycle.elapsedMs<=30000,
       watchScreen,target:"CURRENT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
-      price,strategy:"APK_V1_CURRENT_M1_STABILITY_GUARDS_FIRST_25_SECONDS",
-      source:"APK_V1_PRICE_ONLY",passed:signalVisible},
+      price,strategy:"BROKER_VISION_V2_CANDLE_INTELLIGENCE_DECISION_AT_25S",
+      source:"APK_V1_PRICE_ONLY",decisionMade:!!activeEvaluation?.decisionMade,decisionSecond:25,passed:signalVisible},
     reason,analyzedAt:new Date().toISOString(),
-    note:"Early Entry: วิเคราะห์ OHLC และราคา APK ที่สะสมตั้งแต่วินาที 0 ของแท่ง M1; ใช้ขั้นต่ำ 8 Tick และประเมินทุก Tick ถึงวินาที 25; ไม่สร้างสัญญาณใหม่หลังวินาที 25 และหมดเวลาสัญญาณไม่เกินวินาที 30 เพื่อให้ผู้ใช้เข้าออเดอร์ด้วยมือ"
+    note:"Broker Vision V2: เก็บ Tick จากวินาที 00–24 และตัดสินใจครั้งเดียวที่วินาที 25; แสดง CALL/PUT ถึงวินาที 30 เพื่อให้ผู้ใช้เข้าออเดอร์ด้วยมือเท่านั้น"
   };
 }
 
-app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"1.0.3-current-m1-stability-guard-0-25s",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
+app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"2.0.0-candle-intelligence-decision-at-25s",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});
@@ -250,7 +265,7 @@ app.get("/miniapp", (_req,res)=>{
   res.setHeader("Cache-Control","no-store, no-cache, max-age=0, must-revalidate");
   res.setHeader("Pragma","no-cache");
   res.setHeader("Expires","0");
-  res.setHeader("X-MiniApp-Version","apk-v1-phone-clock-order-30s-2026-11-30");
+  res.setHeader("X-MiniApp-Version","broker-vision-v2-candle-intelligence-2026-12-01");
   res.sendFile(path.resolve("public/miniapp.html"));
 });
 app.get("/api/vision/chart-image", (_req,res)=>res.status(204).end());

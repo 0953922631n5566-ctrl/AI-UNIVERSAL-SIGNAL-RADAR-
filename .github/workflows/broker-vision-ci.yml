@@ -1,9 +1,12 @@
 name: Broker Vision CI
-# Run API regression tests and verify the Android capture app on every feature-branch update.
+# Run API regression tests and verify the Android capture app on feature-branch updates.
 
 on:
+  workflow_dispatch:
   push:
-    branches: [feature/universal-broker-vision-android-20261128]
+    branches:
+      - feature/universal-broker-vision-android-20261128
+      - broker-vision-v2-candle-intelligence
     paths:
       - 'broker-vision/**'
       - '.github/workflows/broker-vision-ci.yml'
@@ -18,6 +21,8 @@ permissions:
 jobs:
   api-tests:
     runs-on: ubuntu-latest
+    env:
+      TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY }}
     defaults:
       run:
         working-directory: broker-vision/server
@@ -28,6 +33,9 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm test
+      - name: Live EUR/USD V2 check via Twelve Data (optional secret)
+        if: ${{ env.TWELVE_DATA_API_KEY != '' }}
+        run: npm run check:twelve-data
 
   android-debug-apk:
     runs-on: ubuntu-latest
