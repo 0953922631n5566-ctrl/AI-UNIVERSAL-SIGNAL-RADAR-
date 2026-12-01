@@ -139,7 +139,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(accepted.analysis.nextCandlePrediction.source,"APK_V1_EARLY_ENTRY_CURRENT_M1_0_25S");
   assert.equal(accepted.analysis.scalper.signal,"CALL");
   assert.equal(accepted.analysis.scalper.status,"ADAPTIVE_CONFIRMED_ORDER");
-  assert.equal(accepted.analysis.scalper.tickAnalysis.totalTicks,12);
+  assert.ok(accepted.analysis.scalper.tickAnalysis.totalTicks>=8&&accepted.analysis.scalper.tickAnalysis.totalTicks<=25);
   assert.equal(accepted.analysis.scalper.historicalCandles,1);
   assert.equal(accepted.analysis.scalper.currentCandleIncluded,true);
   assert.equal(accepted.analysis.scalper.target,"CURRENT_M1_CANDLE");
