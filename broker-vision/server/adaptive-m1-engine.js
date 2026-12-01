@@ -42,7 +42,7 @@ export class AdaptiveM1Engine {
     const series=(Array.isArray(ticks)?ticks:[]).filter(v=>finite(v)&&Number(v)>0).map(Number).slice(-40);
     const digits=clamp(Math.round(Number(precision)||5),1,10),tick=10**(-digits);
     if(bars.length<1||series.length<40||!finite(price)||Number(price)<=0)return {
-      order:"WAIT",candidate:"WAIT",status:series.length<40?"WAITING_FOR_40_TICKS":"WAITING_FOR_TWO_CLOSED_M1_CANDLES",
+      order:"WAIT",candidate:"WAIT",status:series.length<40?"WAITING_FOR_40_TICKS":"WAITING_FOR_CURRENT_M1_CANDLE",
       reason:series.length<40?`กำลังสะสมราคา APK สด ${series.length}/40 Tick`:"กำลังรอข้อมูลแท่ง M1 ปัจจุบัน",
       sampleCount:series.length,requiredTicks:40,candleCount:bars.length,historicalCandles:Math.max(0,bars.length-1),requiredCandles:1,currentCandleIncluded:true,
       scoreCall:0,scorePut:0,confidence:0,votes:{},source:"APK_V1_INTRABAR_40_TICKS_CURRENT_M1",
@@ -92,7 +92,7 @@ export class AdaptiveM1Engine {
       status:candidate==="WAIT"?"ADAPTIVE_CONFIRMATION_WAIT":"ADAPTIVE_CONFIRMED_ORDER",
       reason:candidate==="CALL"?"แท่ง M1 ที่กำลังวิ่งและ Tick สดสนับสนุนขาขึ้น · CALL ภายในแท่งนี้":
         candidate==="PUT"?"แท่ง M1 ที่กำลังวิ่งและ Tick สดสนับสนุนขาลง · PUT ภายในแท่งนี้":
-        "คะแนนจากแท่งย้อนหลัง 2 แท่งและ Tick สดยังไม่ตรงกันพอ · WAIT",
+        "คะแนนจากแท่งปัจจุบันและ Tick สดยังไม่ตรงกันพอ · WAIT",
       scoreCall:Number(scoreCall.toFixed(3)),scorePut:Number(scorePut.toFixed(3)),
       availableIndicators:active,requiredScore:2,confidence:Number((confidence*100).toFixed(1)),
       sampleCount:series.length,requiredTicks:40,candleCount:bars.length,historicalCandles:Math.max(0,bars.length-1),requiredCandles:1,currentCandleIncluded:true,tickAnalysis:{totalTicks:series.length,requiredTicks:40,ready:true,upTicks:up,downTicks:down,directionalConsistency:Number((directionalConsistency*100).toFixed(1)),pathEfficiency:Number(pathEfficiency.toFixed(3)),tickHigh,tickLow},votes,weights:{...s.weights},
