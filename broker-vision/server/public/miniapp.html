@@ -3,251 +3,129 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#07111d">
-<title>Universal Broker Vision · Live Price + Candle Analysis</title>
+<meta name="theme-color" content="#050607">
+<title>Broker Vision · Candle Screen</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script>
-
-</script>
 <style>
-:root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#07111d;color:#f4f8ff}
+:root{color-scheme:dark;background:#050607;color:#e8edf2;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
 *{box-sizing:border-box}
-
-#telegramGate{display:none;min-height:100vh;align-items:center;justify-content:center;padding:28px;text-align:center;color:#dceaff;font:700 15px/1.7 system-ui;background:radial-gradient(ellipse at 50% 0%,#173454,#07111d 75%)}
-
-#telegramGate .gate-card{max-width:380px;border:1px solid #29465b;background:#102638;border-radius:18px;padding:24px;box-shadow:0 8px 28px #0005}
-#telegramGate .gate-title{font-size:18px;font-weight:950;margin-bottom:8px}
-#telegramGate .gate-copy{font-size:12px;font-weight:500;color:#9eb3c9}
-html,body{margin:0;min-height:100%;background:#07111d}
-body{padding:10px 11px calc(12px + env(safe-area-inset-bottom));background:radial-gradient(ellipse at 50% -10%,#173454 0,#0b1b2c 42%,#07111d 78%);font-variant-numeric:tabular-nums}
-main{width:100%;max-width:540px;margin:0 auto;display:grid;gap:10px}
-.top{display:flex;justify-content:space-between;align-items:center;padding:4px 2px 2px}
-.brand{font-size:13px;font-weight:950;letter-spacing:.9px}.subtitle{font-size:9px;color:#8da8c2;margin-top:3px;letter-spacing:.5px}
-.connection{display:flex;align-items:center;gap:7px;border:1px solid #29465b;background:#102638;border-radius:30px;padding:7px 10px;font-size:10px;font-weight:850;color:#9cb3c8}
-.led{width:9px;height:9px;border-radius:50%;background:#718396;display:inline-block;flex:none}
-.connection.live{color:#70f4b5;border-color:#23664d}.connection.live .led{background:#35ed9b;box-shadow:0 0 12px #35ed9b;animation:pulse 1.2s infinite}
-.panel{border:1px solid #233d55;border-radius:17px;background:linear-gradient(145deg,rgba(19,39,59,.97),rgba(11,25,39,.98));box-shadow:0 8px 24px #0003}
-.price-panel{padding:15px 16px 13px;position:relative;overflow:hidden}
-.price-panel:after{content:"";position:absolute;width:170px;height:170px;border-radius:50%;right:-65px;top:-95px;background:#31d99b12;pointer-events:none}
-.kicker{font-size:10px;color:#91a9c2;font-weight:800;letter-spacing:1px}
-.price-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;margin-top:8px}
-.price-main{min-width:0}.price{font-size:clamp(34px,9vw,50px);line-height:1.05;font-weight:950;letter-spacing:-1.7px;color:#f5fbff;white-space:nowrap}
-.price-meta{display:flex;align-items:center;gap:8px;margin-top:7px}.price-age{font-size:9px;color:#9ab0c6}.price-delta{font-size:11px;font-weight:850;color:#83e9bb}
-.countdown-box{min-width:112px;text-align:center;padding:10px 12px;border:1px solid #35536d;border-radius:15px;background:linear-gradient(145deg,#18334b,#0c1c2b);box-shadow:inset 0 1px #ffffff0c}
-.countdown-label{font-size:9px;color:#9ab1c9;font-weight:900;letter-spacing:1px}.clock{font-size:clamp(35px,9vw,48px);font-weight:950;line-height:1.08;letter-spacing:0;margin:4px 0;color:#f4f8ff;text-shadow:0 0 22px #8ab8ff24}
-.clock.watch{color:#ffd36a;text-shadow:0 0 24px #ffcb4a55}.clock.analyze{color:#8ed4ff;text-shadow:0 0 22px #5ab8ff55}
-.clock-caption{font-size:8px;color:#9ab0c6}.divider{height:1px;background:#294158;margin:13px 0 10px}
-.market-meta{display:flex;justify-content:space-between;gap:8px;color:#8da6bf;font-size:10px}
-.signal-board{padding:12px;background:linear-gradient(145deg,rgba(20,42,63,.98),rgba(9,23,37,.99));border-color:#34516a}
-.signal-board-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;font-size:10px;font-weight:950;letter-spacing:.8px;color:#d9e8f7}.signal-board-head span+span{font-size:8px;color:#7895af}
-.lights{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.light-card{min-height:88px;border:1px solid #294057;border-radius:13px;background:#0d1d2d;padding:10px;display:flex;align-items:center;gap:9px;position:relative;overflow:hidden}
-.light{width:17px;height:17px;border-radius:50%;background:#34485b;box-shadow:inset 0 0 0 2px #52697c;flex:none}
-.light-copy{min-width:0;flex:1}.light-title{font-size:11px;font-weight:950;letter-spacing:.3px}.light-desc{font-size:9px;color:#8fa6bd;margin-top:4px;line-height:1.3}.order-signal{font-size:12px;font-weight:950;color:#b5c6d8}.order-signal.call{color:#54f0a8}.order-signal.put{color:#ff7187}.order-hold{display:flex;align-items:baseline;gap:4px;margin-top:5px;color:#e8f3ff;font-size:16px;font-weight:950}.order-hold small{font-size:8px;color:#91a9c2}
-.light-card.watch-on{border-color:#9a762d;background:linear-gradient(135deg,#3a2d16,#142131)}
-.light-card.watch-on .light{background:#ffd34d;box-shadow:0 0 8px #ffd34d,0 0 20px #ffd34d88;animation:blink .7s infinite}
-.light-card.order-call{border-color:#25885e;background:linear-gradient(135deg,#103d2c,#102435)}
-.light-card.order-call .light{background:#39f2a0;box-shadow:0 0 9px #39f2a0,0 0 22px #39f2a088;animation:pulse .8s infinite}
-.light-card.order-put{border-color:#9c3e50;background:linear-gradient(135deg,#481e2b,#172333)}
-.light-card.order-put .light{background:#ff5f78;box-shadow:0 0 9px #ff5f78,0 0 22px #ff5f7888;animation:pulse .8s infinite}
-.order-panel{padding:13px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px}
-.order-name{font-size:10px;color:#91a9c2;font-weight:850;letter-spacing:.8px}
-.order-signal{font-size:25px;font-weight:950;margin-top:3px;color:#b5c6d8}
-.order-signal.call{color:#54f0a8}.order-signal.put{color:#ff7187}
-.order-time{text-align:right}.order-seconds{font-size:29px;font-weight:950;line-height:1}.order-time small{display:block;font-size:9px;color:#91a9c2;margin-top:5px}
-.progress{height:5px;border-radius:9px;background:#24394d;overflow:hidden;margin-top:10px}
-.progress>i{display:block;height:100%;width:0;background:#4ce8a5;transition:width .2s linear}
-.order-panel.put .progress>i{background:#ff667e}
-.bottom{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.controls{display:flex;gap:7px;flex:1}
-button{border:1px solid #34516b;background:#142b40;color:#eaf4ff;border-radius:11px;padding:10px 12px;font-size:10px;font-weight:850;min-height:38px}
-button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
-.feed{font-size:9px;color:#839bb3;text-align:right;line-height:1.45;white-space:pre-line}
-.reason{padding:10px 12px;font-size:10px;line-height:1.5;color:#9eb3c9}
-.reason strong{color:#dceaff}
-.analytics{padding:11px 13px;display:grid;gap:7px}.analytics-head{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#91a9c2;font-weight:900}.analytics-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.metric{background:#0c1d2c;border:1px solid #294057;border-radius:10px;padding:8px;min-width:0}.metric small{display:block;font-size:8px;color:#8fa6bd}.metric b{display:block;font-size:11px;margin-top:3px;color:#eaf4ff;overflow-wrap:anywhere}.analytics-note{font-size:9px;color:#8fa6bd;line-height:1.35}
-@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
-@keyframes pulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.55)}}
-@media(max-width:360px){.price{font-size:31px}.countdown-box{min-width:98px;padding:8px}.clock{font-size:34px}.light-card{padding:8px;gap:7px}.light{width:14px;height:14px}.light-title{font-size:10px}}@media(max-height:700px){body{padding-top:7px}main{gap:7px}.price-panel{padding:11px 13px}.light-card{min-height:68px}}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050607}
+body{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{height:100dvh;min-height:0;display:flex;flex-direction:column;background:#050607}
+.top{height:42px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 12px;border-bottom:1px solid #20252a;background:#080a0c}
+.brand{font-size:11px;font-weight:900;letter-spacing:1.1px;color:#dce4ea}
+.status{display:flex;align-items:center;gap:6px;font-size:10px;color:#88939c}
+.dot{width:7px;height:7px;border-radius:50%;background:#65717b}
+.status.live{color:#53e58b}.status.live .dot{background:#35e783;box-shadow:0 0 9px #35e783}
+.chart-wrap{position:relative;flex:1;min-height:0;background:#030405;overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+.chart-hud{position:absolute;inset:9px 10px auto 10px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+.hud-left,.hud-right{display:flex;gap:6px;align-items:center}
+.chip{background:#101519dd;border:1px solid #293239;border-radius:5px;padding:5px 7px;font-size:9px;font-weight:800;color:#c8d0d6}
+.price{font-size:12px;color:#f0f4f6;font-weight:900;text-shadow:0 1px 5px #000}
+.price.down{color:#ff6d62}.price.up{color:#3be783}
+.bottom{flex:none;min-height:66px;padding:7px 10px calc(7px + env(safe-area-inset-bottom));background:#090c0e;border-top:1px solid #20262b;display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.engine{min-width:0}.engine-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:9px;color:#aeb8bf;font-weight:850}
+.engine-head strong{color:#e6edf2;letter-spacing:.6px}
+.engine-detail{font-size:9px;color:#84919a;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.signal{font-size:17px;font-weight:950;min-width:58px;text-align:center;color:#9aa5ad}
+.signal.call{color:#42ed91}.signal.put{color:#ff6573}
+.actions{display:flex;gap:5px}
+button{border:1px solid #303b43;border-radius:6px;background:#141a1f;color:#dce4e9;padding:7px 8px;font-size:9px;font-weight:800}
+button.active{border-color:#238d58;color:#61ed9d;background:#0d2418}
+#gate{display:none;position:fixed;inset:0;background:#050607;z-index:5;align-items:center;justify-content:center;text-align:center;padding:25px;color:#cdd6dc;font-size:14px;line-height:1.6}
+@media(max-width:360px){.brand{font-size:10px}.bottom{min-height:60px}.chip{font-size:8px;padding:4px 6px}}
 </style>
 </head>
 <body>
-<div id="telegramGate"><div class="gate-card"><div class="gate-title">เปิดผ่าน Telegram เท่านั้น</div><div class="gate-copy">หน้านี้ปิดการใช้งานผ่าน Browser แล้ว กรุณาเปิด Universal Broker Vision จาก Telegram Mini App เดิมของคุณ</div></div></div>
+<div id="gate">กรุณาเปิด Broker Vision ผ่าน Telegram Mini App</div>
 <main>
-  <header class="top">
-    <div><div class="brand">◈ UNIVERSAL BROKER VISION</div><div class="subtitle">LIVE PRICE · PHONE CLOCK ONLY · APK V1 · M1</div></div>
-    <div id="connection" class="connection"><i class="led"></i><span id="connectionText">รอราคา</span></div>
-  </header>
-
-  <section class="panel price-panel">
-    <div class="kicker">ราคาปัจจุบันจากหน้าจอโบรกเกอร์</div>
-    <div class="price-row">
-      <div class="price-main"><div id="price" class="price">กำลังรอราคา</div><div class="price-meta"><span id="priceState" class="price-delta">รอข้อมูล APK</span><span class="price-age">LIVE PRICE</span></div></div>
-      <div class="countdown-box"><div class="countdown-label">M1 ถัดไป</div><div id="clock" class="clock">—:—</div><div id="clockCaption" class="clock-caption">PHONE CLOCK</div></div>
-    </div>
-    <div class="divider"></div>
-    <div class="market-meta"><span id="tickCount">TICK · 0 / 60</span><span id="latency">ดีเลย์ —</span></div>
-  </section>
-
-  <section class="panel signal-board">
-    <div class="signal-board-head"><span>สถานะสัญญาณ</span><span>LIVE INDICATORS</span></div>
-    <div class="lights">
-      <div id="watchCard" class="light-card">
-        <i class="light"></i><div class="light-copy"><div class="light-title">WATCH · เฝ้าระวัง</div><div id="watchDesc" class="light-desc">ไฟเหลืองติดเมื่อเหลือ 6–10 วินาที</div></div>
-      </div>
-      <div id="orderCard" class="light-card">
-        <i class="light"></i><div class="light-copy"><div class="light-title">ORDER · <span id="signal" class="order-signal">WAIT</span></div><div id="orderDesc" class="light-desc">รอสัญญาณ CALL / PUT</div><div class="order-hold"><span id="orderSeconds">—</span><small>วินาที</small></div></div>
-      </div>
-    </div>
-  </section>
-  <div style="display:none" id="clockCaption">PHONE CLOCK</div>
-
-  <section class="panel analytics"><div class="analytics-head"><span>PRICE-ONLY MARKET ANALYSIS</span><span id="analysisState">รอข้อมูลราคา</span></div><div class="analytics-grid"><div class="metric"><small>แนวโน้ม</small><b id="trend">—</b></div><div class="metric"><small>แรงซื้อ / แรงขาย*</small><b id="pressure">—</b></div><div class="metric"><small>RSI 14</small><b id="rsi">—</b></div><div class="metric"><small>EMA 5 / 20</small><b id="emas">—</b></div><div class="metric"><small>ความผันผวน</small><b id="volatility">—</b></div><div class="metric"><small>วิเคราะห์รวม</small><b id="marketSignal">WAIT</b></div></div><div class="analytics-note" id="marketNote">สร้างแท่ง M1 จากราคา APK และวิเคราะห์หลายมิติ · *แรงซื้อขายเป็นค่าประมาณจาก tick ไม่ใช่ volume จริง</div></section>
-
-  <div id="orderPanel" style="display:none"></div><div id="signalExpires" style="display:none"></div><div id="progressBar" style="display:none"></div>
-
-  <section class="bottom">
-    <div class="controls">
-      <button id="soundButton">แตะเพื่อเปิดเสียง</button>
-      <button id="vibrateButton" class="active">สั่น: เปิด</button>
-    </div>
-    <div id="updated" class="feed">ยังไม่มีข้อมูล<br>จาก APK</div>
-  </section>
-
-  <section id="reason" class="panel reason"><strong>สถานะระบบ:</strong> APK V1 → ราคา tick → นับแท่งด้วยเวลามือถือ → ORDER ทันทีเมื่อผ่านเกณฑ์ → ไฟ ORDER ค้าง 10 วินาทีแล้วดับ</section>
+<header class="top">
+ <div class="brand">BROKER VISION · CANDLE</div>
+ <div id="connection" class="status"><i class="dot"></i><span id="connectionText">กำลังเชื่อมต่อ</span></div>
+</header>
+<section class="chart-wrap" id="chartWrap">
+ <canvas id="chart" aria-label="กราฟแท่งเทียนราคา"></canvas>
+ <div class="chart-hud">
+  <div class="hud-left"><span class="chip">M1</span><span class="chip" id="barCount">0 แท่ง</span></div>
+  <div class="hud-right"><span class="chip" id="clock">--:--</span><span class="price" id="livePrice">—</span></div>
+ </div>
+</section>
+<footer class="bottom">
+ <div class="engine">
+  <div class="engine-head"><strong>ROLLING 10 · EXPERIMENT</strong><span id="engineState">สะสม 0/10</span></div>
+  <div class="engine-detail" id="engineReason">รอราคาสดจาก APK เพื่อสร้างแท่งเทียน</div>
+ </div>
+ <div style="display:flex;align-items:center;gap:6px">
+  <div class="signal" id="engineSignal">WAIT</div>
+  <div class="actions"><button id="sound">เสียงปิด</button><button id="vibrate" class="active">สั่นเปิด</button></div>
+ </div>
+</footer>
 </main>
 <script>
 (()=>{
  const tg=window.Telegram&&window.Telegram.WebApp;
- const inTelegram=!!(tg&&typeof tg.initData==="string"&&tg.initData.length>0);
- 
- if(tg){tg.ready();tg.expand();if(tg.setHeaderColor)tg.setHeaderColor("#07111d");if(tg.setBackgroundColor)tg.setBackgroundColor("#07111d");}
- const $=id=>document.getElementById(id);
- let soundOn=false,vibrateOn=true,audio=null,lastWatchCycle=null,lastOrderKey=null,lastState=null;
- let latestExpiry=null,lastPayload=null;
- const fmtTime=seconds=>String(Math.max(0,seconds)).padStart(2,"0")+"s";
- function ensureAudio(){if(!audio){const Ctx=window.AudioContext||window.webkitAudioContext;if(Ctx)audio=new Ctx();}if(audio&&audio.state==="suspended")audio.resume();return audio;}
- function tone(freq,duration,delay,gain){
-  if(!soundOn)return;const ctx=ensureAudio();if(!ctx)return;
-  const start=ctx.currentTime+(delay||0),osc=ctx.createOscillator(),amp=ctx.createGain();
-  osc.type="sine";osc.frequency.setValueAtTime(freq,start);amp.gain.setValueAtTime(.0001,start);
-  amp.gain.exponentialRampToValueAtTime(gain||.34,start+.018);
-  amp.gain.setValueAtTime(gain||.34,start+duration*.65);
-  amp.gain.exponentialRampToValueAtTime(.0001,start+duration);
-  osc.connect(amp);amp.connect(ctx.destination);osc.start(start);osc.stop(start+duration+.03);
- }
- function playWatch(){tone(760,.18,0,.32);tone(980,.22,.24,.38);}
- function playOrder(signal){const f=signal==="CALL"?[740,980,1320]:[1120,820,520];tone(f[0],.24,0,.42);tone(f[1],.24,.28,.42);tone(f[2],.38,.56,.46);}
- function vibrate(pattern,kind){
-  if(!vibrateOn)return;
-  try{if(tg&&tg.HapticFeedback){if(kind==="success")tg.HapticFeedback.notificationOccurred("success");else if(kind==="warning")tg.HapticFeedback.notificationOccurred("warning");else tg.HapticFeedback.impactOccurred("heavy");return;}}catch(e){}
-  try{if(navigator.vibrate)navigator.vibrate(pattern);}catch(e){}
- }
- $("soundButton").onclick=()=>{
-  soundOn=!soundOn;$("soundButton").textContent=soundOn?"เสียงเตือน: เปิด":"เปิดเสียงเตือน";
-  $("soundButton").classList.toggle("active",soundOn);
-  if(soundOn){ensureAudio();tone(900,.16,0,.35);}
- };
- $("vibrateButton").onclick=()=>{
-  vibrateOn=!vibrateOn;$("vibrateButton").textContent=vibrateOn?"สั่น: เปิด":"สั่น: ปิด";
-  $("vibrateButton").classList.toggle("active",vibrateOn);
-  if(vibrateOn)vibrate([80,50,80],"heavy");
- };
- function setConnection(live){$("connection").classList.toggle("live",live);$("connectionText").textContent=live?"APK LIVE":"รอราคา APK";}
- function setLight(card,mode){card.className="light-card"+(mode?" "+mode:"");}
- function render(d){
-  lastPayload=d;
-  const phoneNow=Date.now();
-  const phoneElapsedMs=((phoneNow%60000)+60000)%60000;
-  const phoneSecondsToNext=Math.max(0,Math.ceil((60000-phoneElapsedMs)/1000));
-  const phoneCycleId=Math.floor(phoneNow/60000);
-  const a=d.analysis||{},live=d.ok!==false&&d.priceFeed?.status==="LIVE"&&Number.isFinite(Number(d.price))&&Number(d.price)>0&&Number.isFinite(Date.parse(d.captureTime||""));
-  const m=a.marketAnalysis||{};
-  $("analysisState").textContent=m.status==="READY"?"วิเคราะห์แล้ว · "+(m.bars||0)+" แท่ง":m.status==="WARMUP"?"กำลังสะสมราคา":"รอข้อมูล";
-  $("trend").textContent=({UP:"ขาขึ้น",DOWN:"ขาลง",SIDEWAYS:"Sideway",WARMUP:"กำลังสร้างข้อมูล"})[m.trend]||"—";
-  $("pressure").textContent=Number.isFinite(Number(m.buyPressure))?m.buyPressure+"% / "+m.sellPressure+"%":"—";
-  $("rsi").textContent=Number.isFinite(Number(m.indicators?.rsi14))?Number(m.indicators.rsi14).toFixed(1):"—";
-  $("emas").textContent=Number.isFinite(Number(m.indicators?.ema5))&&Number.isFinite(Number(m.indicators?.ema20))?Number(m.indicators.ema5).toFixed(5)+" / "+Number(m.indicators.ema20).toFixed(5):"—";
-  $("volatility").textContent=m.volatility||"—";
-  $("marketSignal").textContent=m.signal||"WAIT";
-  $("marketSignal").style.color=m.signal==="CALL"?"#54f0a8":m.signal==="PUT"?"#ff7187":"#eaf4ff";
-  $("marketNote").textContent=m.note||"ระบบสร้าง OHLC M1 จากราคา APK เท่านั้น";
-  setConnection(live);
-  if(live){
-   const precision=Number.isInteger(Number(d.pricePrecision))?Math.max(0,Math.min(10,Number(d.pricePrecision))):5;
-   $("price").textContent=Number(d.price).toFixed(precision);
-   $("priceState").textContent="รับราคาจริงแล้ว";
-   $("priceState").style.color="#72edb5";
-   const ocrMs=Number(d.ocrLatencyMs),uiAgeMs=Date.now()-Date.parse(d.lastFrameAt||"");$("latency").textContent="OCR "+(Number.isFinite(ocrMs)?Math.round(ocrMs)+"ms":"—")+" · API age "+(Number.isFinite(uiAgeMs)&&uiAgeMs>=0?Math.round(uiAgeMs)+"ms":"—");
-   const tickInfo=a.scalper?.tickAnalysis||a.nextCandlePrediction?.tickAnalysis||{};$("tickCount").textContent="TICK · "+(Number(tickInfo.totalTicks)||Number(a.scalper?.sampleCount)||0)+" / 60";
-   const learn=d.learning||a.learning||{};const learnText=learn.accuracy!==null&&learn.accuracy!==undefined&&Number.isFinite(Number(learn.accuracy))?`เรียนรู้ ${learn.samples||0} ครั้ง · แม่น ${learn.accuracy}%`:`กำลังเริ่มเรียนรู้`;$("updated").textContent="รับล่าสุด "+new Date(d.lastFrameAt||d.captureTime).toLocaleTimeString("th-TH")+"\\n"+learnText;
-  }else{
-   $("price").textContent="—";$("priceState").textContent="ไม่มีราคาสด";$("priceState").style.color="#ff8a99";
-   $("latency").textContent="ดีเลย์ —";$("updated").textContent="รอข้อมูลจาก APK";
-  }
-  // The Telegram WebView runs on the same handset: use its wall clock for the visible M1 timer.
-  const secs=live?phoneSecondsToNext:null;
-  $("clock").textContent=secs===null?"—:—":fmtTime(secs);
-  const watch=secs!==null&&secs<=10&&secs>=6,analyze=secs!==null&&secs<=5&&secs>=1;
-  $("clock").className="clock"+(watch?" watch":analyze?" analyze":"");
-  $("clockCaption").textContent=watch?"WATCH · เตรียมพร้อม ยังไม่วิเคราะห์":analyze?"กำลังประมวลผลราคาเพื่อแท่งถัดไป":"PHONE CLOCK · "+new Date(phoneNow).toLocaleTimeString("th-TH");
-  setLight($("watchCard"),watch?"watch-on":"");
-  $("watchDesc").textContent=watch?"ไฟเหลือง + เสียงเตือน · เฝ้าระวังเท่านั้น":"เฝ้าระวัง 10–6 วินาทีสุดท้าย · ยังไม่ใช่สัญญาณเข้า";
-  const signal=a.signal||"WAIT",expiry=a.signalExpiresAt?Date.parse(a.signalExpiresAt):NaN,visible=!!a.signalVisible&&["CALL","PUT"].includes(signal)&&live&&Number.isFinite(expiry)&&expiry>Date.now();
-  const remaining=visible&&Number.isFinite(expiry)?Math.max(0,Math.ceil((expiry-Date.now())/1000)):0;
-  const mode=visible?(signal==="CALL"?"order-call":"order-put"):"";
-  setLight($("orderCard"),mode);
-  $("orderDesc").textContent=visible?(signal==="CALL"?"ไฟเขียวติด · CALL":"ไฟแดงติด · PUT"):(a.guarded?"กำลังกันกลับตัว · รอความชัดเจน":"ประเมินทุก Tick · รอคะแนนผ่านเกณฑ์");
-  $("signal").textContent=visible?signal:"WAIT";
-  $("signal").className="order-signal"+(visible?(signal==="CALL"?" call":" put"):"");
-  $("orderPanel").className="panel order-panel"+(visible&&signal==="PUT"?" put":"");
-  $("orderSeconds").textContent=visible?fmtTime(remaining):"—";
-  $("progressBar").style.width=visible?(Math.min(100,remaining/10*100)+"%"):"0%";
-  latestExpiry=visible?expiry:null;
-  $("signalExpires").textContent=latestExpiry||"";
-  if(watch&&phoneCycleId!==lastWatchCycle){playWatch();vibrate([100,70,100],"warning");lastWatchCycle=phoneCycleId;}
-  const orderKey=visible?(String(a.signalTriggeredAt||a.signalCycleId||a.cycleId)+":"+signal):null;
-  if(orderKey&&orderKey!==lastOrderKey){playOrder(signal);vibrate([180,80,180,80,320],signal==="CALL"?"success":"warning");lastOrderKey=orderKey;}
-  if(!visible&&lastState==="ORDER")lastOrderKey=null;
-  lastState=visible?"ORDER":watch?"WATCH":"MONITOR";
-  const status=a.reason||"รอข้อมูลราคา APK V1";
-  $("reason").innerHTML="<strong>สถานะ:</strong> "+String(status).replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
- }
- let stream=null,pollTimer=null,pollBusy=false,lastStreamAt=0;
- function stopFallback(){if(pollTimer){clearTimeout(pollTimer);pollTimer=null;}}
- async function fallbackPoll(){
-  if(pollBusy)return;
-  pollBusy=true;
-  try{
-   const r=await fetch("/api/vision/miniapp",{cache:"no-store"});
-   if(!r.ok)throw Error("HTTP "+r.status);
-   render(await r.json());
-  }catch(e){
-   setConnection(false);$("price").textContent="—";$("priceState").textContent="เชื่อมต่อไม่ได้";
-   $("clock").textContent="—:—";$("reason").textContent="เซิร์ฟเวอร์ไม่ตอบสนอง · กำลังเชื่อมต่อใหม่";
-  }finally{
-   pollBusy=false;
-   if(pollTimer!==null)pollTimer=setTimeout(fallbackPoll,600);
-  }
- }
- function startFallback(){if(pollTimer===null){pollTimer=-1;fallbackPoll();}}
- function connectLiveStream(){
-  if(!("EventSource" in window)){startFallback();return;}
-  stream=new EventSource("/api/vision/events");
-  stream.addEventListener("update",event=>{
-   lastStreamAt=Date.now();stopFallback();
-   try{render(JSON.parse(event.data));}
-   catch(e){console.error("Invalid live update",e);}
+ if(tg){tg.ready();tg.expand();try{tg.setHeaderColor("#080a0c");tg.setBackgroundColor("#050607");}catch(e){}}
+ const $=id=>document.getElementById(id),canvas=$("chart"),ctx=canvas.getContext("2d");
+ let candles=[],livePrice=null,precision=5,soundOn=false,vibrateOn=true,lastSignalKey=null,lastPayload=null;
+ const fmt=n=>Number(n).toFixed(Math.max(0,Math.min(8,precision)));
+ function resize(){const r=canvas.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);canvas.width=Math.max(1,Math.floor(r.width*dpr));canvas.height=Math.max(1,Math.floor(r.height*dpr));ctx.setTransform(dpr,0,0,dpr,0,0);draw();}
+ function draw(){
+  const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
+  ctx.clearRect(0,0,w,h);ctx.fillStyle="#030405";ctx.fillRect(0,0,w,h);
+  const left=8,right=49,top=31,bottom=23,pw=w-left-right,ph=h-top-bottom;
+  ctx.strokeStyle="#151b20";ctx.lineWidth=1;
+  for(let i=0;i<=5;i++){const y=top+ph*i/5;ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(w-right+5,y);ctx.stroke();}
+  for(let i=0;i<=5;i++){const x=left+pw*i/5;ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,top+ph);ctx.stroke();}
+  const valid=candles.filter(c=>[c.open,c.high,c.low,c.close].every(v=>Number.isFinite(Number(v))));
+  if(!valid.length){ctx.fillStyle="#69747d";ctx.font="12px system-ui";ctx.textAlign="center";ctx.fillText("กำลังรอข้อมูลแท่งเทียนจาก APK",w/2,h/2);return;}
+  const shown=valid.slice(-Math.max(8,Math.floor(pw/9)));
+  let lo=Math.min(...shown.map(c=>Number(c.low))),hi=Math.max(...shown.map(c=>Number(c.high)));
+  if(Number.isFinite(livePrice)){lo=Math.min(lo,livePrice);hi=Math.max(hi,livePrice);}
+  const pad=Math.max((hi-lo)*.12,Math.pow(10,-precision)*3);lo-=pad;hi+=pad;
+  const y=v=>top+(hi-v)/(hi-lo)*ph;
+  const slot=pw/shown.length,cw=Math.max(3,Math.min(10,slot*.58));
+  shown.forEach((c,i)=>{
+   const x=left+slot*i+slot/2,o=y(Number(c.open)),cl=y(Number(c.close)),high=y(Number(c.high)),low=y(Number(c.low));
+   const up=Number(c.close)>=Number(c.open),color=up?"#19d66b":"#f04438";
+   ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=Math.max(1,slot*.12);
+   ctx.beginPath();ctx.moveTo(x,high);ctx.lineTo(x,low);ctx.stroke();
+   const bh=Math.max(1.5,Math.abs(cl-o));ctx.fillRect(x-cw/2,Math.min(o,cl),cw,bh);
   });
-  stream.onopen=()=>{if(Date.now()-lastStreamAt<2500)stopFallback();};
-  stream.onerror=()=>{
-   if(Date.now()-lastStreamAt>1800)startFallback();
-  };
+  if(Number.isFinite(livePrice)){
+   const py=y(livePrice);ctx.setLineDash([3,3]);ctx.strokeStyle="#d9e2e8a0";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(w-right+3,py);ctx.stroke();ctx.setLineDash([]);
+   ctx.fillStyle="#cbd5dc";ctx.font="9px system-ui";ctx.textAlign="left";ctx.fillText(fmt(livePrice),w-right+5,Math.max(10,Math.min(h-5,py-3)));
+  }
+  ctx.fillStyle="#63717b";ctx.font="8px system-ui";ctx.textAlign="left";ctx.fillText("M1",left,h-7);
  }
- connectLiveStream();
- // Refresh the countdown against the phone clock between APK frames; stop exactly at expiry.
- setInterval(()=>{if(lastPayload)render(lastPayload);},100);
-
+ function update(d){
+  lastPayload=d;const a=d.analysis||{},feed=d.priceFeed||a.priceFeed||{};
+  const live=feed.status==="LIVE"&&Number.isFinite(Number(d.price))&&Number(d.price)>0;
+  $("connection").classList.toggle("live",live);$("connectionText").textContent=live?"LIVE":"รอราคา";
+  if(live){livePrice=Number(d.price);precision=Number.isFinite(Number(d.pricePrecision))?Number(d.pricePrecision):5;$("livePrice").textContent=fmt(livePrice);$("livePrice").className="price "+(a.signal==="CALL"?"up":a.signal==="PUT"?"down":"");}
+  else{$("livePrice").textContent="—";livePrice=null;}
+  const incoming=Array.isArray(d.priceCandles)?d.priceCandles:(Array.isArray(a.priceCandles)?a.priceCandles:[]);
+  if(incoming.length)candles=incoming.slice(-100);
+  $("barCount").textContent=candles.length+" แท่ง";
+  const secs=Math.max(0,Math.ceil((60000-(Date.now()%60000))/1000));$("clock").textContent=String(secs).padStart(2,"0")+"s";
+  const e=a.tenCandleEngine||{},bars=Number(e.historicalCandles)||0;
+  $("engineState").textContent=e.status==="WARMING_UP"?"สะสม "+bars+"/10":e.status==="TEN_CANDLE_CONFIRMED_ORDER"?"ยืนยันแล้ว":"ครบ 10 · รอจังหวะ";
+  $("engineReason").textContent=e.reason||"รอข้อมูลจาก APK";
+  const sig=e.signalVisible?e.signal:(e.order||"WAIT");$("engineSignal").textContent=sig;$("engineSignal").className="signal "+(sig==="CALL"?"call":sig==="PUT"?"put":"");
+  if(e.signalVisible){const key=String(e.triggeredAtMs||e.cycleId)+":"+sig;if(key!==lastSignalKey){if(soundOn)beep(sig);if(vibrateOn)buzz();lastSignalKey=key;}}
+  draw();
+ }
+ function beep(sig){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const c=new C(),o=c.createOscillator(),g=c.createGain();o.frequency.value=sig==="CALL"?950:520;g.gain.value=.12;o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.22);o.onended=()=>c.close();}catch(e){}}
+ function buzz(){try{if(tg?.HapticFeedback)tg.HapticFeedback.notificationOccurred("success");else navigator.vibrate?.([100,60,150]);}catch(e){}}
+ $("sound").onclick=()=>{soundOn=!soundOn;$("sound").textContent=soundOn?"เสียงเปิด":"เสียงปิด";$("sound").classList.toggle("active",soundOn);if(soundOn)beep("CALL");};
+ $("vibrate").onclick=()=>{vibrateOn=!vibrateOn;$("vibrate").textContent=vibrateOn?"สั่นเปิด":"สั่นปิด";$("vibrate").classList.toggle("active",vibrateOn);if(vibrateOn)buzz();};
+ let es=null,poll=null,busy=false;
+ async function pollOnce(){if(busy)return;busy=true;try{const r=await fetch("/api/vision/miniapp",{cache:"no-store"});if(!r.ok)throw Error(r.status);update(await r.json());}catch(e){$("connection").classList.remove("live");$("connectionText").textContent="OFFLINE";}finally{busy=false;}}
+ function startPoll(){if(poll)return;poll=setInterval(pollOnce,800);pollOnce();}
+ if("EventSource" in window){es=new EventSource("/api/vision/events");es.addEventListener("update",ev=>{try{update(JSON.parse(ev.data));}catch(e){}});es.onerror=()=>{if(!poll)startPoll();};}
+ else startPoll();
+ window.addEventListener("resize",resize);if(window.ResizeObserver)new ResizeObserver(resize).observe($("chartWrap"));
+ resize();pollOnce();setInterval(()=>{if(lastPayload){const s=Math.max(0,Math.ceil((60000-(Date.now()%60000))/1000));$("clock").textContent=String(s).padStart(2,"0")+"s";}},200);
 })();
 </script>
 </body>

@@ -1,0 +1,23 @@
+name: Broker Vision Rolling 10 Candle Experiment
+on:
+  push:
+    branches:
+      - experiment/broker-vision-rolling-10-candle-engine
+  pull_request:
+    branches:
+      - feature/universal-broker-vision-android-20261128
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: broker-vision/server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npm test
+      - run: node --check server.js
+      - run: node --check rolling-ten-candle-engine.js
