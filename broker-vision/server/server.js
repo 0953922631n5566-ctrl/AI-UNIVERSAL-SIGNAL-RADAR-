@@ -41,6 +41,16 @@ function auth(req, res, next) {
 const finite = n => n !== null && n !== undefined && n !== "" && Number.isFinite(Number(n));
 const clamp = (n,a,b) => Math.max(a,Math.min(b,n));
 
+function getLastValidPriceFrame() {
+  for (let i = frames.length - 1; i >= 0; i--) {
+    const frame = frames[i];
+    if (finite(frame?.price) && Number(frame.price) > 0 &&
+        Number.isInteger(Number(frame.pricePrecision)) && Number(frame.pricePrecision) >= 1) {
+      return frame;
+    }
+  }
+  return null;
+}
 function summarize(items) {
   const xs = items.filter(x => finite(x.price)).map(x => Number(x.price));
   if (xs.length < 2) return { direction:"WAIT", reason:"ต้องอ่านป้ายราคาได้ต่อเนื่องอย่างน้อย 2 ภาพ" };
@@ -90,7 +100,7 @@ function processOrderTick(frame) {
   getSignalEngine(symbol).onPriceTick(Number(frame.price), Number(frame.deviceTime));
 }
 function makeAnalysis() {
-  const last=frames.at(-1);
+  const last=getLastValidPriceFrame();
   if(!last)return {signal:"WAIT",signalVisible:false,phase:"WAITING",status:"NO_PRICE_FROM_APK1",
     reason:"ยังไม่มีราคาจริงจาก APK V1",mode:"IDLE",watchScreen:false,
     priceFeed:{status:"NO_DATA",source:"APK_V1_PRICE_ONLY"},source:"APK_V1_PRICE_ONLY",
@@ -215,7 +225,7 @@ app.get("/miniapp", (_req,res)=>{
 });
 app.get("/api/vision/chart-image", (_req,res)=>res.status(204).end());
 function buildMiniAppPayload(analysis = makeAnalysis(), compact = false) {
-  const last=frames.at(-1);
+  const last=getLastValidPriceFrame();
   const receivedAtMs=last?Date.parse(last.receivedAt):NaN;
   const rawCaptureLatencyMs=last&&finite(last.deviceTime)?receivedAtMs-Number(last.deviceTime):NaN;
   const captureLatencyMs=Number.isFinite(rawCaptureLatencyMs)&&rawCaptureLatencyMs>=0&&rawCaptureLatencyMs<=10000?Math.round(rawCaptureLatencyMs):null;
@@ -237,7 +247,7 @@ function buildMiniAppPayload(analysis = makeAnalysis(), compact = false) {
 }
 function publishMiniAppUpdate(analysis) {
   if (!miniAppClients.size) return;
-  const last=frames.at(-1);
+  const last=getLastValidPriceFrame();
   const payload=buildMiniAppPayload(analysis, true);
   const packet=`id: ${last?.id||Date.now()}\nevent: update\ndata: ${JSON.stringify(payload)}\n\n`;
   for (const client of miniAppClients) {
@@ -263,7 +273,7 @@ app.get("/api/vision/events", (req,res)=>{
   res.on("close",()=>{ clearInterval(heartbeat); miniAppClients.delete(res); });
 });
 app.get("/api/vision/public", (_req,res)=>{
-  const last=frames.at(-1);
+  const last=getLastValidPriceFrame();
   const analysis=makeAnalysis();
   res.json({ok:true,receivedFrames:frames.length,lastFrameAt:last?.receivedAt||null,
     symbol:last?.symbol||"UNKNOWN",timeframe:last?.timeframe||"UNKNOWN",
