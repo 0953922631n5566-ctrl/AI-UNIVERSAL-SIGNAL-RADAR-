@@ -28,22 +28,21 @@ test("M1 direction can signal from one live candle after collecting APK ticks",(
   assert.equal(put.indicatorInput,"APK_V1_LIVE_TICKS");
 });
 
-test("adaptive engine signals from exactly two closed M1 candles and learns from the 30-second outcome",()=>{
+test("adaptive engine predicts from a rolling 40-tick window and learns from the 30-second outcome",()=>{
   const engine=new AdaptiveM1Engine();
-  const bars=[
-    {open:1.10000,high:1.10055,low:1.09995,close:1.10048},
-    {open:1.10048,high:1.10105,low:1.10042,close:1.10100}
-  ];
-  const ticks=[1.10110,1.10115,1.10120,1.10125,1.10130,1.10135];
-  const result=engine.evaluate({symbol:"EUR/USD",closedCandles:bars,ticks,price:1.10135,precision:5});
-  assert.equal(result.historicalCandles,2);
+  const short=Array.from({length:39},(_,i)=>Number((1.10000+i*0.00003).toFixed(5)));
+  const warmup=engine.evaluate({symbol:"EUR/USD",ticks:short,price:short.at(-1),precision:5});
+  assert.equal(warmup.order,"WAIT");
+  assert.equal(warmup.status,"WAITING_FOR_40_TICKS");
+  const ticks=Array.from({length:40},(_,i)=>Number((1.10000+i*0.00003).toFixed(5)));
+  const result=engine.evaluate({symbol:"EUR/USD",ticks,price:ticks.at(-1),precision:5});
   assert.equal(result.order,"CALL");
-  assert.equal(result.sampleCount,ticks.length);
-  assert.equal(result.tickAnalysis.totalTicks,ticks.length);
-  assert.equal(result.tickInput,"ALL_VALID_TICKS_IN_CURRENT_M1");
-  assert.equal(result.source,"APK_V1_FULL_M1_TICK_STREAM_PLUS_TWO_CLOSED_CANDLES");
-  engine.registerSignal({symbol:"EUR/USD",order:result.order,price:1.10135,nowMs:1000,votes:result.votes,precision:5});
-  engine.observeTick("EUR/USD",1.10145,32001,5);
+  assert.equal(result.requiredTicks,40);
+  assert.equal(result.sampleCount,40);
+  assert.equal(result.tickInput,"ROLLING_LATEST_40_LIVE_TICKS");
+  assert.equal(result.source,"APK_LIVE_TICKS_40_WINDOW");
+  engine.registerSignal({symbol:"EUR/USD",order:result.order,price:ticks.at(-1),nowMs:1000,votes:result.votes,precision:5});
+  engine.observeTick("EUR/USD",Number((ticks.at(-1)+0.00010).toFixed(5)),32001,5);
   const learned=engine.snapshot("EUR/USD");
   assert.equal(learned.samples,1);
   assert.equal(learned.wins,1);
@@ -74,7 +73,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   }
   assert.equal(ready,true,`API should start; child output: ${childOutput}`);
   const health=await (await fetch(base+"/health")).json();
-  assert.equal(health.version,"0.7.0-phone-clock-order-30s");
+  assert.equal(health.version,"0.8.0-phone-clock-order-30s-rolling-40tick");
   assert.equal(health.receivedCandleFrames,0);
 
   assert.equal((await fetch(base+"/api/vision/status")).status,401);
@@ -86,7 +85,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   const enrolled=await enrollment.json();
   assert.equal(typeof enrolled.token,"string");
 
-  const prices=[1.12000,1.12003,1.12006,1.12009];
+  const prices=Array.from({length:40},(_,i)=>Number((1.12000+i*0.00003).toFixed(5)));
   // Simulate a handset clock one hour behind Render; it must remain the M1 time source.
   const captureTime=Date.now()-60*60*1000;
   let lastResponse;
@@ -113,10 +112,11 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(accepted.analysis.priceFeed.source,"APK_V1_PRICE_ONLY");
   assert.equal(accepted.analysis.clockSource,"PHONE_SYSTEM_CLOCK");
   assert.equal(accepted.analysis.priceFeed.clockSource,"PHONE_SYSTEM_CLOCK");
-  assert.equal(accepted.analysis.nextCandlePrediction.source,"APK_V1_PRICE_DERIVED_M1");
-  assert.equal(accepted.analysis.scalper.signal,"WAIT");
-  assert.ok(["WAITING_FOR_TWO_CLOSED_M1_CANDLES","ADAPTIVE_CONFIRMATION_WAIT"].includes(accepted.analysis.scalper.status),`unexpected WAIT status for current M1 phase: ${accepted.analysis.scalper.status}`);
-  assert.equal(accepted.analysis.signalVisible,false);
+  assert.equal(accepted.analysis.nextCandlePrediction.source,"APK_LIVE_TICKS_40_WINDOW");
+  assert.equal(accepted.analysis.scalper.signal,"CALL");
+  assert.equal(accepted.analysis.scalper.status,"NEXT_M1_40_TICK_PREDICTION");
+  assert.equal(accepted.analysis.scalper.tickAnalysis.totalTicks,40);
+  assert.equal(accepted.analysis.signalVisible,true);
   assert.equal(accepted.analysis.signalConditions.source,"APK_V1_PRICE_ONLY");
   assert.equal(accepted.analysis.marketAnalysis.source,"APK_PRICE_DERIVED_OHLC");
   assert.equal(accepted.analysis.visualCandleAnalysis,undefined);
@@ -129,7 +129,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(mini.receivedCandleFrames,0);
   assert.equal(mini.candleAnalysis,undefined);
   assert.equal(mini.analysis.marketAnalysis.source,"APK_PRICE_DERIVED_OHLC");
-  assert.equal(mini.analysis.scalper.signal,"WAIT");
+  assert.equal(mini.analysis.scalper.signal,"CALL");
   assert.equal(mini.ocrLatencyMs,31);
 
   // Mini App live stream must publish a fresh event as soon as an APK price frame is accepted.
