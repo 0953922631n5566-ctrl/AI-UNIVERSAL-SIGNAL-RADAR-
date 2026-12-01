@@ -3,93 +3,49 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
-import { evaluateM1TickDirection } from "./next-candle-predictor.js";
 import { AdaptiveM1Engine } from "./adaptive-m1-engine.js";
 import { analyzePriceHistory } from "./price-analytics-engine.js";
 
-test("M1 order direction uses the APK V1 multi-indicator vote",()=>{
-  const rising=Array.from({length:24},(_,i)=>({open:1.12000+i*.00010,high:1.12016+i*.00010,low:1.11998+i*.00010,close:1.12012+i*.00010}));
-  const falling=Array.from({length:24},(_,i)=>({open:1.12200-i*.00010,high:1.12202-i*.00010,low:1.12184-i*.00010,close:1.12188-i*.00010}));
-  assert.equal(evaluateM1TickDirection({open:1.12230,ticks:[1.12248,1.12249,1.12250],candles:rising,precision:5}).order,"CALL");
-  assert.equal(evaluateM1TickDirection({open:1.11970,ticks:[1.11952,1.11951,1.11950],candles:falling,precision:5}).order,"PUT");
-  assert.equal(evaluateM1TickDirection({open:1.12000,ticks:[1.12001,1.12002,1.12003],candles:rising.slice(0,2),precision:5}).order,"WAIT");
-});
-
-test("M1 direction can signal from one live candle after collecting APK ticks",()=>{
-  const rising=Array.from({length:12},(_,i)=>1.10001+i*0.00001);
-  const falling=Array.from({length:12},(_,i)=>1.20012-i*0.00001);
-  const upCandle=[{open:1.10000,high:1.10012,low:1.10000,close:1.10012}];
-  const downCandle=[{open:1.20013,high:1.20013,low:1.20001,close:1.20001}];
-  const call=evaluateM1TickDirection({open:1.10000,ticks:rising,candles:upCandle,precision:5});
-  const put=evaluateM1TickDirection({open:1.20013,ticks:falling,candles:downCandle,precision:5});
-  assert.equal(call.order,"CALL");
-  assert.equal(put.order,"PUT");
-  assert.equal(call.indicatorInput,"APK_V1_LIVE_TICKS");
-  assert.equal(put.indicatorInput,"APK_V1_LIVE_TICKS");
-});
-
-test("adaptive engine accepts short momentum with one closed M1 candle and learns from the 30-second outcome",()=>{
+test("tick-only analyzer signals CALL immediately without closed candles",()=>{
   const engine=new AdaptiveM1Engine();
-  const bars=[
-    {open:1.10000,high:1.10055,low:1.09995,close:1.10048},
-    {open:1.10048,high:1.10105,low:1.10042,close:1.10100}
-  ];
-  const ticks=Array.from({length:10},(_,i)=>1.10110+i*0.000015);
-  const result=engine.evaluate({symbol:"EUR/USD",closedCandles:bars,ticks,price:1.10135,precision:5});
-  assert.equal(result.historicalCandles,1);
+  const ticks=[1.10000,1.10003,1.10006,1.10009];
+  const result=engine.evaluate({symbol:"EUR/USD",ticks,price:ticks.at(-1),precision:5});
   assert.equal(result.order,"CALL");
-  assert.equal(result.sampleCount,ticks.length);
-  assert.equal(result.tickAnalysis.totalTicks,ticks.length);
-  assert.equal(result.tickAnalysis.tailAligned,true);
-  assert.equal(result.guarded,false);
-  assert.equal(result.tickInput,"ALL_VALID_TICKS_IN_CURRENT_M1");
-  assert.equal(result.source,"APK_V1_QUICK_M1_CONFIRMATION_ONE_CLOSED_CANDLE");
-  engine.registerSignal({symbol:"EUR/USD",order:result.order,price:1.10135,nowMs:1000,votes:result.votes,precision:5});
-  engine.observeTick("EUR/USD",1.10145,32001,5);
+  assert.equal(result.historicalCandles,0);
+  assert.equal(result.requiredCandles,0);
+  assert.equal(result.status,"IMMEDIATE_TICK_ORDER");
+  assert.equal(result.source,"APK_LIVE_TICKS_ONLY");
+});
+
+test("tick-only analyzer signals PUT immediately without closed candles",()=>{
+  const engine=new AdaptiveM1Engine();
+  const ticks=[1.10009,1.10006,1.10003,1.10000];
+  const result=engine.evaluate({symbol:"EUR/USD",ticks,price:ticks.at(-1),precision:5});
+  assert.equal(result.order,"PUT");
+  assert.equal(result.historicalCandles,0);
+});
+
+test("tick-only analyzer waits on choppy or insufficient ticks",()=>{
+  const engine=new AdaptiveM1Engine();
+  const choppy=[1.10000,1.10003,1.10001,1.10004,1.10002];
+  const result=engine.evaluate({symbol:"EUR/USD",ticks:choppy,price:choppy.at(-1),precision:5});
+  assert.equal(result.order,"WAIT");
+  assert.equal(result.guarded,true);
+  const short=engine.evaluate({symbol:"EUR/USD",ticks:[1.1,1.10001,1.10002],price:1.10002,precision:5});
+  assert.equal(short.order,"WAIT");
+  assert.equal(short.requiredCandles,0);
+});
+
+test("tick-only analyzer keeps adaptive outcome learning",()=>{
+  const engine=new AdaptiveM1Engine();
+  const ticks=[1.10000,1.10003,1.10006,1.10009];
+  const result=engine.evaluate({symbol:"EUR/USD",ticks,price:ticks.at(-1),precision:5});
+  engine.registerSignal({symbol:"EUR/USD",order:result.order,price:1.10009,nowMs:1000,votes:result.votes,precision:5});
+  engine.observeTick("EUR/USD",1.10019,32001,5);
   const learned=engine.snapshot("EUR/USD");
   assert.equal(learned.samples,1);
   assert.equal(learned.wins,1);
   assert.equal(learned.accuracy,100);
-});
-
-
-test("adaptive engine blocks choppy ticks and a late opposing reversal",()=>{
-  const engine=new AdaptiveM1Engine();
-  const bars=[
-    {open:1.10000,high:1.10055,low:1.09995,close:1.10048},
-    {open:1.10048,high:1.10105,low:1.10042,close:1.10100}
-  ];
-  const choppy=[1.10100,1.10105,1.10102,1.10106,1.10103,1.10107,1.10104,1.10108];
-  const blocked=engine.evaluate({symbol:"EUR/USD",closedCandles:bars,ticks:choppy,price:choppy.at(-1),precision:5});
-  assert.equal(blocked.order,"WAIT");
-  assert.equal(blocked.guarded,true);
-  assert.equal(blocked.guardCode,"MOMENTUM_NOT_SUSTAINED");
-
-  const reversing=[1.10100,1.10104,1.10108,1.10112,1.10116,1.10120,1.10117,1.10114,1.10111,1.10108];
-  const reversal=engine.evaluate({symbol:"EUR/USD",closedCandles:bars,ticks:reversing,price:reversing.at(-1),precision:5});
-  assert.equal(reversal.order,"WAIT");
-  assert.equal(reversal.guarded,true);
-});
-
-
-test("quick confirmation accepts short directional move without requiring a long candle",()=>{
-  const engine=new AdaptiveM1Engine();
-  const shortBar={open:1.10000,high:1.10006,low:1.09999,close:1.10005};
-  const ticks=[1.10005,1.10006,1.10007,1.10008,1.10009,1.10010];
-  const result=engine.evaluate({symbol:"EUR/USD",closedCandles:[shortBar],ticks,price:ticks.at(-1),precision:5});
-  assert.equal(result.order,"CALL");
-  assert.equal(result.historicalCandles,1);
-  assert.equal(result.tickAnalysis.tailAligned,true);
-  assert.equal(result.guarded,false);
-});
-
-test("quick confirmation still blocks an immediate two-tick reversal",()=>{
-  const engine=new AdaptiveM1Engine();
-  const shortBar={open:1.10000,high:1.10020,low:1.09995,close:1.10018};
-  const ticks=[1.10010,1.10014,1.10018,1.10016,1.10014];
-  const result=engine.evaluate({symbol:"EUR/USD",closedCandles:[shortBar],ticks,price:ticks.at(-1),precision:5});
-  assert.equal(result.order,"WAIT");
-  assert.equal(result.guarded,true);
 });
 
 test("Broker Vision analyzes only live numeric price supplied by APK V1", async (t) => {
