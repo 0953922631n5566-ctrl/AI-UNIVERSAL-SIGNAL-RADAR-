@@ -155,10 +155,10 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(accepted.analysis.priceFeed.source,"APK_V1_PRICE_ONLY");
   assert.equal(accepted.analysis.clockSource,"PHONE_SYSTEM_CLOCK");
   assert.equal(accepted.analysis.priceFeed.clockSource,"PHONE_SYSTEM_CLOCK");
-  assert.equal(accepted.analysis.nextCandlePrediction.source,"APK_V1_PRICE_DERIVED_M1");
-  assert.equal(accepted.analysis.scalper.signal,"WAIT");
-  assert.ok(["WAITING_FOR_TWO_CLOSED_M1_CANDLES","WAITING_FOR_STRONG_TICK_CONFIRMATION","WAITING_FOR_QUICK_CONFIRMATION","ADAPTIVE_CONFIRMATION_WAIT"].includes(accepted.analysis.scalper.status),`unexpected WAIT status for current M1 phase: ${accepted.analysis.scalper.status}`);
-  assert.equal(accepted.analysis.signalVisible,false);
+  assert.equal(accepted.analysis.nextCandlePrediction.source,"APK_LIVE_TICKS_ONLY");
+  assert.equal(accepted.analysis.scalper.signal,"CALL");
+  assert.equal(accepted.analysis.scalper.status,"IMMEDIATE_TICK_ORDER");
+  assert.equal(accepted.analysis.signalVisible,true);
   assert.equal(accepted.analysis.signalConditions.source,"APK_V1_PRICE_ONLY");
   assert.equal(accepted.analysis.marketAnalysis.source,"APK_PRICE_DERIVED_OHLC");
   assert.equal(accepted.analysis.visualCandleAnalysis,undefined);
@@ -171,7 +171,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(mini.receivedCandleFrames,0);
   assert.equal(mini.candleAnalysis,undefined);
   assert.equal(mini.analysis.marketAnalysis.source,"APK_PRICE_DERIVED_OHLC");
-  assert.equal(mini.analysis.scalper.signal,"WAIT");
+  assert.equal(mini.analysis.scalper.signal,"CALL");
   assert.equal(mini.ocrLatencyMs,31);
 
   // Mini App live stream must publish a fresh event as soon as an APK price frame is accepted.
