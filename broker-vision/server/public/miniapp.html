@@ -73,24 +73,28 @@ button.active{border-color:#238d58;color:#61ed9d;background:#0d2418}
  function draw(){
   const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
   ctx.clearRect(0,0,w,h);ctx.fillStyle="#030405";ctx.fillRect(0,0,w,h);
-  const left=8,right=49,top=31,bottom=23,pw=w-left-right,ph=h-top-bottom;
-  ctx.strokeStyle="#151b20";ctx.lineWidth=1;
-  for(let i=0;i<=5;i++){const y=top+ph*i/5;ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(w-right+5,y);ctx.stroke();}
+  const left=8,right=46,top=27,bottom=20,pw=w-left-right,ph=h-top-bottom;
+  ctx.strokeStyle="#182127";ctx.lineWidth=1;
+  for(let i=0;i<=5;i++){const y=top+ph*i/5;ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(w-right+3,y);ctx.stroke();}
   for(let i=0;i<=5;i++){const x=left+pw*i/5;ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,top+ph);ctx.stroke();}
   const valid=candles.filter(c=>[c.open,c.high,c.low,c.close].every(v=>Number.isFinite(Number(v))));
   if(!valid.length){ctx.fillStyle="#69747d";ctx.font="12px system-ui";ctx.textAlign="center";ctx.fillText("กำลังรอข้อมูลแท่งเทียนจาก APK",w/2,h/2);return;}
-  const shown=valid.slice(-Math.max(8,Math.floor(pw/9)));
+  // Match the reference: fewer, wider candles with clear spacing and fine wicks.
+  const shown=valid.slice(-10);
   let lo=Math.min(...shown.map(c=>Number(c.low))),hi=Math.max(...shown.map(c=>Number(c.high)));
   if(Number.isFinite(livePrice)){lo=Math.min(lo,livePrice);hi=Math.max(hi,livePrice);}
-  const pad=Math.max((hi-lo)*.12,Math.pow(10,-precision)*3);lo-=pad;hi+=pad;
+  const pad=Math.max((hi-lo)*.10,Math.pow(10,-precision)*3);lo-=pad;hi+=pad;
   const y=v=>top+(hi-v)/(hi-lo)*ph;
-  const slot=pw/shown.length,cw=Math.max(3,Math.min(10,slot*.58));
+  const slot=pw/shown.length,cw=Math.max(5,Math.min(22,slot*.62));
   shown.forEach((c,i)=>{
    const x=left+slot*i+slot/2,o=y(Number(c.open)),cl=y(Number(c.close)),high=y(Number(c.high)),low=y(Number(c.low));
-   const up=Number(c.close)>=Number(c.open),color=up?"#19d66b":"#f04438";
-   ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=Math.max(1,slot*.12);
+   const up=Number(c.close)>=Number(c.open),color=up?"#08c84f":"#e34b3b";
+   // Thin wick extends exactly from the candle high to low.
+   ctx.strokeStyle=color;ctx.lineWidth=Math.max(1,Math.min(1.5,slot*.055));
    ctx.beginPath();ctx.moveTo(x,high);ctx.lineTo(x,low);ctx.stroke();
-   const bh=Math.max(1.5,Math.abs(cl-o));ctx.fillRect(x-cw/2,Math.min(o,cl),cw,bh);
+   // Wider solid body; height remains proportional to the actual OHLC values.
+   const bh=Math.max(2,Math.abs(cl-o));
+   ctx.fillStyle=color;ctx.fillRect(x-cw/2,Math.min(o,cl),cw,bh);
   });
   if(Number.isFinite(livePrice)){
    const py=y(livePrice);ctx.setLineDash([3,3]);ctx.strokeStyle="#d9e2e8a0";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(w-right+3,py);ctx.stroke();ctx.setLineDash([]);
