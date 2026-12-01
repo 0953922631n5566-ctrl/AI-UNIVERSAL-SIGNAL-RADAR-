@@ -152,7 +152,7 @@ function makeAnalysis() {
   const signalVisible=!!held;
   const reason=held
     ?`สัญญาณ ORDER: ${held.colorLabel} (${held.order}) — ค้างอีก ${held.remainingHoldSec} วินาที · ${held.reason}`
-    :["WAITING_FOR_40_TICKS","WAITING_FOR_CURRENT_M1_CANDLE"].includes(activeEvaluation?.status)?activeEvaluation.reason
+    :["WAITING_FOR_8_CURRENT_CANDLE_TICKS","WAITING_FOR_CURRENT_M1_CANDLE"].includes(activeEvaluation?.status)?activeEvaluation.reason
      :watchScreen?`เฝ้าระวังหน้าจอ — เหลือเวลาท้ายแท่ง ${cycle.secondsToNextCandle} วินาที`
      :activeEvaluation?.guarded?`กำลังกันสัญญาณกลับตัว · ${activeEvaluation.guardReason}`
     :activeEvaluation?.order==="WAIT"?`รอความชัดเจน · ${activeEvaluation.reason}`
