@@ -38,7 +38,7 @@ test("M1 direction can signal from one live candle after collecting APK ticks",(
 test("adaptive #303 scoring uses current M1 candle ticks collected in the first 25 seconds",()=>{
   const engine=new AdaptiveM1Engine();
   const bars=[
-    {open:1.10000,high:1.10055,low:1.09995,close:1.10048},
+    {open:1.10055,high:1.10058,low:1.09995,close:1.10000}, // prior candle bearish: it must not veto a live CALL
     {open:1.10048,high:1.10105,low:1.10042,close:1.10100}
   ];
   const short=Array.from({length:7},(_,i)=>Number((1.10000+i*0.00003).toFixed(5)));
