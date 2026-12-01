@@ -110,7 +110,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(accepted.imageReceived,false);
   assert.equal(accepted.analysis.price,prices.at(-1));
   assert.equal(accepted.analysis.priceFeed.source,"APK_V1_PRICE_ONLY");
-  assert.equal(accepted.analysis.nextCandlePrediction.source,"APK_V1_PRICE_DERIVED_M1");
+  assert.equal(accepted.analysis.nextCandlePrediction.source,"APK_V1_NEXT_M1_CANDLE_SIGNAL_ENGINE");
   assert.equal(accepted.analysis.scalper.signal,"WAIT");
   assert.ok(["IDLE","WATCH_WINDOW","SIGNAL_WINDOW"].includes(accepted.analysis.scalper.status),`unexpected next-candle engine phase: ${accepted.analysis.scalper.status}`);
   assert.equal(accepted.analysis.signalVisible,false);
