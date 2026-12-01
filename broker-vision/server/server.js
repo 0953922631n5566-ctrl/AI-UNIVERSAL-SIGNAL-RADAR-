@@ -89,7 +89,8 @@ function processOrderTick(frame) {
   const nowMs=Number(frame.deviceTime);
   // Keep the existing handset-clock and APK price-only ingestion path unchanged.
   const cycle=getM1CycleWindow(nowMs);
-  const engineState=nextCandleSignalEngine.onPriceTick(Number(frame.price),nowMs);
+  const marketAnalysis=analyzePriceHistory(priceCandles,Number(frame.price));
+  const engineState=nextCandleSignalEngine.onPriceTick(Number(frame.price),nowMs,marketAnalysis);
   const evaluated={
     order:engineState.signal||"WAIT",
     candidate:engineState.signal||"WAIT",
@@ -97,7 +98,7 @@ function processOrderTick(frame) {
     reason:engineState.phaseLabel,
     sampleCount:nextCandleSignalEngine.ticks.length,
     historicalCandles:engineState.historyCount,
-    source:"APK_V1_NEXT_CANDLE_SIGNAL_ENGINE"
+    source:"APK_V1_INDICATOR_NEXT_CANDLE_ENGINE"
   };
   latestEvaluations.set(symbol,{...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,
     remainingSeconds:cycle.secondsToNextCandle,phase:engineState.phase});
@@ -106,7 +107,7 @@ function processOrderTick(frame) {
     const expiresAtMs=nowMs+30000;
     heldSignals.set(symbol,{symbol,color:engineState.alert.direction==="CALL"?"GREEN":"RED",
       order:engineState.alert.direction,colorLabel:engineState.alert.direction==="CALL"?"เขียว":"แดง",
-      reason:"Next Candle Signal Engine · วิเคราะห์แท่งปัจจุบันและ Tick ล่าสุด",
+      reason:"Indicator Next Candle Engine · EMA/RSI/MACD/Bollinger/ATR จาก OHLC ที่สร้างด้วยราคา APK",
       analysis:evaluated,triggeredPrice:Number(frame.price),candleOpen:candle.open,
       triggeredAtMs:nowMs,expiresAtMs,cycleId:cycle.cycleId,targetCandleId:cycle.cycleId+1});
   }
@@ -199,7 +200,7 @@ function makeAnalysis() {
   };
 }
 
-app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.7.0-phone-clock-order-30s",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
+app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.8.0-indicator-next-candle-30s",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});

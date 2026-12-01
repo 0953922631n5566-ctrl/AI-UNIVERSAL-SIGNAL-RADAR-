@@ -74,7 +74,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   }
   assert.equal(ready,true,`API should start; child output: ${childOutput}`);
   const health=await (await fetch(base+"/health")).json();
-  assert.equal(health.version,"0.7.0-phone-clock-order-30s");
+  assert.equal(health.version,"0.8.0-indicator-next-candle-30s");
   assert.equal(health.receivedCandleFrames,0);
 
   assert.equal((await fetch(base+"/api/vision/status")).status,401);
@@ -113,7 +113,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(accepted.analysis.priceFeed.source,"APK_V1_PRICE_ONLY");
   assert.equal(accepted.analysis.clockSource,"PHONE_SYSTEM_CLOCK");
   assert.equal(accepted.analysis.priceFeed.clockSource,"PHONE_SYSTEM_CLOCK");
-  assert.equal(accepted.analysis.nextCandlePrediction.source,"APK_V1_NEXT_CANDLE_SIGNAL_ENGINE");
+  assert.equal(accepted.analysis.nextCandlePrediction.source,"APK_V1_INDICATOR_NEXT_CANDLE_ENGINE");
   assert.equal(accepted.analysis.scalper.signal,"WAIT");
   assert.equal(accepted.analysis.scalper.status,"IDLE","the new Next Candle engine waits outside its WATCH and SIGNAL windows");
   assert.equal(accepted.analysis.signalVisible,false);
