@@ -33,3 +33,25 @@ test("Next Candle engine rejects invalid prices without mutating the candle",()=
   assert.equal(state.currentCandle.close,1.1);
   assert.equal(engine.ticks.length,1);
 });
+
+\ntest("indicator engine refuses to signal during indicator warmup",()=>{
+  const engine=new NextCandleSignalEngine();
+  const base=Date.UTC(2026,0,1,0,0,0);
+  const warmup={status:"WARMUP",bars:8,indicators:{}};
+  engine.onPriceTick(1.1,base+54_000,warmup);
+  const state=engine.onPriceTick(1.1001,base+55_000,warmup);
+  assert.equal(state.signal,null);
+  assert.equal(state.source,"APK_V1_INDICATOR_NEXT_CANDLE_ENGINE");
+});
+
+test("indicator engine emits CALL only with aligned EMA, MACD, RSI, Bollinger and momentum votes",()=>{
+  const engine=new NextCandleSignalEngine();
+  const base=Date.UTC(2026,0,1,0,0,0);
+  const analysis={status:"READY",bars:60,trend:"UP",momentum:"BULLISH",indicators:{
+    ema5:1.101,ema20:1.100,ema50:1.099,rsi14:60,macd:0.0002,macdSignal:0.0001,
+    bollinger:{middle:1.1005}
+  }};
+  engine.onPriceTick(1.101,base+54_000,analysis);
+  const state=engine.onPriceTick(1.1011,base+55_000,analysis);
+  assert.equal(state.signal,"CALL");
+});
