@@ -179,12 +179,9 @@ function makeAnalysis() {
   const signalVisible=!!held;
   const reason=held
     ?`สัญญาณ ORDER: ${held.colorLabel} (${held.order}) — ค้างอีก ${held.remainingHoldSec} วินาที · ${held.reason}`
-    :["WAITING_FOR_8_CURRENT_CANDLE_TICKS","WAITING_FOR_CURRENT_M1_CANDLE","ENTRY_WINDOW_CLOSED"].includes(activeEvaluation?.status)?activeEvaluation.reason
-     :activeEvaluation?.guarded?`กำลังกันสัญญาณกลับตัว · ${activeEvaluation.guardReason}`
-     :cycle.elapsedMs>25000?`รอแท่งถัดไป (00s) · ข้ามแท่งนี้`
-     :watchScreen?`เฝ้าระวังหน้าจอ — เหลือเวลาท้ายแท่ง ${cycle.secondsToNextCandle} วินาที`
-    :activeEvaluation?.order==="WAIT"?`รอความชัดเจน · ${activeEvaluation.reason}`
-    :"กำลังวิเคราะห์ราคา Tick สดเพื่อหาจังหวะเข้าออเดอร์";
+    :cycle.elapsedMs<25000?`กำลังเก็บข้อมูลและวิเคราะห์แท่ง M1 · ${activeEvaluation?.sampleCount??0} Tick · ตัดสินใจที่วินาที 25`
+    :activeEvaluation?.decisionMade?`ผลวิเคราะห์ V2: WAIT · ${activeEvaluation.reason}`
+    :`รอแท่งถัดไป (00s) · ยังไม่มีผลตัดสินใจ`;
   const candle=priceCandles.at(-1);
   const activeCandle=candle&&candle.epoch===cycle.cycleId*60000?candle:null;
   const marketAnalysis=analyzePriceHistory(priceCandles,price);
@@ -225,10 +222,10 @@ function makeAnalysis() {
     priceFeed:{status:"LIVE",ageMs:Math.round(priceAgeMs),deviceTime:last.deviceTime??null,
       clockSource:"PHONE_SYSTEM_CLOCK",source:"APK_V1_PRICE_ONLY",price},
 
-    signalConditions:{readablePrice:true,entryWindowOpen:historyReady&&tickWindowReady&&cycle.elapsedMs<=30000,
+    signalConditions:{readablePrice:true,entryWindowOpen:!!held&&cycle.elapsedMs<=30000,
       watchScreen,target:"CURRENT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
-      price,strategy:"APK_V1_CURRENT_M1_STABILITY_GUARDS_FIRST_25_SECONDS",
-      source:"APK_V1_PRICE_ONLY",passed:signalVisible},
+      price,strategy:"BROKER_VISION_V2_CANDLE_INTELLIGENCE_DECISION_AT_25S",
+      source:"APK_V1_PRICE_ONLY",decisionMade:!!activeEvaluation?.decisionMade,decisionSecond:25,passed:signalVisible},
     reason,analyzedAt:new Date().toISOString(),
     note:"Broker Vision V2: เก็บ Tick จากวินาที 00–24 และตัดสินใจครั้งเดียวที่วินาที 25; แสดง CALL/PUT ถึงวินาที 30 เพื่อให้ผู้ใช้เข้าออเดอร์ด้วยมือเท่านั้น"
   };
@@ -269,7 +266,7 @@ app.get("/miniapp", (_req,res)=>{
   res.setHeader("Cache-Control","no-store, no-cache, max-age=0, must-revalidate");
   res.setHeader("Pragma","no-cache");
   res.setHeader("Expires","0");
-  res.setHeader("X-MiniApp-Version","apk-v1-phone-clock-order-30s-2026-11-30");
+  res.setHeader("X-MiniApp-Version","broker-vision-v2-candle-intelligence-2026-12-01");
   res.sendFile(path.resolve("public/miniapp.html"));
 });
 app.get("/api/vision/chart-image", (_req,res)=>res.status(204).end());
