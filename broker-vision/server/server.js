@@ -1,5 +1,5 @@
 import express from "express";
-import { getM1CycleWindow, getM1AlertPhase, isWithinM1SignalWindow } from "./next-candle-predictor.js";
+import { getM1CycleWindow, getM1AlertPhase } from "./next-candle-predictor.js";
 import { evaluateCandleAt25 } from "./candle-intelligence-v2.js";
 import { analyzePriceHistory } from "./price-analytics-engine.js";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
@@ -172,7 +172,6 @@ function makeAnalysis() {
   const watchScreen=alertPhase==="WATCH";
   const lastEvaluation=latestEvaluations.get(last.symbol||"UNKNOWN");
   const activeEvaluation=lastEvaluation?.cycleId===cycle.cycleId?lastEvaluation:null;
-  const historyReady=Number(activeEvaluation?.sampleCount??0)>=8;
   const tickWindowReady=activeEvaluation?.tickAnalysis?.ready===true;
   const held=getHeldSignal(last.symbol||"UNKNOWN",nowMs);
   const signal=held?.order||"WAIT";
