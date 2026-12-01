@@ -169,7 +169,7 @@ function makeAnalysis() {
   const activeCandle=candle&&candle.epoch===cycle.cycleId*60000?candle:null;
   const marketAnalysis=analyzePriceHistory(priceCandles,price);
   const prediction={signal:held?.order||"WAIT",status:held?"APK_V1_M1_MULTI_INDICATOR_ORDER_SIGNAL":activeEvaluation?.status||"WAITING_FOR_ADAPTIVE_CONFIRMATION",
-    reason,source:"APK_V1_EARLY_ENTRY_CURRENT_M1_0_25S",target:"CURRENT_M1_CANDLE",
+    reason,source:"APK_V1_CURRENT_CANDLE_LIVE_TICKS_0_25S",target:"CURRENT_M1_CANDLE",
     ...(held?.analysis||activeEvaluation||{}),
     open:activeCandle?.open??null,high:activeCandle?.high??null,low:activeCandle?.low??null,
     close:activeCandle?.close??null,tickCount:activeCandle?.samples??0};
@@ -193,12 +193,12 @@ function makeAnalysis() {
     marketAnalysis,
     signalExpiresAt:held?new Date(held.expiresAtMs).toISOString():null,
     signalTriggeredAt:held?new Date(held.triggeredAtMs).toISOString():null,
-    signalCycleId:held?.cycleId??null,signalTarget:"CURRENT_M1_CANDLE",signalTargetCandleId:held?.targetCandleId??null,signalRemainingSec:held?.remainingHoldSec||0,
+    signalCycleId:held?.cycleId??null,signalTarget:held?"CURRENT_M1_CANDLE":null,signalTargetCandleId:held?.targetCandleId??null,signalTargetCandleOpenAt:held?new Date(held.targetCandleOpenMs).toISOString():null,signalRemainingSec:held?.remainingHoldSec||0,
     scalper:prediction,status:held?"APK_V1_PRICE_SIGNAL":prediction.status,
     price,pricePrecision:last.pricePrecision??null,
     priceCandleCount:priceCandles.length,priceSamples:activeCandle?.samples||0,
     calibratedCandles:priceCandles.length,signalEligible:signalVisible,
-    nextCandlePrediction:prediction,ema5:held?.analysis?.indicators?.ema5??null,priceCandles:priceCandles.slice(-100),
+    currentCandleSignal:{...prediction,targetCandleId:held?.targetCandleId??cycle.cycleId,triggeredAt:held?new Date(held.triggeredAtMs).toISOString():null},ema5:held?.analysis?.indicators?.ema5??null,priceCandles:priceCandles.slice(-100),
     chartSource:"APK_V1_PRICE_TICKS",
     currentCandleOpen:activeCandle?.open??null,
     clockSource:"PHONE_SYSTEM_CLOCK",phoneTime:new Date(nowMs).toISOString(),
@@ -207,14 +207,14 @@ function makeAnalysis() {
 
     signalConditions:{readablePrice:true,entryWindowOpen:historyReady&&tickWindowReady&&cycle.elapsedMs<=30000,
       watchScreen,target:"CURRENT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
-      price,strategy:"APK_V1_CURRENT_M1_CANDLE_FIRST_25_SECONDS_MIN_8_TICKS",
+      price,strategy:"APK_V1_CURRENT_CANDLE_LIVE_TICKS_ONLY_FIRST_25_SECONDS",
       source:"APK_V1_PRICE_ONLY",passed:signalVisible},
     reason,analyzedAt:new Date().toISOString(),
     note:"Early Entry: วิเคราะห์ OHLC และราคา APK ที่สะสมตั้งแต่วินาที 0 ของแท่ง M1; ใช้ขั้นต่ำ 8 Tick และประเมินทุก Tick ถึงวินาที 25; ไม่สร้างสัญญาณใหม่หลังวินาที 25 และหมดเวลาสัญญาณไม่เกินวินาที 30 เพื่อให้ผู้ใช้เข้าออเดอร์ด้วยมือ"
   };
 }
 
-app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"1.0.1-current-candle-immediate-0-25s",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
+app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"1.0.2-active-candle-live-tick-only-0-25s",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});
