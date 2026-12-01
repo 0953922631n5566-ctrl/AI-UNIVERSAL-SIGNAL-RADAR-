@@ -266,8 +266,10 @@ function buildMiniAppPayload(analysis = makeAnalysis(), compact = false) {
     chartSource:"APK_V1_PRICE_TICKS",
     priceFeed:analysis.priceFeed||{status:"NO_DATA",source:"APK_V1_PRICE_ONLY"},
     analysis};
-  if (!compact) payload.priceCandles=priceCandles.slice(-100);
-  else if (payload.analysis && typeof payload.analysis === "object") {
+  // The single-screen candlestick chart needs real APK-derived OHLC on every SSE update.
+  // Keep the payload bounded to the latest 100 candles for mobile WebView performance.
+  payload.priceCandles=priceCandles.slice(-100);
+  if (compact && payload.analysis && typeof payload.analysis === "object") {
     const {priceCandles: _omittedPriceCandles, ...smallAnalysis}=payload.analysis;
     payload.analysis=smallAnalysis;
   }
