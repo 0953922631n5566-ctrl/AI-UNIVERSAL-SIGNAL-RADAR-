@@ -39,7 +39,7 @@ export class AdaptiveM1Engine {
       c&&[c.open,c.high,c.low,c.close].every(finite)&&
       Number(c.high)>=Math.max(Number(c.open),Number(c.close))&&
       Number(c.low)<=Math.min(Number(c.open),Number(c.close))&&Number(c.high)>=Number(c.low)).slice(-2);
-    const series=(Array.isArray(ticks)?ticks:[]).filter(v=>finite(v)&&Number(v)>0).map(Number).slice(-25);
+    const series=(Array.isArray(ticks)?ticks:[]).filter(v=>finite(v)&&Number(v)>0).map(Number).slice(-120);
     const digits=clamp(Math.round(Number(precision)||5),1,10),tick=10**(-digits);
     if(bars.length<1||series.length<8||!finite(price)||Number(price)<=0)return {
       order:"WAIT",candidate:"WAIT",status:series.length<8?"WAITING_FOR_8_CURRENT_CANDLE_TICKS":"WAITING_FOR_CURRENT_M1_CANDLE",
