@@ -79,7 +79,6 @@ function updatePriceCandle(frame) {
 }
 
 const signalEngines = new Map();
-const latestEvaluations = new Map();
 function getSignalEngine(symbol) {
   if (!signalEngines.has(symbol)) signalEngines.set(symbol, new NextCandleSignalEngine());
   return signalEngines.get(symbol);
@@ -88,13 +87,7 @@ function getSignalEngine(symbol) {
 function processOrderTick(frame) {
   if (!finite(frame.price) || !finite(frame.deviceTime)) return;
   const symbol = frame.symbol || "UNKNOWN";
-  const state = getSignalEngine(symbol).onPriceTick(Number(frame.price), Number(frame.deviceTime));
-  latestEvaluations.set(symbol, {
-    ...state, cycleId: Math.floor(Number(frame.deviceTime) / 60000),
-    evaluatedAt: frame.receivedAt, remainingSeconds: state.secLeft,
-    order: state.signal || "WAIT", status: state.phase, reason: state.phaseLabel,
-    source: "APK_V1_NEXT_M1_CANDLE_SIGNAL_ENGINE"
-  });
+  getSignalEngine(symbol).onPriceTick(Number(frame.price), Number(frame.deviceTime));
 }
 function makeAnalysis() {
   const last=frames.at(-1);
