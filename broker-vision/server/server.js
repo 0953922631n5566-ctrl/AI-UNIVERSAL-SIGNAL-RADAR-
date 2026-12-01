@@ -2,7 +2,6 @@ import express from "express";
 import { getM1CycleWindow, getM1AlertPhase } from "./next-candle-predictor.js";
 import { AdaptiveM1Engine } from "./adaptive-m1-engine.js";
 import { analyzePriceHistory } from "./price-analytics-engine.js";
-import { RollingTenCandleEngine } from "./rolling-ten-candle-engine.js";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 
@@ -82,9 +81,6 @@ function updatePriceCandle(frame) {
 const heldSignals = new Map();
 const latestEvaluations = new Map();
 const adaptiveEngine = new AdaptiveM1Engine();
-const rollingTenEngine = new RollingTenCandleEngine();
-const latestTenEvaluations = new Map();
-const heldTenSignals = new Map();
 
 function processOrderTick(frame) {
   const candle=priceCandles.at(-1);
@@ -96,16 +92,8 @@ function processOrderTick(frame) {
   const cycle=getM1CycleWindow(Number(frame.deviceTime));
   const closedCandles=priceCandles.filter(item=>item.closed).slice(-2);
   const baselineSignalAlreadySent=Boolean(candle.signalSentInThisCandle);
-  const evaluated=adaptiveEngine.evaluate({symbol,closedCandles,ticks:candle.ticks,
+  const evaluated=adaptiveEngine.evaluate({symbol,ticks:candle.ticks,
     price:Number(frame.price),precision:frame.pricePrecision??candle.pricePrecision??5});
-  const tenCandleEvaluation=rollingTenEngine.evaluate({symbol,closedCandles:priceCandles.filter(item=>item.closed).slice(-10),
-    ticks:candle.ticks,price:Number(frame.price),precision:frame.pricePrecision??candle.pricePrecision??5});
-  latestTenEvaluations.set(symbol,{...tenCandleEvaluation,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt});
-  if(!candle.tenCandleSignalSentInThisCandle && ["CALL","PUT"].includes(tenCandleEvaluation.order)){
-    candle.tenCandleSignalSentInThisCandle=true;
-    heldTenSignals.set(symbol,{...tenCandleEvaluation,symbol,triggeredPrice:Number(frame.price),
-      triggeredAtMs:nowMs,expiresAtMs:nowMs+10000,cycleId:cycle.cycleId,targetCandleId:cycle.cycleId+1});
-  }
   latestEvaluations.set(symbol,{...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,
     remainingSeconds:cycle.secondsToNextCandle});
   // Trigger as soon as the adaptive criteria pass; the signal targets the NEXT M1 candle.
@@ -150,15 +138,9 @@ function makeAnalysis() {
   const cycle=getM1CycleWindow(nowMs);
   const alertPhase=getM1AlertPhase(cycle.secondsToNextCandle);
   const watchScreen=alertPhase==="WATCH";
-  const historyReady=priceCandles.filter(item=>item.closed).length>=2;
   const lastEvaluation=latestEvaluations.get(last.symbol||"UNKNOWN");
   const activeEvaluation=lastEvaluation?.cycleId===cycle.cycleId?lastEvaluation:null;
   const held=getHeldSignal(last.symbol||"UNKNOWN",nowMs);
-  const tenEvaluation=latestTenEvaluations.get(last.symbol||"UNKNOWN");
-  const activeTenEvaluation=tenEvaluation?.cycleId===cycle.cycleId?tenEvaluation:null;
-  const heldTen=heldTenSignals.get(last.symbol||"UNKNOWN");
-  const activeHeldTen=heldTen&&nowMs<heldTen.expiresAtMs?{...heldTen,remainingHoldSec:Math.max(0,Math.ceil((heldTen.expiresAtMs-nowMs)/1000))}:null;
-  if(heldTen&&nowMs>=heldTen.expiresAtMs)heldTenSignals.delete(last.symbol||"UNKNOWN");
   const signal=held?.order||"WAIT";
   const signalVisible=!!held;
   const reason=held
@@ -167,8 +149,7 @@ function makeAnalysis() {
      :watchScreen?`เฝ้าระวังหน้าจอ — เหลือเวลาท้ายแท่ง ${cycle.secondsToNextCandle} วินาที`
      :activeEvaluation?.guarded?`กำลังกันสัญญาณกลับตัว · ${activeEvaluation.guardReason}`
     :activeEvaluation?.order==="WAIT"?`รอความชัดเจน · ${activeEvaluation.reason}`
-    :historyReady?"กำลังประมวลผลราคาเพื่อแท่ง M1 ถัดไป"
-    :"กำลังสะสมแท่ง M1 ย้อนหลัง 2 แท่ง";
+    :"กำลังวิเคราะห์ราคา Tick สดเพื่อหาจังหวะเข้าออเดอร์";
   const candle=priceCandles.at(-1);
   const activeCandle=candle&&candle.epoch===cycle.cycleId*60000?candle:null;
   const marketAnalysis=analyzePriceHistory(priceCandles,price);
@@ -190,7 +171,6 @@ function makeAnalysis() {
     availableIndicators:activeEvaluation?.availableIndicators??null,requiredScore:activeEvaluation?.requiredScore??null,
     soundAlert:false,signalVisible,
     learning:adaptiveEngine.snapshot(last.symbol||"UNKNOWN"),
-    tenCandleEngine:{...(activeHeldTen||activeTenEvaluation||{status:"WARMING_UP",order:"WAIT",reason:"รอข้อมูลแท่ง M1 ปิดแล้ว 10 แท่ง"}),signalVisible:!!activeHeldTen,signal:activeHeldTen?.order||"WAIT",signalRemainingSec:activeHeldTen?.remainingHoldSec||0,mode:"EXPERIMENTAL_SEPARATE_ENGINE"},
     marketAnalysis,
     signalExpiresAt:held?new Date(held.expiresAtMs).toISOString():null,
     signalTriggeredAt:held?new Date(held.triggeredAtMs).toISOString():null,
@@ -211,7 +191,7 @@ function makeAnalysis() {
       price,strategy:"APK_V1_FULL_M1_TICK_STREAM_PLUS_TWO_CLOSED_CANDLES",
       source:"APK_V1_PRICE_ONLY",passed:signalVisible},
     reason,analyzedAt:new Date().toISOString(),
-    note:"Engine เดิมใช้ Tick สดร่วมกับแท่งปิดแล้ว 2 แท่ง; Engine ทดลองแยกใช้แท่งปิดแล้ว 10 แท่งแบบ rolling ร่วมกับ Tick สด โดยไม่เปลี่ยนเกณฑ์ Engine เดิม"
+    note:"วิเคราะห์จากราคา Tick สดของ APK เท่านั้น ไม่ต้องสะสมหรือรอแท่งเทียนปิด; แจ้ง ORDER ทันทีเมื่อ Tick ผ่านเกณฑ์"
   };
 }
 
