@@ -417,6 +417,11 @@ export function isWithinM1PreEntryWindow(secondsToNextCandle, windowSeconds = 10
     Number(secondsToNextCandle) <= Number(windowSeconds);
 }
 
+/** True during the first 25,000 milliseconds of the current M1 candle. */
+export function isWithinM1SignalWindow(elapsedMs) {
+  return finite(elapsedMs) && Number(elapsedMs) >= 0 && Number(elapsedMs) <= 25_000;
+}
+
 /** Legacy manual-entry helper retained for existing strategy callers/tests. */
 export function isWithinM1EarlyEntryWindow(elapsedSeconds) {
   return finite(elapsedSeconds) && Number(elapsedSeconds) >= 0 && Number(elapsedSeconds) <= 25;
