@@ -154,14 +154,14 @@ function makeAnalysis() {
   const activeCandle=candle&&candle.epoch===cycle.cycleId*60000?candle:null;
   const marketAnalysis=analyzePriceHistory(priceCandles,price);
   const prediction={signal:held?.order||"WAIT",status:held?"APK_V1_M1_MULTI_INDICATOR_ORDER_SIGNAL":activeEvaluation?.status||"WAITING_FOR_ADAPTIVE_CONFIRMATION",
-    reason,source:"APK_V1_PRICE_DERIVED_M1",target:"NEXT_M1_CANDLE",
+    reason,source:"APK_LIVE_TICKS_ONLY",target:"IMMEDIATE_MANUAL_ENTRY",
     ...(held?.analysis||activeEvaluation||{}),
     open:activeCandle?.open??null,high:activeCandle?.high??null,low:activeCandle?.low??null,
     close:activeCandle?.close??null,tickCount:activeCandle?.samples??0};
   return {
     signal,phase:"LIVE",cyclePhase:cycle.phase,alertPhase,
-    mode:held?"ORDER_SIGNAL":watchScreen?"WATCH_SCREEN":historyReady?"ANALYZING":"WARMING_UP",
-    entryWindowOpen:historyReady,watchScreen,
+    mode:held?"ORDER_SIGNAL":watchScreen?"WATCH_SCREEN":"ANALYZING_TICKS",
+    entryWindowOpen:true,watchScreen,
     screenNotice:reason,remainingSecInCandle:cycle.secondsToNextCandle,
     secondsToNextCandle:cycle.secondsToNextCandle,elapsedSeconds:cycle.elapsedSeconds,
     cycleId:cycle.cycleId,alertColor:held?.color||"OFF",
@@ -188,7 +188,7 @@ function makeAnalysis() {
 
     signalConditions:{readablePrice:true,entryWindowOpen:historyReady,
       watchScreen,target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
-      price,strategy:"APK_V1_FULL_M1_TICK_STREAM_PLUS_TWO_CLOSED_CANDLES",
+      price,strategy:"APK_V1_LIVE_TICKS_ONLY_IMMEDIATE",
       source:"APK_V1_PRICE_ONLY",passed:signalVisible},
     reason,analyzedAt:new Date().toISOString(),
     note:"วิเคราะห์จากราคา Tick สดของ APK เท่านั้น ไม่ต้องสะสมหรือรอแท่งเทียนปิด; แจ้ง ORDER ทันทีเมื่อ Tick ผ่านเกณฑ์"
