@@ -164,6 +164,11 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
       })
     });
     assert.equal(lastResponse.status,202);
+    if(i<25){
+      const progress=await lastResponse.clone().json();
+      assert.equal(progress.analysis.signal,"WAIT","V2 must not issue CALL/PUT before second 25");
+      assert.equal(progress.analysis.signalVisible,false,"V2 order light must remain off before second 25");
+    }
   }
   const accepted=await lastResponse.json();
   assert.equal(accepted.imageReceived,false);
