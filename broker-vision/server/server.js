@@ -186,8 +186,8 @@ function makeAnalysis() {
     priceFeed:{status:"LIVE",ageMs:Math.round(priceAgeMs),deviceTime:last.deviceTime??null,
       clockSource:"PHONE_SYSTEM_CLOCK",source:"APK_V1_PRICE_ONLY",price},
 
-    signalConditions:{readablePrice:true,entryWindowOpen:historyReady,
-      watchScreen,target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
+    signalConditions:{readablePrice:true,entryWindowOpen:true,
+      watchScreen,target:"IMMEDIATE_MANUAL_ENTRY",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
       price,strategy:"APK_V1_LIVE_TICKS_ONLY_IMMEDIATE",
       source:"APK_V1_PRICE_ONLY",passed:signalVisible},
     reason,analyzedAt:new Date().toISOString(),
