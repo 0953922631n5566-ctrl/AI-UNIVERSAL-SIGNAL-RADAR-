@@ -188,8 +188,8 @@ function makeAnalysis() {
   const prediction={signal:held?.order||"WAIT",status:held?"V2_DECISION_READY":activeEvaluation?.status||"V2_COLLECTING_FIRST_25_SECONDS",
     reason,source:"BROKER_VISION_V2_CANDLE_INTELLIGENCE",target:"CURRENT_M1_CANDLE",
     ...(held?.analysis||activeEvaluation||{}),
-    open:activeCandle?.open??null,high:activeCandle?.high??null,low:activeCandle?.low??null,
-    close:activeCandle?.close??null,tickCount:activeCandle?.samples??0};
+    open:held?.analysis?.features?.open??activeCandle?.open??null,high:held?.analysis?.features?.high??activeCandle?.high??null,low:held?.analysis?.features?.low??activeCandle?.low??null,
+    close:held?.analysis?.features?.close??activeCandle?.close??null,tickCount:held?.analysis?.tickAnalysis?.totalTicks??activeCandle?.samples??0};
   return {
     signal,phase:"LIVE",cyclePhase:cycle.phase,alertPhase,
     mode:held?"ORDER_SIGNAL":cycle.elapsedMs<25000?"V2_COLLECTING":"V2_DECIDED",
