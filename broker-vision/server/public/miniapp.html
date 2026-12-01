@@ -162,16 +162,16 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   const phoneSecondsToNext=Math.max(0,Math.ceil((60000-phoneElapsedMs)/1000));
   const phoneCycleId=Math.floor(phoneNow/60000);
   const a=d.analysis||{},live=d.ok!==false&&d.priceFeed?.status==="LIVE"&&Number.isFinite(Number(d.price))&&Number(d.price)>0&&Number.isFinite(Date.parse(d.captureTime||""));
-  const m=a.marketAnalysis||{};
-  $("analysisState").textContent=m.status==="READY"?"วิเคราะห์แล้ว · "+(m.bars||0)+" แท่ง":m.status==="WARMUP"?"กำลังสะสมราคา":"รอข้อมูล";
-  $("trend").textContent=({UP:"ขาขึ้น",DOWN:"ขาลง",SIDEWAYS:"Sideway",WARMUP:"กำลังสร้างข้อมูล"})[m.trend]||"—";
-  $("pressure").textContent=Number.isFinite(Number(m.buyPressure))?m.buyPressure+"% / "+m.sellPressure+"%":"—";
-  $("rsi").textContent=Number.isFinite(Number(m.indicators?.rsi14))?Number(m.indicators.rsi14).toFixed(1):"—";
-  $("emas").textContent=Number.isFinite(Number(m.indicators?.ema5))&&Number.isFinite(Number(m.indicators?.ema20))?Number(m.indicators.ema5).toFixed(5)+" / "+Number(m.indicators.ema20).toFixed(5):"—";
-  $("volatility").textContent=m.volatility||"—";
-  $("marketSignal").textContent=m.signal||"WAIT";
-  $("marketSignal").style.color=m.signal==="CALL"?"#54f0a8":m.signal==="PUT"?"#ff7187":"#eaf4ff";
-  $("marketNote").textContent=m.note||"ระบบสร้าง OHLC M1 จากราคา APK เท่านั้น";
+  const m=a.scalper?.features||{},decision=a.scalper||{};
+  $("analysisState").textContent=decision.decisionMade?"ตัดสินใจแล้ว · วินาที 25":Number(a.earlyEntry?.elapsedSeconds)<25?"กำลังสะสม Tick":"รอข้อมูล";
+  $("trend").textContent=Number.isFinite(Number(m.bodyRatio))?(Number(m.bodyRatio)*100).toFixed(0)+"%":"—";
+  $("pressure").textContent=Number.isFinite(Number(m.closeLocation))?(Number(m.closeLocation)*100).toFixed(0)+"%":"—";
+  $("rsi").textContent=Number.isFinite(Number(m.upperWickRatio))?(Number(m.upperWickRatio)*100).toFixed(0)+"% / "+(Number(m.lowerWickRatio)*100).toFixed(0)+"%":"—";
+  $("emas").textContent=Number.isFinite(Number(m.upTicks))?(m.upTicks+" / "+m.downTicks):"—";
+  $("volatility").textContent=Number.isFinite(Number(m.pathEfficiency))?(Number(m.pathEfficiency)*100).toFixed(0)+"%":"—";
+  $("marketSignal").textContent=decision.order||"WAIT";
+  $("marketSignal").style.color=decision.order==="CALL"?"#54f0a8":decision.order==="PUT"?"#ff7187":"#eaf4ff";
+  $("marketNote").textContent=decision.reason||"เก็บข้อมูลแท่ง M1 จาก APK และตัดสินใจครั้งเดียวที่วินาที 25";
   setConnection(live);
   if(live){
    const precision=Number.isInteger(Number(d.pricePrecision))?Math.max(0,Math.min(10,Number(d.pricePrecision))):5;
