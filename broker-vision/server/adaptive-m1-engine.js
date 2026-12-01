@@ -1,7 +1,7 @@
 const finite = v => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v));
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-/** #303 adaptive M1 engine, extended with a rolling 40-live-Tick confirmation window. */
+/** #303 adaptive M1 engine with rolling 40-live-Tick confirmation inside the current M1 candle. */
 export class AdaptiveM1Engine {
   constructor() { this.states = new Map(); }
   state(symbol) {
@@ -26,10 +26,10 @@ export class AdaptiveM1Engine {
     }
     s.pending=keep;
   }
-  registerSignal({symbol,order,price,nowMs,votes,precision=5}) {
+  registerSignal({symbol,order,price,nowMs,votes,precision=5,settleAtMs}) {
     if(!["CALL","PUT"].includes(order)||!finite(price)||!finite(nowMs))return;
     const s=this.state(symbol);
-    s.pending.push({order,entryPrice:Number(price),settleAt:Number(nowMs)+30000,votes:{...votes},
+    s.pending.push({order,entryPrice:Number(price),settleAt:finite(settleAtMs)?Math.max(Number(nowMs),Number(settleAtMs)):Number(nowMs)+30000,votes:{...votes},
       precision:clamp(Math.round(Number(precision)||5),1,10)});
     if(s.pending.length>100)s.pending.splice(0,s.pending.length-100);
   }
@@ -41,13 +41,13 @@ export class AdaptiveM1Engine {
       Number(c.low)<=Math.min(Number(c.open),Number(c.close))&&Number(c.high)>=Number(c.low)).slice(-2);
     const series=(Array.isArray(ticks)?ticks:[]).filter(v=>finite(v)&&Number(v)>0).map(Number).slice(-40);
     const digits=clamp(Math.round(Number(precision)||5),1,10),tick=10**(-digits);
-    if(bars.length<2||series.length<40||!finite(price)||Number(price)<=0)return {
-      order:"WAIT",candidate:"WAIT",status:series.length<40?"WAITING_FOR_40_TICKS":"WAITING_FOR_TWO_CLOSED_M1_CANDLES",
-      reason:series.length<40?`กำลังสะสมราคา APK สด ${series.length}/40 Tick`:"กำลังรอแท่ง M1 ปิดย้อนหลัง 2 แท่งเพื่อยืนยันแนวโน้ม",
-      sampleCount:series.length,requiredTicks:40,historicalCandles:bars.length,requiredCandles:2,
-      scoreCall:0,scorePut:0,confidence:0,votes:{},source:"APK_V1_ROLLING_40_TICKS_PLUS_TWO_CLOSED_CANDLES",
+    if(bars.length<1||series.length<40||!finite(price)||Number(price)<=0)return {
+      order:"WAIT",candidate:"WAIT",status:series.length<40?"WAITING_FOR_40_TICKS":"WAITING_FOR_CURRENT_M1_CANDLE",
+      reason:series.length<40?`กำลังสะสมราคา APK สด ${series.length}/40 Tick`:"กำลังรอข้อมูลแท่ง M1 ปัจจุบัน",
+      sampleCount:series.length,requiredTicks:40,candleCount:bars.length,historicalCandles:Math.max(0,bars.length-1),requiredCandles:1,currentCandleIncluded:true,
+      scoreCall:0,scorePut:0,confidence:0,votes:{},source:"APK_V1_INTRABAR_40_TICKS_CURRENT_M1",
       tickAnalysis:{totalTicks:series.length,requiredTicks:40,ready:false}};
-    const [a,b]=bars;
+    const a=bars.length>=2?bars.at(-2):bars[0],b=bars.at(-1);
     const bodyA=(Number(a.close)-Number(a.open))/Math.max(Number(a.high)-Number(a.low),tick);
     const bodyB=(Number(b.close)-Number(b.open))/Math.max(Number(b.high)-Number(b.low),tick);
     const bodyTrend=bodyA*0.4+bodyB*0.6;
@@ -90,16 +90,16 @@ export class AdaptiveM1Engine {
     return {order:candidate,candidate,color:candidate==="CALL"?"GREEN":candidate==="PUT"?"RED":"OFF",
       label:candidate==="CALL"?"เขียว":candidate==="PUT"?"แดง":"รอยืนยัน",
       status:candidate==="WAIT"?"ADAPTIVE_CONFIRMATION_WAIT":"ADAPTIVE_CONFIRMED_ORDER",
-      reason:candidate==="CALL"?"แท่งย้อนหลังและ Tick สดสนับสนุนขาขึ้น · CALL แท่งถัดไป":
-        candidate==="PUT"?"แท่งย้อนหลังและ Tick สดสนับสนุนขาลง · PUT แท่งถัดไป":
-        "คะแนนจากแท่งย้อนหลัง 2 แท่งและ Tick สดยังไม่ตรงกันพอ · WAIT",
+      reason:candidate==="CALL"?"แท่ง M1 ที่กำลังวิ่งและ Tick สดสนับสนุนขาขึ้น · CALL ภายในแท่งนี้":
+        candidate==="PUT"?"แท่ง M1 ที่กำลังวิ่งและ Tick สดสนับสนุนขาลง · PUT ภายในแท่งนี้":
+        "คะแนนจากแท่งปัจจุบันและ Tick สดยังไม่ตรงกันพอ · WAIT",
       scoreCall:Number(scoreCall.toFixed(3)),scorePut:Number(scorePut.toFixed(3)),
       availableIndicators:active,requiredScore:2,confidence:Number((confidence*100).toFixed(1)),
-      sampleCount:series.length,requiredTicks:40,historicalCandles:2,tickAnalysis:{totalTicks:series.length,requiredTicks:40,ready:true,upTicks:up,downTicks:down,directionalConsistency:Number((directionalConsistency*100).toFixed(1)),pathEfficiency:Number(pathEfficiency.toFixed(3)),tickHigh,tickLow},votes,weights:{...s.weights},
+      sampleCount:series.length,requiredTicks:40,candleCount:bars.length,historicalCandles:Math.max(0,bars.length-1),requiredCandles:1,currentCandleIncluded:true,tickAnalysis:{totalTicks:series.length,requiredTicks:40,ready:true,upTicks:up,downTicks:down,directionalConsistency:Number((directionalConsistency*100).toFixed(1)),pathEfficiency:Number(pathEfficiency.toFixed(3)),tickHigh,tickLow},votes,weights:{...s.weights},
       learning:{samples:s.samples,wins:s.wins,losses:s.losses,neutral:s.neutral,accuracy},
       indicators:{bodyTrend:Number(bodyTrend.toFixed(3)),closePressure:Number(closePressure.toFixed(3)),
         momentum:Number(momentumMove.toFixed(digits)),priorHigh,priorLow},
-      source:"APK_V1_ROLLING_40_TICKS_PLUS_TWO_CLOSED_CANDLES",tickInput:"ROLLING_LATEST_40_VALID_APK_TICKS",target:"NEXT_M1_CANDLE"};
+      source:"APK_V1_INTRABAR_40_TICKS_CURRENT_M1",tickInput:"ROLLING_LATEST_40_VALID_APK_TICKS",target:"CURRENT_M1_CANDLE"};
   }
   snapshot(symbol){const s=this.state(symbol);return {samples:s.samples,wins:s.wins,losses:s.losses,
     neutral:s.neutral,accuracy:s.samples?Number((s.wins/s.samples*100).toFixed(1)):null,
