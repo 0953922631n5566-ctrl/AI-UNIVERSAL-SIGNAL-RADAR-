@@ -110,7 +110,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
 
   const prices=Array.from({length:40},(_,i)=>Number((1.12000+i*0.00003).toFixed(5)));
   // Simulate a handset clock one hour behind Render; it must remain the M1 time source.
-  const captureTime=Date.now()-60*60*1000;
+  const captureTime=Math.floor((Date.now()-60*60*1000)/60000)*60000;
   let lastResponse;
   for(let i=0;i<prices.length;i++){
     const price=prices[i];
