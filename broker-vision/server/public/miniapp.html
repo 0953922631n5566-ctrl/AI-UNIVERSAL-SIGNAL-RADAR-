@@ -180,7 +180,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
    $("priceState").style.color="#72edb5";
    const ocrMs=Number(d.ocrLatencyMs),uiAgeMs=Date.now()-Date.parse(d.lastFrameAt||"");$("latency").textContent="OCR "+(Number.isFinite(ocrMs)?Math.round(ocrMs)+"ms":"—")+" · API age "+(Number.isFinite(uiAgeMs)&&uiAgeMs>=0?Math.round(uiAgeMs)+"ms":"—");
    const tickInfo=a.scalper?.tickAnalysis||a.nextCandlePrediction?.tickAnalysis||{};$("tickCount").textContent="TICK · "+(Number(tickInfo.totalTicks)||Number(a.scalper?.sampleCount)||0)+" / 60";
-   const learn=d.learning||a.learning||{};const learnText=learn.accuracy!==null&&learn.accuracy!==undefined&&Number.isFinite(Number(learn.accuracy))?`เรียนรู้ ${learn.samples||0} ครั้ง · แม่น ${learn.accuracy}%`:`กำลังเริ่มเรียนรู้`;$("updated").textContent="รับล่าสุด "+new Date(d.lastFrameAt||d.captureTime).toLocaleTimeString("th-TH")+"\\n"+learnText;
+   $("updated").textContent="รับล่าสุด "+new Date(d.lastFrameAt||d.captureTime).toLocaleTimeString("th-TH")+"\\nNext Candle Engine · APK Tick";
   }else{
    $("price").textContent="—";$("priceState").textContent="ไม่มีราคาสด";$("priceState").style.color="#ff8a99";
    $("latency").textContent="ดีเลย์ —";$("updated").textContent="รอข้อมูลจาก APK";
@@ -205,7 +205,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   $("progressBar").style.width=visible?(Math.min(100,remaining/10*100)+"%"):"0%";
   latestExpiry=visible?expiry:null;
   $("signalExpires").textContent=latestExpiry||"";
-  if(watch&&phoneCycleId!==lastWatchCycle){playWatch();vibrate([100,70,100],"warning");lastWatchCycle=phoneCycleId;}
+  if(watch&&phoneCycleId!==lastWatchCycle){playWatch();lastWatchCycle=phoneCycleId;}
   const orderKey=visible?(String(a.signalTriggeredAt||a.signalCycleId||a.cycleId)+":"+signal):null;
   if(orderKey&&orderKey!==lastOrderKey){playOrder(signal);vibrate([180,80,180,80,320],signal==="CALL"?"success":"warning");lastOrderKey=orderKey;}
   if(!visible&&lastState==="ORDER")lastOrderKey=null;
