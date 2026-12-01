@@ -190,9 +190,9 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   $("clock").textContent=secs===null?"—:—":fmtTime(secs);
   const watch=secs!==null&&secs<=10&&secs>=6,analyze=secs!==null&&secs<=5&&secs>=1;
   $("clock").className="clock"+(watch?" watch":analyze?" analyze":"");
-  $("clockCaption").textContent=watch?"WATCH · เตรียมพร้อม ยังไม่วิเคราะห์":analyze?"วิเคราะห์ต่อเนื่อง · รอสัญญาณในแท่งนี้":"วิเคราะห์ทุก Tick · "+new Date(phoneNow).toLocaleTimeString("th-TH");
+  $("clockCaption").textContent=watch?"WATCH · วิเคราะห์ต่อเนื่อง":analyze?"วิเคราะห์ต่อเนื่อง · รอสัญญาณในแท่งนี้":"วิเคราะห์ทุก Tick · "+new Date(phoneNow).toLocaleTimeString("th-TH");
   setLight($("watchCard"),watch?"watch-on":"");
-  $("watchDesc").textContent=watch?"ไฟเหลือง + เสียงเตือน · เฝ้าระวังเท่านั้น":"นับถอยหลังแท่ง M1 · วิเคราะห์และหาสัญญาณตลอดแท่ง";
+  $("watchDesc").textContent=watch?"ไฟเหลือง + เสียงเตือน · ระบบยังวิเคราะห์ทุก Tick":"นับถอยหลังแท่ง M1 · วิเคราะห์และหาสัญญาณตลอดแท่ง";
   const signal=a.signal||"WAIT",expiry=a.signalExpiresAt?Date.parse(a.signalExpiresAt):NaN,visible=!!a.signalVisible&&["CALL","PUT"].includes(signal)&&live&&Number.isFinite(expiry)&&expiry>Date.now();
   const remaining=visible&&Number.isFinite(expiry)?Math.max(0,Math.ceil((expiry-Date.now())/1000)):0;
   const mode=visible?(signal==="CALL"?"order-call":"order-put"):"";
