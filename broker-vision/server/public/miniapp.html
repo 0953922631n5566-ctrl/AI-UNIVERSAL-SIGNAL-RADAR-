@@ -188,11 +188,11 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   // The Telegram WebView runs on the same handset: use its wall clock for the visible M1 timer.
   const secs=live?phoneSecondsToNext:null;
   $("clock").textContent=secs===null?"—:—":fmtTime(secs);
-  const watch=secs!==null&&secs<=10&&secs>=6,analyze=secs!==null&&secs<=5&&secs>=1;
+  const elapsed=Number(a.earlyEntry?.elapsedSeconds),watch=Number.isFinite(elapsed)&&elapsed>25&&elapsed<=30,analyze=Number.isFinite(elapsed)&&elapsed>=0&&elapsed<=25;
   $("clock").className="clock"+(watch?" watch":analyze?" analyze":"");
-  $("clockCaption").textContent=watch?"EARLY ENTRY · ช่วงเข้าออเดอร์":analyze?"EARLY ENTRY · วิเคราะห์ 0–25 วินาที":"วิเคราะห์ทุก Tick · "+new Date(phoneNow).toLocaleTimeString("th-TH");
+  $("clockCaption").textContent=watch?"ช่วงสำรองเข้าออเดอร์ · วินาที 25–30":analyze?"EARLY ENTRY · วิเคราะห์วินาที 0–25":"หมดเวลาส่งสัญญาณแท่งนี้";
   setLight($("watchCard"),watch?"watch-on":"");
-  $("watchDesc").textContent=watch?"ช่วงสำรองเข้าออเดอร์ถึงวินาทีที่ 30":"วิเคราะห์ตั้งแต่วินาที 0–25 · ปิดสัญญาณใหม่หลังวินาที 25";
+  $("watchDesc").textContent=watch?"เข้าออเดอร์ได้ถึงวินาทีที่ 30":"ระบบวิเคราะห์ตั้งแต่ต้นแท่ง และหยุดสร้างสัญญาณใหม่เมื่อครบ 25 วินาที";
   const signal=a.signal||"WAIT",expiry=a.signalExpiresAt?Date.parse(a.signalExpiresAt):NaN,visible=!!a.signalVisible&&["CALL","PUT"].includes(signal)&&live&&Number.isFinite(expiry)&&expiry>Date.now();
   const remaining=visible&&Number.isFinite(expiry)?Math.max(0,Math.ceil((expiry-Date.now())/1000)):0;
   const mode=visible?(signal==="CALL"?"order-call":"order-put"):"";
