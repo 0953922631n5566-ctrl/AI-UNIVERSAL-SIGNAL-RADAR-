@@ -34,6 +34,7 @@ function finish(code, result) {
 }
 
 ws.addEventListener("open", () => {
+  console.log(JSON.stringify({ event: "websocket-open", source: "TWELVE_DATA_WEBSOCKET" }));
   ws.send(JSON.stringify({ action: "subscribe", params: { symbols: "EUR/USD" } }));
   heartbeat = setInterval(() => {
     if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ action: "heartbeat" }));
@@ -48,6 +49,9 @@ ws.addEventListener("open", () => {
 ws.addEventListener("message", event => {
   let message;
   try { message = JSON.parse(String(event.data)); } catch { return; }
+  if (message.event === "subscribe-status" || message.status === "error" || message.event === "error") {
+    console.log(JSON.stringify({ event: message.event || "status", status: message.status, success: message.success, fails: message.fails, message: message.message }));
+  }
   if (message.status === "error" || message.event === "error") {
     finish(1, { ok: false, source: "TWELVE_DATA_WEBSOCKET", error: message.message || message });
     return;
@@ -116,9 +120,14 @@ ws.addEventListener("error", () => finish(1, {
   ok: false, source: "TWELVE_DATA_WEBSOCKET",
   error: "WebSocket connection failed; verify API key and Twelve Data plan access"
 }));
-ws.addEventListener("close", () => {
+ws.addEventListener("close", event => {
   if (!finished) finish(1, {
     ok: false, source: "TWELVE_DATA_WEBSOCKET",
-    error: "WebSocket closed before a decision was produced"
+    error: "WebSocket closed before a decision was produced",
+    closeCode: event.code,
+    closeReason: event.reason || null,
+    wasClean: event.wasClean,
+    collectedTicks: ticks.length,
+    subscription: "EUR/USD"
   });
 });
