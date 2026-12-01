@@ -104,7 +104,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
 
   <section class="panel analytics"><div class="analytics-head"><span>PRICE-ONLY MARKET ANALYSIS</span><span id="analysisState">รอข้อมูลราคา</span></div><div class="analytics-grid"><div class="metric"><small>แนวโน้ม</small><b id="trend">—</b></div><div class="metric"><small>แรงซื้อ / แรงขาย*</small><b id="pressure">—</b></div><div class="metric"><small>RSI 14</small><b id="rsi">—</b></div><div class="metric"><small>EMA 5 / 20</small><b id="emas">—</b></div><div class="metric"><small>ความผันผวน</small><b id="volatility">—</b></div><div class="metric"><small>วิเคราะห์รวม</small><b id="marketSignal">WAIT</b></div></div><div class="analytics-note" id="marketNote">สร้างแท่ง M1 จากราคา APK และวิเคราะห์หลายมิติ · *แรงซื้อขายเป็นค่าประมาณจาก tick ไม่ใช่ volume จริง</div></section>
 
-  <div id="orderPanel" style="display:none"></div><div id="signalExpires" style="display:none"></div><div id="progressBar" style="display:none"></div>
+  <section class="panel analytics" id="tenEngineCard"><div class="analytics-head"><span>EXPERIMENTAL · ROLLING 10 CANDLES</span><span id="tenEngineState">กำลังสะสม 0/10</span></div><div class="analytics-grid"><div class="metric"><small>Engine ทดลอง</small><b id="tenEngineSignal">WAIT</b></div><div class="metric"><small>แท่งย้อนหลัง</small><b id="tenEngineBars">0 / 10</b></div><div class="metric"><small>คะแนน CALL / PUT</small><b id="tenEngineScore">0 / 0</b></div></div><div class="analytics-note" id="tenEngineReason">แยกวิเคราะห์จาก Engine เดิม · ใช้แท่งปิดแล้ว 10 แท่งและราคา Tick สด</div></section>\n\n  <div id="orderPanel" style="display:none"></div><div id="signalExpires" style="display:none"></div><div id="progressBar" style="display:none"></div>
 
   <section class="bottom">
     <div class="controls">
@@ -162,6 +162,14 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   const phoneSecondsToNext=Math.max(0,Math.ceil((60000-phoneElapsedMs)/1000));
   const phoneCycleId=Math.floor(phoneNow/60000);
   const a=d.analysis||{},live=d.ok!==false&&d.priceFeed?.status==="LIVE"&&Number.isFinite(Number(d.price))&&Number(d.price)>0&&Number.isFinite(Date.parse(d.captureTime||""));
+  const ten=a.tenCandleEngine||{};
+  const tenBars=Number(ten.historicalCandles)||0;
+  $("tenEngineState").textContent=ten.status==="WARMING_UP"?"กำลังสะสม "+tenBars+"/10":ten.status==="TEN_CANDLE_CONFIRMED_ORDER"?"ยืนยันสัญญาณ":"ครบ 10 แท่ง · รอ Tick";
+  $("tenEngineSignal").textContent=ten.signalVisible?ten.signal:(ten.order||"WAIT");
+  $("tenEngineSignal").style.color=(ten.signal||ten.order)==="CALL"?"#54f0a8":(ten.signal||ten.order)==="PUT"?"#ff7187":"#eaf4ff";
+  $("tenEngineBars").textContent=tenBars+" / 10";
+  $("tenEngineScore").textContent=(ten.scoreCall??0)+" / "+(ten.scorePut??0);
+  $("tenEngineReason").textContent=(ten.reason||"รอข้อมูลราคา APK")+(ten.signalVisible?" · ORDER ค้าง "+(ten.signalRemainingSec||0)+" วินาที":"");
   const m=a.marketAnalysis||{};
   $("analysisState").textContent=m.status==="READY"?"วิเคราะห์แล้ว · "+(m.bars||0)+" แท่ง":m.status==="WARMUP"?"กำลังสะสมราคา":"รอข้อมูล";
   $("trend").textContent=({UP:"ขาขึ้น",DOWN:"ขาลง",SIDEWAYS:"Sideway",WARMUP:"กำลังสร้างข้อมูล"})[m.trend]||"—";
