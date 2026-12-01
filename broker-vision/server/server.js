@@ -1,5 +1,5 @@
 import express from "express";
-import { getM1CycleWindow, getM1AlertPhase } from "./next-candle-predictor.js";
+import { getM1CycleWindow, getM1AlertPhase, isWithinM1SignalWindow } from "./next-candle-predictor.js";
 import { AdaptiveM1Engine } from "./adaptive-m1-engine.js";
 import { analyzePriceHistory } from "./price-analytics-engine.js";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
@@ -98,10 +98,10 @@ function processOrderTick(frame) {
     price:Number(frame.price),precision:frame.pricePrecision??candle.pricePrecision??5});
   latestEvaluations.set(symbol,{...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,
     elapsedSeconds:cycle.elapsedSeconds,remainingSeconds:cycle.secondsToNextCandle,
-    entryPhase:cycle.elapsedMs<=25000?"SIGNAL_WINDOW":"ENTRY_WINDOW_CLOSED"});
+    entryPhase:isWithinM1SignalWindow(cycle.elapsedMs)?"SIGNAL_WINDOW":"ENTRY_WINDOW_CLOSED"});
   // Analyze from second 0 through 25; after second 25, do not create a new order signal.
   // Seconds 25-30 are reserved for the user to act on an already-issued signal.
-  if(cycle.elapsedMs>25000 || baselineSignalAlreadySent || !["CALL","PUT"].includes(evaluated.order))return;
+  if(!isWithinM1SignalWindow(cycle.elapsedMs) || baselineSignalAlreadySent || !["CALL","PUT"].includes(evaluated.order))return;
   candle.signalSentInThisCandle=true;
   const candleCloseMs=(cycle.cycleId+1)*60000;
   adaptiveEngine.registerSignal({symbol,order:evaluated.order,price:Number(frame.price),nowMs,
@@ -171,7 +171,7 @@ function makeAnalysis() {
     entryWindowOpen:historyReady&&tickWindowReady,watchScreen,
     tickWindow:{ready:tickWindowReady,samples:activeEvaluation?.sampleCount??0,required:8,source:"CURRENT_M1_CANDLE"},
     earlyEntry:{analysisStartSecond:0,analysisEndSecond:25,manualEntryDeadlineSecond:30,
-      elapsedSeconds:cycle.elapsedSeconds,signalWindowOpen:cycle.elapsedMs<=25000,
+      elapsedSeconds:cycle.elapsedSeconds,signalWindowOpen:isWithinM1SignalWindow(cycle.elapsedMs),
       manualEntryWindowOpen:cycle.elapsedMs<=30000},
     screenNotice:reason,remainingSecInCandle:cycle.secondsToNextCandle,
     secondsToNextCandle:cycle.secondsToNextCandle,elapsedSeconds:cycle.elapsedSeconds,
