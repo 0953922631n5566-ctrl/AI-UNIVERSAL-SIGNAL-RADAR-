@@ -38,7 +38,7 @@ test("M1 direction can signal from one live candle after collecting APK ticks",(
 test("adaptive #303 scoring uses current M1 candle ticks collected in the first 25 seconds",()=>{
   const engine=new AdaptiveM1Engine();
   const bars=[
-    {open:1.10000,high:1.10055,low:1.09995,close:1.10048},
+    {open:1.10055,high:1.10058,low:1.09995,close:1.10000}, // prior candle bearish: it must not veto a live CALL
     {open:1.10048,high:1.10105,low:1.10042,close:1.10100}
   ];
   const short=Array.from({length:7},(_,i)=>Number((1.10000+i*0.00003).toFixed(5)));
@@ -96,7 +96,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   }
   assert.equal(ready,true,`API should start; child output: ${childOutput}`);
   const health=await (await fetch(base+"/health")).json();
-  assert.equal(health.version,"1.0.1-current-candle-immediate-0-25s");
+  assert.equal(health.version,"1.0.2-active-candle-live-tick-only-0-25s");
   assert.equal(health.receivedCandleFrames,0);
 
   assert.equal((await fetch(base+"/api/vision/status")).status,401);
@@ -136,15 +136,18 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(accepted.analysis.priceFeed.source,"APK_V1_PRICE_ONLY");
   assert.equal(accepted.analysis.clockSource,"PHONE_SYSTEM_CLOCK");
   assert.equal(accepted.analysis.priceFeed.clockSource,"PHONE_SYSTEM_CLOCK");
-  assert.equal(accepted.analysis.nextCandlePrediction.source,"APK_V1_EARLY_ENTRY_CURRENT_M1_0_25S");
+  assert.equal(accepted.analysis.currentCandleSignal.source,"APK_V1_CURRENT_CANDLE_LIVE_TICKS_0_25S");
   assert.equal(accepted.analysis.scalper.signal,"CALL");
-  assert.equal(accepted.analysis.scalper.status,"ADAPTIVE_CONFIRMED_ORDER");
+  assert.equal(accepted.analysis.scalper.status,"CURRENT_CANDLE_IMMEDIATE_SIGNAL");
   assert.ok(accepted.analysis.scalper.tickAnalysis.totalTicks>=8&&accepted.analysis.scalper.tickAnalysis.totalTicks<=25);
-  assert.equal(accepted.analysis.scalper.historicalCandles,1);
+  assert.equal(accepted.analysis.scalper.historicalCandles,0);
   assert.equal(accepted.analysis.scalper.currentCandleIncluded,true);
   assert.equal(accepted.analysis.scalper.target,"CURRENT_M1_CANDLE");
   assert.equal(accepted.analysis.signalVisible,true);
   assert.equal(accepted.analysis.signalTarget,"CURRENT_M1_CANDLE");
+  assert.equal(accepted.analysis.currentCandleSignal.target,"CURRENT_M1_CANDLE");
+  assert.ok(Date.parse(accepted.analysis.currentCandleSignal.triggeredAt)>0);
+  assert.ok(((Date.parse(accepted.analysis.currentCandleSignal.triggeredAt)-captureTime)%60000)<25000);
   assert.equal(accepted.analysis.signalTargetCandleId,Math.floor((captureTime+Math.floor((prices.length-1)/14)*60000+((prices.length-1)%14)*1000)/60000));
   assert.equal(accepted.analysis.scalper.target,"CURRENT_M1_CANDLE");
   assert.equal(accepted.analysis.signalConditions.source,"APK_V1_PRICE_ONLY");
