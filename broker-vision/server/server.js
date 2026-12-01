@@ -161,15 +161,16 @@ function makeAnalysis() {
   const reason=held
     ?`สัญญาณ ORDER: ${held.colorLabel} (${held.order}) — ค้างอีก ${held.remainingHoldSec} วินาที · ${held.reason}`
     :["WAITING_FOR_8_CURRENT_CANDLE_TICKS","WAITING_FOR_CURRENT_M1_CANDLE","ENTRY_WINDOW_CLOSED"].includes(activeEvaluation?.status)?activeEvaluation.reason
-     :watchScreen?`เฝ้าระวังหน้าจอ — เหลือเวลาท้ายแท่ง ${cycle.secondsToNextCandle} วินาที`
      :activeEvaluation?.guarded?`กำลังกันสัญญาณกลับตัว · ${activeEvaluation.guardReason}`
+     :cycle.elapsedMs>25000?`รอแท่งถัดไป (00s) · ข้ามแท่งนี้`
+     :watchScreen?`เฝ้าระวังหน้าจอ — เหลือเวลาท้ายแท่ง ${cycle.secondsToNextCandle} วินาที`
     :activeEvaluation?.order==="WAIT"?`รอความชัดเจน · ${activeEvaluation.reason}`
     :"กำลังวิเคราะห์ราคา Tick สดเพื่อหาจังหวะเข้าออเดอร์";
   const candle=priceCandles.at(-1);
   const activeCandle=candle&&candle.epoch===cycle.cycleId*60000?candle:null;
   const marketAnalysis=analyzePriceHistory(priceCandles,price);
   const prediction={signal:held?.order||"WAIT",status:held?"APK_V1_M1_MULTI_INDICATOR_ORDER_SIGNAL":activeEvaluation?.status||"WAITING_FOR_ADAPTIVE_CONFIRMATION",
-    reason,source:"APK_V1_CURRENT_CANDLE_LIVE_TICKS_0_25S",target:"CURRENT_M1_CANDLE",
+    reason,source:"APK_V1_CURRENT_M1_STABLE_TICKS_0_25S",target:"CURRENT_M1_CANDLE",
     ...(held?.analysis||activeEvaluation||{}),
     open:activeCandle?.open??null,high:activeCandle?.high??null,low:activeCandle?.low??null,
     close:activeCandle?.close??null,tickCount:activeCandle?.samples??0};
@@ -178,7 +179,7 @@ function makeAnalysis() {
     mode:held?"ORDER_SIGNAL":isWithinM1SignalWindow(cycle.elapsedMs)&&historyReady&&tickWindowReady?"ANALYZING":cycle.elapsedMs<=30000?"ENTRY_GRACE":"ENTRY_WINDOW_CLOSED",
     entryWindowOpen:historyReady&&tickWindowReady&&cycle.elapsedMs<=30000,watchScreen,
     tickWindow:{ready:tickWindowReady,samples:activeEvaluation?.sampleCount??0,required:8,source:"CURRENT_M1_CANDLE"},
-    earlyEntry:{analysisStartSecond:0,analysisEndSecond:25,manualEntryDeadlineSecond:30,
+    earlyEntry:{analysisStartSecond:0,analysisEndSecond:25,manualEntryDeadlineSecond:30,phaseLabel:held?"ORDER_READY":cycle.elapsedMs>25000?"WAIT_NEXT_CANDLE": "ANALYZING_FIRST_25S",
       elapsedSeconds:cycle.elapsedSeconds,signalWindowOpen:isWithinM1SignalWindow(cycle.elapsedMs),
       manualEntryWindowOpen:cycle.elapsedMs<=30000},
     screenNotice:reason,remainingSecInCandle:cycle.secondsToNextCandle,
@@ -207,14 +208,14 @@ function makeAnalysis() {
 
     signalConditions:{readablePrice:true,entryWindowOpen:historyReady&&tickWindowReady&&cycle.elapsedMs<=30000,
       watchScreen,target:"CURRENT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
-      price,strategy:"APK_V1_CURRENT_CANDLE_LIVE_TICKS_ONLY_FIRST_25_SECONDS",
+      price,strategy:"APK_V1_CURRENT_M1_STABILITY_GUARDS_FIRST_25_SECONDS",
       source:"APK_V1_PRICE_ONLY",passed:signalVisible},
     reason,analyzedAt:new Date().toISOString(),
     note:"Early Entry: วิเคราะห์ OHLC และราคา APK ที่สะสมตั้งแต่วินาที 0 ของแท่ง M1; ใช้ขั้นต่ำ 8 Tick และประเมินทุก Tick ถึงวินาที 25; ไม่สร้างสัญญาณใหม่หลังวินาที 25 และหมดเวลาสัญญาณไม่เกินวินาที 30 เพื่อให้ผู้ใช้เข้าออเดอร์ด้วยมือ"
   };
 }
 
-app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"1.0.2-active-candle-live-tick-only-0-25s",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
+app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"1.0.3-current-m1-stability-guard-0-25s",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});
