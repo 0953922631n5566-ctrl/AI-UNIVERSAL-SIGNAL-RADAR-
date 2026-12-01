@@ -102,9 +102,9 @@ function processOrderTick(frame) {
   // Keep the red/green ORDER lamp on for exactly 10 seconds after the signal is triggered.
   if(baselineSignalAlreadySent || !["CALL","PUT"].includes(evaluated.order))return;
   candle.signalSentInThisCandle=true;
+  const candleCloseMs=(cycle.cycleId+1)*60000;
   adaptiveEngine.registerSignal({symbol,order:evaluated.order,price:Number(frame.price),nowMs,
     votes:evaluated.votes,precision:frame.pricePrecision??5,settleAtMs:candleCloseMs});
-  const candleCloseMs=(cycle.cycleId+1)*60000;
   const expiresAtMs=Math.min(nowMs+10000,candleCloseMs);
   heldSignals.set(symbol,{symbol,color:evaluated.color,order:evaluated.order,
     colorLabel:evaluated.label,reason:evaluated.reason,analysis:evaluated,triggeredPrice:Number(frame.price),
