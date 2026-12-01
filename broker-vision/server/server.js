@@ -98,7 +98,7 @@ function processOrderTick(frame) {
     price:Number(frame.price),precision:frame.pricePrecision??candle.pricePrecision??5});
   latestEvaluations.set(symbol,{...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,
     remainingSeconds:cycle.secondsToNextCandle});
-  // Trigger as soon as the adaptive criteria pass; the signal targets the NEXT M1 candle.
+  // Trigger as soon as the adaptive criteria pass; the signal targets the CURRENT M1 candle.
   // Keep the red/green ORDER lamp on for exactly 10 seconds after the signal is triggered.
   if(baselineSignalAlreadySent || !["CALL","PUT"].includes(evaluated.order))return;
   candle.signalSentInThisCandle=true;
@@ -150,7 +150,7 @@ function makeAnalysis() {
   const signalVisible=!!held;
   const reason=held
     ?`สัญญาณ ORDER: ${held.colorLabel} (${held.order}) — ค้างอีก ${held.remainingHoldSec} วินาที · ${held.reason}`
-    :["WAITING_FOR_40_TICKS","WAITING_FOR_TWO_CLOSED_M1_CANDLES"].includes(activeEvaluation?.status)?activeEvaluation.reason
+    :["WAITING_FOR_40_TICKS","WAITING_FOR_CURRENT_M1_CANDLE"].includes(activeEvaluation?.status)?activeEvaluation.reason
      :watchScreen?`เฝ้าระวังหน้าจอ — เหลือเวลาท้ายแท่ง ${cycle.secondsToNextCandle} วินาที`
      :activeEvaluation?.guarded?`กำลังกันสัญญาณกลับตัว · ${activeEvaluation.guardReason}`
     :activeEvaluation?.order==="WAIT"?`รอความชัดเจน · ${activeEvaluation.reason}`
