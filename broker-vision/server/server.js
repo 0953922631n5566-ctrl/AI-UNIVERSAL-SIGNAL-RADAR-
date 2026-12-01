@@ -95,7 +95,7 @@ function processOrderTick(frame) {
   adaptiveEngine.observeTick(symbol,Number(frame.price),nowMs,frame.pricePrecision??5);
   const cycle=getM1CycleWindow(Number(frame.deviceTime));
   const closedCandles=priceCandles.filter(item=>item.closed).slice(-2);
-  if(candle.signalSentInThisCandle)return;
+  const baselineSignalAlreadySent=Boolean(candle.signalSentInThisCandle);
   const evaluated=adaptiveEngine.evaluate({symbol,closedCandles,ticks:candle.ticks,
     price:Number(frame.price),precision:frame.pricePrecision??candle.pricePrecision??5});
   const tenCandleEvaluation=rollingTenEngine.evaluate({symbol,closedCandles:priceCandles.filter(item=>item.closed).slice(-10),
@@ -110,7 +110,7 @@ function processOrderTick(frame) {
     remainingSeconds:cycle.secondsToNextCandle});
   // Trigger as soon as the adaptive criteria pass; the signal targets the NEXT M1 candle.
   // Keep the red/green ORDER lamp on for exactly 10 seconds after the signal is triggered.
-  if(!["CALL","PUT"].includes(evaluated.order))return;
+  if(baselineSignalAlreadySent || !["CALL","PUT"].includes(evaluated.order))return;
   candle.signalSentInThisCandle=true;
   adaptiveEngine.registerSignal({symbol,order:evaluated.order,price:Number(frame.price),nowMs,
     votes:evaluated.votes,precision:frame.pricePrecision??5});
