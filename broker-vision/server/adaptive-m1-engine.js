@@ -47,7 +47,7 @@ export class AdaptiveM1Engine {
       order:"WAIT",candidate:"WAIT",status:series.length<8?"WAITING_FOR_8_CURRENT_CANDLE_TICKS":"WAITING_FOR_CURRENT_M1_CANDLE",
       reason:series.length<8?`กำลังสะสม Tick ของแท่งที่กำลังวิ่ง ${series.length}/8 จุด`:"กำลังรอราคาแท่ง M1 ปัจจุบันจาก APK",
       sampleCount:series.length,requiredTicks:8,candleCount:bars.length,historicalCandles:0,requiredCandles:1,currentCandleIncluded:true,
-      scoreCall:0,scorePut:0,confidence:0,votes:{},source:"APK_V1_CURRENT_CANDLE_LIVE_TICKS_0_25S",
+      scoreCall:0,scorePut:0,confidence:0,votes:{},source:"APK_V1_CURRENT_M1_STABLE_TICKS_0_25S",
       tickAnalysis:{totalTicks:series.length,requiredTicks:8,ready:false}};
     const candle=bars[0],open=Number(candle.open),current=Number(price);
     const high=Math.max(Number(candle.high),current),low=Math.min(Number(candle.low),current);
@@ -128,7 +128,7 @@ export class AdaptiveM1Engine {
       learning:{samples:s.samples,wins:s.wins,losses:s.losses,neutral:s.neutral,accuracy},
       indicators:{currentCandleOpen:open,currentPrice:current,bodyTrend:Number(bodyTrend.toFixed(3)),
         closePressure:Number(closePressure.toFixed(3)),momentum:Number(momentumMove.toFixed(digits)),tickTrend,priorHigh:tickHigh,priorLow:tickLow},
-      source:"APK_V1_CURRENT_CANDLE_LIVE_TICKS_0_25S",tickInput:"CURRENT_M1_CANDLE_TICKS_0_25S",target:"CURRENT_M1_CANDLE"};
+      source:"APK_V1_CURRENT_M1_STABLE_TICKS_0_25S",tickInput:"CURRENT_M1_CANDLE_TICKS_0_25S",target:"CURRENT_M1_CANDLE"};
   }
   snapshot(symbol){const s=this.state(symbol);return {samples:s.samples,wins:s.wins,losses:s.losses,
     neutral:s.neutral,accuracy:s.samples?Number((s.wins/s.samples*100).toFixed(1)):null,
