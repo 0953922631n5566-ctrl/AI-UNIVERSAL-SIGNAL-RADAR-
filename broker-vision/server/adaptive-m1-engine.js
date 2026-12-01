@@ -26,10 +26,10 @@ export class AdaptiveM1Engine {
     }
     s.pending=keep;
   }
-  registerSignal({symbol,order,price,nowMs,votes,precision=5}) {
+  registerSignal({symbol,order,price,nowMs,votes,precision=5,settleAtMs}) {
     if(!["CALL","PUT"].includes(order)||!finite(price)||!finite(nowMs))return;
     const s=this.state(symbol);
-    s.pending.push({order,entryPrice:Number(price),settleAt:Number(nowMs)+30000,votes:{...votes},
+    s.pending.push({order,entryPrice:Number(price),settleAt:finite(settleAtMs)?Math.max(Number(nowMs),Number(settleAtMs)):Number(nowMs)+30000,votes:{...votes},
       precision:clamp(Math.round(Number(precision)||5),1,10)});
     if(s.pending.length>100)s.pending.splice(0,s.pending.length-100);
   }
