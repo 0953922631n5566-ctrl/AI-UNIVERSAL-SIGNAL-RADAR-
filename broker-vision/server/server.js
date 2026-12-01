@@ -134,7 +134,7 @@ function processOrderTick(frame) {
   heldSignals.set(symbol,{
     symbol,color:evaluated.order==="CALL"?"GREEN":"RED",order:evaluated.order,
     colorLabel:evaluated.order==="CALL"?"เขียว":"แดง",reason:evaluated.reason,
-    analysis:evaluated,triggeredPrice:close,candleOpen:open,
+    analysis:latestEvaluations.get(symbol),triggeredPrice:close,candleOpen:open,
     triggeredAtMs:nowMs,expiresAtMs,cycleId:cycle.cycleId,
     targetCandleId:cycle.cycleId,target:"CURRENT_M1_CANDLE",
     targetCandleOpenMs:candle.epoch
