@@ -18,7 +18,7 @@ export function evaluateCandleAt25({ candle, ticks, precision = 5 }) {
     decisionPointSecond: 25,
     order: "WAIT",
     candidate: "WAIT",
-    status: "INSUFFICIENT_DATA",
+    status: "INSUFFICIENT_DATA",\n    historicalCandles: 0, candleCount: 1, currentCandleIncluded: true, target: "CURRENT_M1_CANDLE",
     reason: "ข้อมูล Tick หรือแท่งเทียนยังไม่เพียงพอ",
     sampleCount: samples.length,
     requiredTicks: 8,
