@@ -35,7 +35,8 @@ test("Next Candle engine rejects invalid prices without mutating the candle",()=
   assert.equal(engine.ticks.length,1);
 });
 
-\ntest("indicator engine refuses to signal during indicator warmup",()=>{
+
+test("indicator engine refuses to signal during indicator warmup",()=>{
   const engine=new NextCandleSignalEngine();
   const base=Date.UTC(2026,0,1,0,0,0);
   const warmup={status:"WARMUP",bars:8,indicators:{}};
