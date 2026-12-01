@@ -92,7 +92,10 @@ function processOrderTick(frame) {
   const cycle=getM1CycleWindow(Number(frame.deviceTime));
   const closedCandles=priceCandles.filter(item=>item.closed).slice(-2);
   if(candle.signalSentInThisCandle)return;
-  const evaluated=adaptiveEngine.evaluate({symbol,closedCandles,ticks:candle.ticks,
+  // Rolling window spans M1 boundaries and refreshes on every accepted APK price frame.
+  const rollingTicks=frames.filter(item=>item.symbol===symbol&&finite(item.price)&&Number(item.price)>0)
+    .slice(-40).map(item=>Number(item.price));
+  const evaluated=adaptiveEngine.evaluate({symbol,closedCandles,ticks:rollingTicks,
     price:Number(frame.price),precision:frame.pricePrecision??candle.pricePrecision??5});
   latestEvaluations.set(symbol,{...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,
     remainingSeconds:cycle.secondsToNextCandle});
@@ -142,6 +145,7 @@ function makeAnalysis() {
   const lastEvaluation=latestEvaluations.get(last.symbol||"UNKNOWN");
   const activeEvaluation=lastEvaluation?.cycleId===cycle.cycleId?lastEvaluation:null;
   const held=getHeldSignal(last.symbol||"UNKNOWN",nowMs);
+  const tickWindowReady=activeEvaluation?.tickAnalysis?.ready===true;
   const signal=held?.order||"WAIT";
   const signalVisible=!!held;
   const reason=held
@@ -162,8 +166,9 @@ function makeAnalysis() {
     close:activeCandle?.close??null,tickCount:activeCandle?.samples??0};
   return {
     signal,phase:"LIVE",cyclePhase:cycle.phase,alertPhase,
-    mode:held?"ORDER_SIGNAL":watchScreen?"WATCH_SCREEN":historyReady?"ANALYZING":"WARMING_UP",
-    entryWindowOpen:historyReady,watchScreen,
+    mode:held?"ORDER_SIGNAL":watchScreen?"WATCH_SCREEN":historyReady&&tickWindowReady?"ANALYZING":"WARMING_UP",
+    entryWindowOpen:historyReady&&tickWindowReady,watchScreen,
+    tickWindow:{ready:tickWindowReady,samples:activeEvaluation?.sampleCount??0,required:40},
     screenNotice:reason,remainingSecInCandle:cycle.secondsToNextCandle,
     secondsToNextCandle:cycle.secondsToNextCandle,elapsedSeconds:cycle.elapsedSeconds,
     cycleId:cycle.cycleId,alertColor:held?.color||"OFF",
@@ -188,16 +193,16 @@ function makeAnalysis() {
     priceFeed:{status:"LIVE",ageMs:Math.round(priceAgeMs),deviceTime:last.deviceTime??null,
       clockSource:"PHONE_SYSTEM_CLOCK",source:"APK_V1_PRICE_ONLY",price},
 
-    signalConditions:{readablePrice:true,entryWindowOpen:historyReady,
+    signalConditions:{readablePrice:true,entryWindowOpen:historyReady&&tickWindowReady,
       watchScreen,target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
-      price,strategy:"APK_V1_FULL_M1_TICK_STREAM_PLUS_TWO_CLOSED_CANDLES",
+      price,strategy:"APK_V1_TWO_CLOSED_M1_CANDLES_PLUS_ROLLING_40_TICKS",
       source:"APK_V1_PRICE_ONLY",passed:signalVisible},
     reason,analyzedAt:new Date().toISOString(),
-    note:"สูตร Full-Tick M1: ใช้ Tick ทุกจุดที่ APK ส่งเข้ามาในแท่งปัจจุบันร่วมกับแท่ง M1 ที่ปิดแล้ว 2 แท่ง; เมื่อคะแนนผ่านจะส่ง ORDER ทันทีสำหรับแท่งถัดไป และไฟ ORDER ค้าง 10 วินาทีหลังเกิดสัญญาณ"
+    note:"สูตร #303 + Rolling 40 Tick: ใช้แท่ง M1 ที่ปิดแล้ว 2 แท่งร่วมกับราคา APK สด 40 Tick ล่าสุดแบบเลื่อนหน้าต่าง; เมื่อครบ 40 Tick จะประเมินใหม่ทุก Tick และส่ง ORDER ทันทีเมื่อคะแนนผ่านสำหรับแท่งถัดไป; ไฟ ORDER ค้าง 10 วินาที"
   };
 }
 
-app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.7.0-phone-clock-order-30s",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
+app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.8.0-phone-clock-order-30s-rolling-40tick",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});
