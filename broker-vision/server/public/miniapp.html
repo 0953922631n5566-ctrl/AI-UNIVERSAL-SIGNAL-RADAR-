@@ -83,7 +83,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
     <div class="kicker">ราคาปัจจุบันจากหน้าจอโบรกเกอร์</div>
     <div class="price-row">
       <div class="price-main"><div id="price" class="price">กำลังรอราคา</div><div class="price-meta"><span id="priceState" class="price-delta">รอข้อมูล APK</span><span class="price-age">LIVE PRICE</span></div></div>
-      <div class="countdown-box"><div class="countdown-label">M1 ถัดไป</div><div id="clock" class="clock">—:—</div><div id="clockCaption" class="clock-caption">PHONE CLOCK</div></div>
+      <div class="countdown-box"><div class="countdown-label">เวลาที่เหลือในแท่งนี้</div><div id="clock" class="clock">—:—</div><div id="clockCaption" class="clock-caption">PHONE CLOCK</div></div>
     </div>
     <div class="divider"></div>
     <div class="market-meta"><span id="tickCount">TICK · 0 / 8</span><span id="latency">ดีเลย์ —</span></div>
@@ -93,10 +93,10 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
     <div class="signal-board-head"><span>สถานะสัญญาณ</span><span>LIVE INDICATORS</span></div>
     <div class="lights">
       <div id="watchCard" class="light-card">
-        <i class="light"></i><div class="light-copy"><div class="light-title">WATCH · เฝ้าระวัง</div><div id="watchDesc" class="light-desc">ไฟเหลืองติดเมื่อเหลือ 6–10 วินาที</div></div>
+        <i class="light"></i><div class="light-copy"><div class="light-title">WATCH · เฝ้าระวัง</div><div id="watchDesc" class="light-desc">วิเคราะห์ตั้งแต่วินาที 0 ถึง 25</div></div>
       </div>
       <div id="orderCard" class="light-card">
-        <i class="light"></i><div class="light-copy"><div class="light-title">ORDER · <span id="signal" class="order-signal">WAIT</span></div><div id="orderDesc" class="light-desc">รอสัญญาณ CALL / PUT</div><div class="order-hold"><span id="orderSeconds">—</span><small>วินาที</small></div></div>
+        <i class="light"></i><div class="light-copy"><div class="light-title">ORDER · <span id="signal" class="order-signal">WAIT</span></div><div id="orderDesc" class="light-desc">รอสัญญาณของแท่งปัจจุบัน</div><div class="order-hold"><span id="orderSeconds">—</span><small>วินาที</small></div></div>
       </div>
     </div>
   </section>
@@ -190,14 +190,14 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   $("clock").textContent=secs===null?"—:—":fmtTime(secs);
   const elapsed=Number(a.earlyEntry?.elapsedSeconds),watch=Number.isFinite(elapsed)&&elapsed>25&&elapsed<=30,analyze=Number.isFinite(elapsed)&&elapsed>=0&&elapsed<=25;
   $("clock").className="clock"+(watch?" watch":analyze?" analyze":"");
-  $("clockCaption").textContent=watch?"ช่วงสำรองเข้าออเดอร์ · วินาที 25–30":analyze?"EARLY ENTRY · วิเคราะห์วินาที 0–25":"หมดเวลาส่งสัญญาณแท่งนี้";
+  $("clockCaption").textContent=watch?"แท่งปัจจุบัน · ช่วงเข้าออเดอร์ 25–30":analyze?"แท่งปัจจุบัน · วิเคราะห์ 0–25 วิ":"หมดเวลาส่งสัญญาณแท่งนี้";
   setLight($("watchCard"),watch?"watch-on":"");
   $("watchDesc").textContent=watch?"เข้าออเดอร์ได้ถึงวินาทีที่ 30":"ระบบวิเคราะห์ตั้งแต่ต้นแท่ง และหยุดสร้างสัญญาณใหม่เมื่อครบ 25 วินาที";
   const signal=a.signal||"WAIT",expiry=a.signalExpiresAt?Date.parse(a.signalExpiresAt):NaN,visible=!!a.signalVisible&&["CALL","PUT"].includes(signal)&&live&&Number.isFinite(expiry)&&expiry>Date.now();
   const remaining=visible&&Number.isFinite(expiry)?Math.max(0,Math.ceil((expiry-Date.now())/1000)):0;
   const mode=visible?(signal==="CALL"?"order-call":"order-put"):"";
   setLight($("orderCard"),mode);
-  $("orderDesc").textContent=visible?(signal==="CALL"?"ไฟเขียวติด · CALL":"ไฟแดงติด · PUT"):(a.guarded?"กำลังกันกลับตัว · รอความชัดเจน":"ประเมินทุก Tick · รอคะแนนผ่านเกณฑ์");
+  $("orderDesc").textContent=visible?(signal==="CALL"?"CALL · เข้าแท่งปัจจุบันทันที":"PUT · เข้าแท่งปัจจุบันทันที"):(a.guarded?"กำลังกันกลับตัว · รอความชัดเจน":"วิเคราะห์แท่งปัจจุบันทุก Tick · ผ่านเกณฑ์เมื่อใดออกเมื่อนั้น");
   $("signal").textContent=visible?signal:"WAIT";
   $("signal").className="order-signal"+(visible?(signal==="CALL"?" call":" put"):"");
   $("orderPanel").className="panel order-panel"+(visible&&signal==="PUT"?" put":"");
