@@ -92,20 +92,22 @@ function processOrderTick(frame) {
   const cycle=getM1CycleWindow(Number(frame.deviceTime));
   const analysisCandles=[...priceCandles.filter(item=>item.closed).slice(-1),candle];
   const baselineSignalAlreadySent=Boolean(candle.signalSentInThisCandle);
-  const rollingTicks=frames.filter(item=>item.symbol===symbol&&finite(item.price)&&Number(item.price)>0)
-    .slice(-40).map(item=>Number(item.price));
+  const currentCandleTicks=(Array.isArray(candle.ticks)?candle.ticks:[]).slice(-25).map(Number);
+  const rollingTicks=currentCandleTicks;
   const evaluated=adaptiveEngine.evaluate({symbol,closedCandles:analysisCandles,ticks:rollingTicks,
     price:Number(frame.price),precision:frame.pricePrecision??candle.pricePrecision??5});
   latestEvaluations.set(symbol,{...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,
-    remainingSeconds:cycle.secondsToNextCandle});
-  // Trigger as soon as the adaptive criteria pass; the signal targets the CURRENT M1 candle.
-  // Keep the red/green ORDER lamp on for exactly 10 seconds after the signal is triggered.
-  if(baselineSignalAlreadySent || !["CALL","PUT"].includes(evaluated.order))return;
+    elapsedSeconds:cycle.elapsedSeconds,remainingSeconds:cycle.secondsToNextCandle,
+    entryPhase:cycle.elapsedMs<=25000?"SIGNAL_WINDOW":"ENTRY_WINDOW_CLOSED"});
+  // Analyze from second 0 through 25; after second 25, do not create a new order signal.
+  // Seconds 25-30 are reserved for the user to act on an already-issued signal.
+  if(cycle.elapsedMs>25000 || baselineSignalAlreadySent || !["CALL","PUT"].includes(evaluated.order))return;
   candle.signalSentInThisCandle=true;
   const candleCloseMs=(cycle.cycleId+1)*60000;
   adaptiveEngine.registerSignal({symbol,order:evaluated.order,price:Number(frame.price),nowMs,
     votes:evaluated.votes,precision:frame.pricePrecision??5,settleAtMs:candleCloseMs});
-  const expiresAtMs=Math.min(nowMs+10000,candleCloseMs);
+  const entryDeadlineMs=cycle.cycleId*60000+30000;
+  const expiresAtMs=Math.min(nowMs+10000,entryDeadlineMs,candleCloseMs);
   heldSignals.set(symbol,{symbol,color:evaluated.color,order:evaluated.order,
     colorLabel:evaluated.label,reason:evaluated.reason,analysis:evaluated,triggeredPrice:Number(frame.price),
     candleOpen:candle.open,triggeredAtMs:nowMs,expiresAtMs,cycleId:cycle.cycleId,
@@ -159,7 +161,7 @@ function makeAnalysis() {
   const activeCandle=candle&&candle.epoch===cycle.cycleId*60000?candle:null;
   const marketAnalysis=analyzePriceHistory(priceCandles,price);
   const prediction={signal:held?.order||"WAIT",status:held?"APK_V1_M1_MULTI_INDICATOR_ORDER_SIGNAL":activeEvaluation?.status||"WAITING_FOR_ADAPTIVE_CONFIRMATION",
-    reason,source:"APK_V1_INTRABAR_40_TICKS_CURRENT_M1",target:"CURRENT_M1_CANDLE",
+    reason,source:"APK_V1_EARLY_ENTRY_CURRENT_M1_0_25S",target:"CURRENT_M1_CANDLE",
     ...(held?.analysis||activeEvaluation||{}),
     open:activeCandle?.open??null,high:activeCandle?.high??null,low:activeCandle?.low??null,
     close:activeCandle?.close??null,tickCount:activeCandle?.samples??0};
@@ -167,7 +169,10 @@ function makeAnalysis() {
     signal,phase:"LIVE",cyclePhase:cycle.phase,alertPhase,
     mode:held?"ORDER_SIGNAL":watchScreen?"WATCH_SCREEN":historyReady&&tickWindowReady?"ANALYZING":"WARMING_UP",
     entryWindowOpen:historyReady&&tickWindowReady,watchScreen,
-    tickWindow:{ready:tickWindowReady,samples:activeEvaluation?.sampleCount??0,required:40},
+    tickWindow:{ready:tickWindowReady,samples:activeEvaluation?.sampleCount??0,required:8,source:"CURRENT_M1_CANDLE"},
+    earlyEntry:{analysisStartSecond:0,analysisEndSecond:25,manualEntryDeadlineSecond:30,
+      elapsedSeconds:cycle.elapsedSeconds,signalWindowOpen:cycle.elapsedMs<=25000,
+      manualEntryWindowOpen:cycle.elapsedMs<=30000},
     screenNotice:reason,remainingSecInCandle:cycle.secondsToNextCandle,
     secondsToNextCandle:cycle.secondsToNextCandle,elapsedSeconds:cycle.elapsedSeconds,
     cycleId:cycle.cycleId,alertColor:held?.color||"OFF",
@@ -194,14 +199,14 @@ function makeAnalysis() {
 
     signalConditions:{readablePrice:true,entryWindowOpen:historyReady&&tickWindowReady,
       watchScreen,target:"CURRENT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
-      price,strategy:"APK_V1_CURRENT_M1_CANDLE_PLUS_ROLLING_40_TICKS",
+      price,strategy:"APK_V1_CURRENT_M1_CANDLE_FIRST_25_SECONDS_MIN_8_TICKS",
       source:"APK_V1_PRICE_ONLY",passed:signalVisible},
     reason,analyzedAt:new Date().toISOString(),
-    note:"สูตร #303 Intrabar + Rolling 40 Tick: วิเคราะห์ OHLC ของแท่ง M1 ที่กำลังวิ่งร่วมกับราคา APK สด 40 Tick ล่าสุดแบบเลื่อนหน้าต่าง; ประเมินใหม่ทุก Tick และส่ง ORDER ภายในแท่ง M1 เดียวกันเมื่อคะแนนผ่าน; ไฟ ORDER ค้าง 10 วินาที"
+    note:"Early Entry: วิเคราะห์ OHLC และราคา APK ที่สะสมตั้งแต่วินาที 0 ของแท่ง M1; ใช้ขั้นต่ำ 8 Tick และประเมินทุก Tick ถึงวินาที 25; ไม่สร้างสัญญาณใหม่หลังวินาที 25 และหมดเวลาสัญญาณไม่เกินวินาที 30 เพื่อให้ผู้ใช้เข้าออเดอร์ด้วยมือ"
   };
 }
 
-app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.9.0-intrabar-current-m1-rolling-40tick",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
+app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"1.0.0-early-entry-current-m1-0-25s",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});
