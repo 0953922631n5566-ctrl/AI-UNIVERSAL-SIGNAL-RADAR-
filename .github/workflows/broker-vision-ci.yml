@@ -1,10 +1,12 @@
 name: Broker Vision CI
-# Run API regression tests and verify the Android capture app on every feature-branch update.
+# Run API regression tests and verify the Android capture app on feature-branch updates.
 
 on:
   workflow_dispatch:
   push:
-    branches: [feature/universal-broker-vision-android-20261128]
+    branches:
+      - feature/universal-broker-vision-android-20261128
+      - broker-vision-v2-candle-intelligence
     paths:
       - 'broker-vision/**'
       - '.github/workflows/broker-vision-ci.yml'
