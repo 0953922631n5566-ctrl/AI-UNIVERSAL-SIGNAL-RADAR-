@@ -51,13 +51,27 @@ test("adaptive #303 scoring uses current M1 candle ticks collected in the first 
   assert.equal(result.requiredTicks,8);
   assert.equal(result.sampleCount,8);
   assert.equal(result.tickInput,"CURRENT_M1_CANDLE_TICKS_0_25S");
-  assert.equal(result.source,"APK_V1_CURRENT_CANDLE_LIVE_TICKS_0_25S");
+  assert.equal(result.source,"APK_V1_CURRENT_M1_STABLE_TICKS_0_25S");
   engine.registerSignal({symbol:"EUR/USD",order:result.order,price:ticks.at(-1),nowMs:1000,votes:result.votes,precision:5});
   engine.observeTick("EUR/USD",Number((ticks.at(-1)+0.00010).toFixed(5)),32001,5);
   const learned=engine.snapshot("EUR/USD");
   assert.equal(learned.samples,1);
   assert.equal(learned.wins,1);
   assert.equal(learned.accuracy,100);
+});
+
+test("adaptive engine blocks open-price chop and strong pullback/rejection",()=>{
+  const engine=new AdaptiveM1Engine();
+  const chop=[1.10000,1.10002,1.09999,1.10003,1.09998,1.10004,1.10005,1.10006];
+  const chopResult=engine.evaluate({symbol:"CHOP",closedCandles:[{open:1.10000,high:1.10006,low:1.09998,close:1.10006}],ticks:chop,price:chop.at(-1),precision:5});
+  assert.equal(chopResult.order,"WAIT");
+  assert.equal(chopResult.guarded,true);
+  assert.equal(chopResult.guardCode,"OPEN_PRICE_CHOP");
+  const pullback=[1.10000,1.10005,1.10010,1.10015,1.10020,1.10018,1.10012,1.10009];
+  const pullbackResult=engine.evaluate({symbol:"PULLBACK",closedCandles:[{open:1.10000,high:1.10020,low:1.10000,close:1.10009}],ticks:pullback,price:pullback.at(-1),precision:5});
+  assert.equal(pullbackResult.order,"WAIT");
+  assert.equal(pullbackResult.guarded,true);
+  assert.ok(["STRONG_PULLBACK","OPPOSING_REJECTION","UNSTABLE_TICK_FLOW"].includes(pullbackResult.guardCode));
 });
 
 test("adaptive #303 can signal from one currently forming M1 candle without waiting for a candle close",()=>{
@@ -96,7 +110,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   }
   assert.equal(ready,true,`API should start; child output: ${childOutput}`);
   const health=await (await fetch(base+"/health")).json();
-  assert.equal(health.version,"1.0.2-active-candle-live-tick-only-0-25s");
+  assert.equal(health.version,"1.0.3-current-m1-stability-guard-0-25s");
   assert.equal(health.receivedCandleFrames,0);
 
   assert.equal((await fetch(base+"/api/vision/status")).status,401);
