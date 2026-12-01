@@ -96,7 +96,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   }
   assert.equal(ready,true,`API should start; child output: ${childOutput}`);
   const health=await (await fetch(base+"/health")).json();
-  assert.equal(health.version,"1.0.0-early-entry-current-m1-0-25s");
+  assert.equal(health.version,"1.0.1-current-candle-immediate-0-25s");
   assert.equal(health.receivedCandleFrames,0);
 
   assert.equal((await fetch(base+"/api/vision/status")).status,401);
@@ -144,6 +144,9 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(accepted.analysis.scalper.currentCandleIncluded,true);
   assert.equal(accepted.analysis.scalper.target,"CURRENT_M1_CANDLE");
   assert.equal(accepted.analysis.signalVisible,true);
+  assert.equal(accepted.analysis.signalTarget,"CURRENT_M1_CANDLE");
+  assert.equal(accepted.analysis.signalTargetCandleId,Math.floor((captureTime+Math.floor((prices.length-1)/14)*60000+((prices.length-1)%14)*1000)/60000));
+  assert.equal(accepted.analysis.scalper.target,"CURRENT_M1_CANDLE");
   assert.equal(accepted.analysis.signalConditions.source,"APK_V1_PRICE_ONLY");
   assert.equal(accepted.analysis.marketAnalysis.source,"APK_PRICE_DERIVED_OHLC");
   assert.equal(accepted.analysis.visualCandleAnalysis,undefined);
