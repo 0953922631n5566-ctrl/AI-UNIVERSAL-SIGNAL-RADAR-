@@ -21,6 +21,8 @@ permissions:
 jobs:
   api-tests:
     runs-on: ubuntu-latest
+    env:
+      TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY }}
     defaults:
       run:
         working-directory: broker-vision/server
@@ -32,9 +34,7 @@ jobs:
       - run: npm install
       - run: npm test
       - name: Live EUR/USD V2 check via Twelve Data (optional secret)
-        if: ${{ secrets.TWELVE_DATA_API_KEY != '' }}
-        env:
-          TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY }}
+        if: ${{ env.TWELVE_DATA_API_KEY != '' }}
         run: npm run check:twelve-data
 
   android-debug-apk:
