@@ -115,7 +115,7 @@ function processOrderTick(frame) {
   adaptiveEngine.registerSignal({symbol,order:evaluated.order,price:Number(frame.price),nowMs,
     votes:evaluated.votes,precision:frame.pricePrecision??5,settleAtMs:candleCloseMs});
   const entryDeadlineMs=cycle.cycleId*60000+30000;
-  const expiresAtMs=Math.min(nowMs+10000,entryDeadlineMs,candleCloseMs);
+  const expiresAtMs=Math.min(entryDeadlineMs,candleCloseMs);
   heldSignals.set(symbol,{symbol,color:evaluated.color,order:evaluated.order,
     colorLabel:evaluated.label,reason:evaluated.reason,analysis:evaluated,triggeredPrice:Number(frame.price),
     candleOpen:candle.open,triggeredAtMs:nowMs,expiresAtMs,cycleId:cycle.cycleId,
@@ -175,7 +175,7 @@ function makeAnalysis() {
     close:activeCandle?.close??null,tickCount:activeCandle?.samples??0};
   return {
     signal,phase:"LIVE",cyclePhase:cycle.phase,alertPhase,
-    mode:held?"ORDER_SIGNAL":watchScreen?"WATCH_SCREEN":historyReady&&tickWindowReady?"ANALYZING":"WARMING_UP",
+    mode:held?"ORDER_SIGNAL":isWithinM1SignalWindow(cycle.elapsedMs)&&historyReady&&tickWindowReady?"ANALYZING":cycle.elapsedMs<=30000?"ENTRY_GRACE":"ENTRY_WINDOW_CLOSED",
     entryWindowOpen:historyReady&&tickWindowReady&&cycle.elapsedMs<=30000,watchScreen,
     tickWindow:{ready:tickWindowReady,samples:activeEvaluation?.sampleCount??0,required:8,source:"CURRENT_M1_CANDLE"},
     earlyEntry:{analysisStartSecond:0,analysisEndSecond:25,manualEntryDeadlineSecond:30,
