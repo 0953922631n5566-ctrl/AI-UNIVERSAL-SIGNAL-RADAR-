@@ -92,7 +92,10 @@ function processOrderTick(frame) {
   const cycle=getM1CycleWindow(Number(frame.deviceTime));
   const closedCandles=priceCandles.filter(item=>item.closed).slice(-2);
   if(candle.signalSentInThisCandle)return;
-  const evaluated=adaptiveEngine.evaluate({symbol,closedCandles,ticks:candle.ticks,
+  // Rolling window spans M1 boundaries and refreshes on every accepted APK price frame.
+  const rollingTicks=frames.filter(item=>item.symbol===symbol&&finite(item.price)&&Number(item.price)>0)
+    .slice(-40).map(item=>Number(item.price));
+  const evaluated=adaptiveEngine.evaluate({symbol,closedCandles,ticks:rollingTicks,
     price:Number(frame.price),precision:frame.pricePrecision??candle.pricePrecision??5});
   latestEvaluations.set(symbol,{...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,
     remainingSeconds:cycle.secondsToNextCandle});
@@ -197,7 +200,7 @@ function makeAnalysis() {
   };
 }
 
-app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.7.0-phone-clock-order-30s",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
+app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.8.0-phone-clock-order-30s-rolling-40tick",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});
