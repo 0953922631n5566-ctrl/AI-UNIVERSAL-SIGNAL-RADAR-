@@ -12,7 +12,7 @@ export class NextCandleSignalEngine {
     this.lastWatchBucket = null;
   }
 
-  onPriceTick(price, timestampMs = Date.now()) {
+  onPriceTick(price, timestampMs = Date.now(), marketAnalysis = null) {
     const numPrice = Number(price);
     if (!Number.isFinite(numPrice) || numPrice <= 0) return this.getState(timestampMs);
     const nowSec = Math.floor(timestampMs / 1000);
@@ -43,7 +43,7 @@ export class NextCandleSignalEngine {
     let alertEvent = null;
 
     if (isSignalWindow && !this.activeSignal) {
-      const decision = this.evaluateForNextCandle();
+      const decision = this.evaluateForNextCandle(marketAnalysis);
       if (decision === "CALL" || decision === "PUT") {
         this.activeSignal = { direction:decision, issuedAt:timestampMs,
           expiresAt:timestampMs+30000, targetCandleStartSec:candleStartSec+60 };
@@ -61,33 +61,33 @@ export class NextCandleSignalEngine {
     return this.getState(timestampMs, alertEvent);
   }
 
-  evaluateForNextCandle() {
-    const cur = this.currentCandle;
-    if (!cur || this.ticks.length < 2) return null;
-    const recentTicks = this.ticks.slice(-3);
-    const avg3Ticks = recentTicks.reduce((sum,t)=>sum+t.price,0)/recentTicks.length;
-    const prevPrice = this.ticks[this.ticks.length-2].price;
-    const diffFromOpen = cur.close-cur.open;
-    const swingRange = Math.max(cur.high-cur.low,0.00001);
-    const prev1 = this.candles.length>=1?this.candles[this.candles.length-1]:null;
-    const prev2 = this.candles.length>=2?this.candles[this.candles.length-2]:null;
-    const prev1Dir = prev1?Math.sign(prev1.close-prev1.open):0;
-    const prev2Dir = prev2?Math.sign(prev2.close-prev2.open):0;
-    const isTwoPrevSameStrong = prev1Dir!==0&&prev1Dir===prev2Dir;
-
-    const rawCall = cur.close>cur.open&&avg3Ticks>=cur.open;
-    const pullBackTooDeepForCall = cur.close<prevPrice &&
-      (cur.high-cur.close)>0.65*Math.max(cur.high-cur.open,0.00001);
-    const weakFollowAfterRunUp = isTwoPrevSameStrong&&prev1Dir>0&&
-      Math.abs(diffFromOpen)/swingRange<0.25;
-    if(rawCall&&!pullBackTooDeepForCall&&!weakFollowAfterRunUp)return "CALL";
-
-    const rawPut = cur.close<cur.open&&avg3Ticks<=cur.open;
-    const bounceTooDeepForPut = cur.close>prevPrice &&
-      (cur.close-cur.low)>0.65*Math.max(cur.open-cur.low,0.00001);
-    const weakFollowAfterRunDown = isTwoPrevSameStrong&&prev1Dir<0&&
-      Math.abs(diffFromOpen)/swingRange<0.25;
-    if(rawPut&&!bounceTooDeepForPut&&!weakFollowAfterRunDown)return "PUT";
+  evaluateForNextCandle(analysis) {
+    // Indicator-driven decision: no legacy candle-colour-only fallback.
+    // Require enough completed M1 history for EMA20, RSI14, MACD and Bollinger.
+    if (!analysis || analysis.bars < 26 || analysis.status !== "READY") return null;
+    const i = analysis.indicators || {};
+    if (![i.ema5,i.ema20,i.rsi14,i.macd,i.macdSignal,i.bollinger?.middle].every(Number.isFinite)) return null;
+    const price = Number(this.currentCandle?.close);
+    if (!Number.isFinite(price)) return null;
+    const callVotes = [
+      analysis.trend === "UP",
+      i.ema5 > i.ema20 && price > i.ema20,
+      i.macd > i.macdSignal && i.macd > 0,
+      i.rsi14 >= 52 && i.rsi14 <= 72,
+      price > i.bollinger.middle && analysis.momentum === "BULLISH"
+    ];
+    const putVotes = [
+      analysis.trend === "DOWN",
+      i.ema5 < i.ema20 && price < i.ema20,
+      i.macd < i.macdSignal && i.macd < 0,
+      i.rsi14 <= 48 && i.rsi14 >= 28,
+      price < i.bollinger.middle && analysis.momentum === "BEARISH"
+    ];
+    const call = callVotes.filter(Boolean).length;
+    const put = putVotes.filter(Boolean).length;
+    // Demand 4/5 aligned confirmations and at least a 3-vote separation.
+    if (call >= 4 && call - put >= 3) return "CALL";
+    if (put >= 4 && put - call >= 3) return "PUT";
     return null;
   }
 
@@ -107,6 +107,6 @@ export class NextCandleSignalEngine {
       ?Math.ceil((this.activeSignal.expiresAt-nowMs)/1000):0;
     return {phase,phaseLabel,secInCandle,secLeft,
       signal:this.activeSignal?this.activeSignal.direction:null,holdRemainingSec,
-      currentCandle:this.currentCandle,historyCount:this.candles.length,alert:alertEvent};
+      currentCandle:this.currentCandle,historyCount:this.candles.length,alert:alertEvent,source:"APK_V1_INDICATOR_NEXT_CANDLE_ENGINE"};
   }
 }
