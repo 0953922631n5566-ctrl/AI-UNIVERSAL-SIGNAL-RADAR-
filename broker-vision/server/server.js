@@ -92,8 +92,16 @@ function processOrderTick(frame) {
   const cycle=getM1CycleWindow(Number(frame.deviceTime));
   const analysisCandles=[...priceCandles.filter(item=>item.closed).slice(-1),candle];
   const baselineSignalAlreadySent=Boolean(candle.signalSentInThisCandle);
-  const currentCandleTicks=(Array.isArray(candle.ticks)?candle.ticks:[]).slice(-25).map(Number);
+  const currentCandleTicks=(Array.isArray(candle.ticks)?candle.ticks:[]).map(Number);
   const rollingTicks=currentCandleTicks;
+  if(!isWithinM1SignalWindow(cycle.elapsedMs)){
+    latestEvaluations.set(symbol,{order:"WAIT",candidate:"WAIT",status:"ENTRY_WINDOW_CLOSED",
+      reason:"ครบช่วงวิเคราะห์ 25 วินาทีแรกแล้ว · ไม่สร้างสัญญาณใหม่ในแท่งนี้",
+      sampleCount:rollingTicks.length,requiredTicks:8,candleCount:analysisCandles.length,
+      tickAnalysis:{totalTicks:rollingTicks.length,requiredTicks:8,ready:rollingTicks.length>=8},
+      cycleId:cycle.cycleId,elapsedSeconds:cycle.elapsedSeconds,entryPhase:"ENTRY_WINDOW_CLOSED"});
+    return;
+  }
   const evaluated=adaptiveEngine.evaluate({symbol,closedCandles:analysisCandles,ticks:rollingTicks,
     price:Number(frame.price),precision:frame.pricePrecision??candle.pricePrecision??5});
   latestEvaluations.set(symbol,{...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,
@@ -152,7 +160,7 @@ function makeAnalysis() {
   const signalVisible=!!held;
   const reason=held
     ?`สัญญาณ ORDER: ${held.colorLabel} (${held.order}) — ค้างอีก ${held.remainingHoldSec} วินาที · ${held.reason}`
-    :["WAITING_FOR_8_CURRENT_CANDLE_TICKS","WAITING_FOR_CURRENT_M1_CANDLE"].includes(activeEvaluation?.status)?activeEvaluation.reason
+    :["WAITING_FOR_8_CURRENT_CANDLE_TICKS","WAITING_FOR_CURRENT_M1_CANDLE","ENTRY_WINDOW_CLOSED"].includes(activeEvaluation?.status)?activeEvaluation.reason
      :watchScreen?`เฝ้าระวังหน้าจอ — เหลือเวลาท้ายแท่ง ${cycle.secondsToNextCandle} วินาที`
      :activeEvaluation?.guarded?`กำลังกันสัญญาณกลับตัว · ${activeEvaluation.guardReason}`
     :activeEvaluation?.order==="WAIT"?`รอความชัดเจน · ${activeEvaluation.reason}`
@@ -168,7 +176,7 @@ function makeAnalysis() {
   return {
     signal,phase:"LIVE",cyclePhase:cycle.phase,alertPhase,
     mode:held?"ORDER_SIGNAL":watchScreen?"WATCH_SCREEN":historyReady&&tickWindowReady?"ANALYZING":"WARMING_UP",
-    entryWindowOpen:historyReady&&tickWindowReady,watchScreen,
+    entryWindowOpen:historyReady&&tickWindowReady&&cycle.elapsedMs<=30000,watchScreen,
     tickWindow:{ready:tickWindowReady,samples:activeEvaluation?.sampleCount??0,required:8,source:"CURRENT_M1_CANDLE"},
     earlyEntry:{analysisStartSecond:0,analysisEndSecond:25,manualEntryDeadlineSecond:30,
       elapsedSeconds:cycle.elapsedSeconds,signalWindowOpen:isWithinM1SignalWindow(cycle.elapsedMs),
