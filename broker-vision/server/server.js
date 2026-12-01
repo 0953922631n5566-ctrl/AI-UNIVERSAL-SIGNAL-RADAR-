@@ -185,18 +185,18 @@ function makeAnalysis() {
   const candle=priceCandles.at(-1);
   const activeCandle=candle&&candle.epoch===cycle.cycleId*60000?candle:null;
   const marketAnalysis=analyzePriceHistory(priceCandles,price);
-  const prediction={signal:held?.order||"WAIT",status:held?"APK_V1_M1_MULTI_INDICATOR_ORDER_SIGNAL":activeEvaluation?.status||"WAITING_FOR_ADAPTIVE_CONFIRMATION",
-    reason,source:"APK_V1_CURRENT_M1_STABLE_TICKS_0_25S",target:"CURRENT_M1_CANDLE",
+  const prediction={signal:held?.order||"WAIT",status:held?"V2_DECISION_READY":activeEvaluation?.status||"V2_COLLECTING_FIRST_25_SECONDS",
+    reason,source:"BROKER_VISION_V2_CANDLE_INTELLIGENCE",target:"CURRENT_M1_CANDLE",
     ...(held?.analysis||activeEvaluation||{}),
     open:activeCandle?.open??null,high:activeCandle?.high??null,low:activeCandle?.low??null,
     close:activeCandle?.close??null,tickCount:activeCandle?.samples??0};
   return {
     signal,phase:"LIVE",cyclePhase:cycle.phase,alertPhase,
-    mode:held?"ORDER_SIGNAL":isWithinM1SignalWindow(cycle.elapsedMs)&&historyReady&&tickWindowReady?"ANALYZING":cycle.elapsedMs<=30000?"ENTRY_GRACE":"ENTRY_WINDOW_CLOSED",
-    entryWindowOpen:historyReady&&tickWindowReady&&cycle.elapsedMs<=30000,watchScreen,
+    mode:held?"ORDER_SIGNAL":cycle.elapsedMs<25000?"V2_COLLECTING":"V2_DECIDED",
+    entryWindowOpen:!!held&&cycle.elapsedMs<=30000,watchScreen,
     tickWindow:{ready:tickWindowReady,samples:activeEvaluation?.sampleCount??0,required:8,source:"CURRENT_M1_CANDLE"},
-    earlyEntry:{analysisStartSecond:0,analysisEndSecond:25,manualEntryDeadlineSecond:30,phaseLabel:held?"ORDER_READY":cycle.elapsedMs>25000?"WAIT_NEXT_CANDLE": "ANALYZING_FIRST_25S",
-      elapsedSeconds:cycle.elapsedSeconds,signalWindowOpen:isWithinM1SignalWindow(cycle.elapsedMs),
+    earlyEntry:{analysisStartSecond:0,analysisEndSecond:25,decisionSecond:25,manualEntryDeadlineSecond:30,phaseLabel:held?"ORDER_READY":cycle.elapsedMs<25000?"COLLECTING_00_24":activeEvaluation?.decisionMade?"WAIT_NEXT_CANDLE":"WAITING_FOR_DECISION",
+      elapsedSeconds:cycle.elapsedSeconds,signalWindowOpen:!!held&&cycle.elapsedMs<=30000,
       manualEntryWindowOpen:cycle.elapsedMs<=30000},
     screenNotice:reason,remainingSecInCandle:cycle.secondsToNextCandle,
     secondsToNextCandle:cycle.secondsToNextCandle,elapsedSeconds:cycle.elapsedSeconds,
