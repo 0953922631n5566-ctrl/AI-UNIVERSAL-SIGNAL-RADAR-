@@ -78,7 +78,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
 <div id="telegramGate"><div class="gate-card"><div class="gate-title">เปิดผ่าน Telegram เท่านั้น</div><div class="gate-copy">หน้านี้ปิดการใช้งานผ่าน Browser แล้ว กรุณาเปิด Universal Broker Vision จาก Telegram Mini App เดิมของคุณ</div></div></div>
 <main>
   <header class="top">
-    <div><div class="brand">◈ UNIVERSAL BROKER VISION</div><div class="subtitle">LIVE PRICE · APK V1 ONLY · M1</div></div>
+    <div><div class="brand">◈ UNIVERSAL BROKER VISION</div><div class="subtitle">NEXT M1 SIGNAL · APK V1 PRICE ONLY</div></div>
     <div id="connection" class="connection"><i class="led"></i><span id="connectionText">รอราคา</span></div>
   </header>
 
@@ -166,7 +166,9 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
  function setConnection(live){$("connection").classList.toggle("live",live);$("connectionText").textContent=live?"APK LIVE":"รอราคา APK";}
  function setLight(card,mode){card.className="light-card"+(mode?" "+mode:"");}
  function render(d){
-  const a=d.analysis||{},live=d.ok!==false&&d.priceFeed?.status==="LIVE"&&Number.isFinite(Number(d.price))&&Number(d.price)>0&&Number.isFinite(Date.parse(d.captureTime||""));
+  lastPayload=d;
+  const frameAge=Date.now()-Date.parse(d.lastFrameAt||"");
+  const a=d.analysis||{},live=d.ok!==false&&d.priceFeed?.status==="LIVE"&&Number.isFinite(Number(d.price))&&Number(d.price)>0&&Number.isFinite(frameAge)&&frameAge>=0&&frameAge<=10000;
   const m=a.marketAnalysis||{};
   $("analysisState").textContent=m.status==="READY"?"วิเคราะห์แล้ว · "+(m.bars||0)+" แท่ง":m.status==="WARMUP"?"กำลังสะสมราคา":"รอข้อมูล";
   $("trend").textContent=({UP:"ขาขึ้น",DOWN:"ขาลง",SIDEWAYS:"Sideway",WARMUP:"กำลังสร้างข้อมูล"})[m.trend]||"—";
@@ -194,7 +196,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   $("clock").textContent=secs===null?"—:—":fmtTime(secs);
   const watch=a.alertPhase==="WATCH"&&live,analyze=a.alertPhase==="ANALYZE"&&live;
   $("clock").className="clock"+(watch?" watch":analyze?" analyze":"");
-  $("clockCaption").textContent=watch?"WATCH · เตรียมพร้อม ยังไม่วิเคราะห์":analyze?"กำลังประมวลผลราคาเพื่อแท่งถัดไป":"ระบบติดตามราคาแบบต่อเนื่อง";
+  $("clockCaption").textContent=watch?"WATCH · เฝ้าระวัง":analyze?"กำลังประมวลผลราคาเพื่อแท่งถัดไป":"ระบบติดตามราคาแบบต่อเนื่อง";
   setLight($("watchCard"),watch?"watch-on":"");
   $("watchDesc").textContent=watch?"ไฟเหลือง + เสียงเตือน · เฝ้าระวังเท่านั้น":"เฝ้าระวัง 10–6 วินาทีสุดท้าย · ยังไม่ใช่สัญญาณเข้า";
   const signal=a.signal||"WAIT",expiry=a.signalExpiresAt?Date.parse(a.signalExpiresAt):NaN,visible=!!a.signalVisible&&["CALL","PUT"].includes(signal)&&live&&Number.isFinite(expiry)&&expiry>Date.now();
@@ -209,7 +211,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   $("progressBar").style.width=visible?(Math.min(100,remaining/30*100)+"%"):"0%";
   latestExpiry=visible?expiry:null;
   $("signalExpires").textContent=latestExpiry||"";
-  if(watch&&a.cycleId!==lastWatchCycle){playWatch();vibrate([100,70,100],"warning");lastWatchCycle=a.cycleId;}
+  if(watch&&a.cycleId!==lastWatchCycle){playWatch();lastWatchCycle=a.cycleId;}
   const orderKey=visible?(String(a.signalTriggeredAt||a.signalCycleId||a.cycleId)+":"+signal):null;
   if(orderKey&&orderKey!==lastOrderKey){playOrder(signal);vibrate([180,80,180,80,320],signal==="CALL"?"success":"warning");lastOrderKey=orderKey;}
   if(!visible&&lastState==="ORDER")lastOrderKey=null;
@@ -217,7 +219,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   const status=a.reason||"รอข้อมูลราคา APK V1";
   $("reason").innerHTML="<strong>สถานะ:</strong> "+String(status).replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
  }
- let stream=null,pollTimer=null,pollBusy=false,lastStreamAt=0;
+ let stream=null,pollTimer=null,pollBusy=false,lastStreamAt=0,lastPayload=null;
  function stopFallback(){if(pollTimer){clearTimeout(pollTimer);pollTimer=null;}}
  async function fallbackPoll(){
   if(pollBusy)return;
@@ -249,6 +251,8 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   };
  }
  connectLiveStream();
+ // Keep the 30-second signal lamp/countdown accurate between APK price ticks.
+ setInterval(()=>{if(lastPayload)render(lastPayload);},250);
 
 })();
 </script>

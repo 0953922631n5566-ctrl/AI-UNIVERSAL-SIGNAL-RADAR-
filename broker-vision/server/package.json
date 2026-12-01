@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test",
-    "postinstall": "npm test && node --check server.js && node --check next-candle-predictor.js && node --check adaptive-m1-engine.js && node --check visual-candle-engine.js && node --check price-analytics-engine.js"
+    "postinstall": "npm test && node --check server.js && node --check next-candle-predictor.js && node --check adaptive-m1-engine.js && node --check visual-candle-engine.js && node --check price-analytics-engine.js && node --check next-m1-candle-signal-engine.js"
   },
   "dependencies": {
     "express": "^4.21.2"

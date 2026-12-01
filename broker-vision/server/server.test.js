@@ -74,7 +74,7 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   }
   assert.equal(ready,true,`API should start; child output: ${childOutput}`);
   const health=await (await fetch(base+"/health")).json();
-  assert.equal(health.version,"0.6.0-price-only-multi-analysis");
+  assert.equal(health.version,"0.7.0-next-m1-candle-signal-engine");
   assert.equal(health.receivedCandleFrames,0);
 
   assert.equal((await fetch(base+"/api/vision/status")).status,401);
@@ -110,9 +110,9 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(accepted.imageReceived,false);
   assert.equal(accepted.analysis.price,prices.at(-1));
   assert.equal(accepted.analysis.priceFeed.source,"APK_V1_PRICE_ONLY");
-  assert.equal(accepted.analysis.nextCandlePrediction.source,"APK_V1_PRICE_DERIVED_M1");
+  assert.equal(accepted.analysis.nextCandlePrediction.source,"APK_V1_NEXT_M1_CANDLE_SIGNAL_ENGINE");
   assert.equal(accepted.analysis.scalper.signal,"WAIT");
-  assert.ok(["WAITING_FOR_TWO_CLOSED_M1_CANDLES","ADAPTIVE_CONFIRMATION_WAIT"].includes(accepted.analysis.scalper.status),`unexpected WAIT status for current M1 phase: ${accepted.analysis.scalper.status}`);
+  assert.ok(["IDLE","WATCH_WINDOW","SIGNAL_WINDOW"].includes(accepted.analysis.scalper.status),`unexpected next-candle engine phase: ${accepted.analysis.scalper.status}`);
   assert.equal(accepted.analysis.signalVisible,false);
   assert.equal(accepted.analysis.signalConditions.source,"APK_V1_PRICE_ONLY");
   assert.equal(accepted.analysis.marketAnalysis.source,"APK_PRICE_DERIVED_OHLC");
