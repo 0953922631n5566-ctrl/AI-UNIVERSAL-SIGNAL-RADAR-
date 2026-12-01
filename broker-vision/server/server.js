@@ -1,6 +1,6 @@
 import express from "express";
 import { getM1CycleWindow, getM1AlertPhase } from "./next-candle-predictor.js";
-import { AdaptiveM1Engine } from "./adaptive-m1-engine.js";
+import { NextCandleSignalEngine } from "./next-candle-signal-engine.js";
 import { analyzePriceHistory } from "./price-analytics-engine.js";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import path from "node:path";
@@ -80,33 +80,36 @@ function updatePriceCandle(frame) {
 
 const heldSignals = new Map();
 const latestEvaluations = new Map();
-const adaptiveEngine = new AdaptiveM1Engine();
+const nextCandleSignalEngine = new NextCandleSignalEngine();
 
 function processOrderTick(frame) {
   const candle=priceCandles.at(-1);
   if(!candle||!finite(frame.price)||!finite(frame.deviceTime))return;
   const symbol=frame.symbol||"UNKNOWN";
-  // All M1 timing and learning settlement use the phone's captured wall-clock timestamp.
   const nowMs=Number(frame.deviceTime);
-  adaptiveEngine.observeTick(symbol,Number(frame.price),nowMs,frame.pricePrecision??5);
-  const cycle=getM1CycleWindow(Number(frame.deviceTime));
-  const closedCandles=priceCandles.filter(item=>item.closed).slice(-2);
-  if(candle.signalSentInThisCandle)return;
-  const evaluated=adaptiveEngine.evaluate({symbol,closedCandles,ticks:candle.ticks,
-    price:Number(frame.price),precision:frame.pricePrecision??candle.pricePrecision??5});
+  // Keep the existing handset-clock and APK price-only ingestion path unchanged.
+  const cycle=getM1CycleWindow(nowMs);
+  const engineState=nextCandleSignalEngine.onPriceTick(Number(frame.price),nowMs);
+  const evaluated={
+    order:engineState.signal||"WAIT",
+    candidate:engineState.signal||"WAIT",
+    status:engineState.phase,
+    reason:engineState.phaseLabel,
+    sampleCount:nextCandleSignalEngine.ticks.length,
+    historicalCandles:engineState.historyCount,
+    source:"APK_V1_NEXT_CANDLE_SIGNAL_ENGINE"
+  };
   latestEvaluations.set(symbol,{...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,
-    remainingSeconds:cycle.secondsToNextCandle});
-  // Trigger as soon as the adaptive criteria pass; the signal targets the NEXT M1 candle.
-  // Keep the red/green ORDER lamp on for exactly 10 seconds after the signal is triggered.
-  if(!["CALL","PUT"].includes(evaluated.order))return;
-  candle.signalSentInThisCandle=true;
-  adaptiveEngine.registerSignal({symbol,order:evaluated.order,price:Number(frame.price),nowMs,
-    votes:evaluated.votes,precision:frame.pricePrecision??5});
-  const expiresAtMs=nowMs+10000;
-  heldSignals.set(symbol,{symbol,color:evaluated.color,order:evaluated.order,
-    colorLabel:evaluated.label,reason:evaluated.reason,analysis:evaluated,triggeredPrice:Number(frame.price),
-    candleOpen:candle.open,triggeredAtMs:nowMs,expiresAtMs,cycleId:cycle.cycleId,
-    targetCandleId:cycle.cycleId+1});
+    remainingSeconds:cycle.secondsToNextCandle,phase:engineState.phase});
+  if(engineState.alert?.type==="SIGNAL"&&["CALL","PUT"].includes(engineState.alert.direction)&&!candle.signalSentInThisCandle){
+    candle.signalSentInThisCandle=true;
+    const expiresAtMs=nowMs+30000;
+    heldSignals.set(symbol,{symbol,color:engineState.alert.direction==="CALL"?"GREEN":"RED",
+      order:engineState.alert.direction,colorLabel:engineState.alert.direction==="CALL"?"เขียว":"แดง",
+      reason:"Next Candle Signal Engine · วิเคราะห์แท่งปัจจุบันและ Tick ล่าสุด",
+      analysis:evaluated,triggeredPrice:Number(frame.price),candleOpen:candle.open,
+      triggeredAtMs:nowMs,expiresAtMs,cycleId:cycle.cycleId,targetCandleId:cycle.cycleId+1});
+  }
 }
 function getHeldSignal(symbol,nowMs) {
   const current=heldSignals.get(symbol);
@@ -172,7 +175,6 @@ function makeAnalysis() {
     scoreCall:activeEvaluation?.scoreCall??null,scorePut:activeEvaluation?.scorePut??null,
     availableIndicators:activeEvaluation?.availableIndicators??null,requiredScore:activeEvaluation?.requiredScore??null,
     soundAlert:false,signalVisible,
-    learning:adaptiveEngine.snapshot(last.symbol||"UNKNOWN"),
     marketAnalysis,
     signalExpiresAt:held?new Date(held.expiresAtMs).toISOString():null,
     signalTriggeredAt:held?new Date(held.triggeredAtMs).toISOString():null,
