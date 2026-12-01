@@ -39,7 +39,7 @@ test("adaptive #303 scoring uses current M1 candle ticks collected in the first 
   const engine=new AdaptiveM1Engine();
   const bars=[
     {open:1.10055,high:1.10058,low:1.09995,close:1.10000}, // prior candle bearish: it must not veto a live CALL
-    {open:1.10048,high:1.10105,low:1.10042,close:1.10100}
+    {open:1.10000,high:1.10021,low:1.10000,close:1.10021}
   ];
   const short=Array.from({length:7},(_,i)=>Number((1.10000+i*0.00003).toFixed(5)));
   const warmup=engine.evaluate({symbol:"EUR/USD",closedCandles:bars,ticks:short,price:short.at(-1),precision:5});
@@ -51,7 +51,7 @@ test("adaptive #303 scoring uses current M1 candle ticks collected in the first 
   assert.equal(result.requiredTicks,8);
   assert.equal(result.sampleCount,8);
   assert.equal(result.tickInput,"CURRENT_M1_CANDLE_TICKS_0_25S");
-  assert.equal(result.source,"APK_V1_EARLY_ENTRY_CURRENT_M1_0_25S");
+  assert.equal(result.source,"APK_V1_CURRENT_CANDLE_LIVE_TICKS_0_25S");
   engine.registerSignal({symbol:"EUR/USD",order:result.order,price:ticks.at(-1),nowMs:1000,votes:result.votes,precision:5});
   engine.observeTick("EUR/USD",Number((ticks.at(-1)+0.00010).toFixed(5)),32001,5);
   const learned=engine.snapshot("EUR/USD");
