@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#07111d">
-<title>Universal Broker Vision · Live Price + Candle Analysis</title>
+<title>Broker Vision V2 · Candle Intelligence</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
 
@@ -102,7 +102,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   </section>
   <div style="display:none" id="clockCaption">PHONE CLOCK</div>
 
-  <section class="panel analytics"><div class="analytics-head"><span>PRICE-ONLY MARKET ANALYSIS</span><span id="analysisState">รอข้อมูลราคา</span></div><div class="analytics-grid"><div class="metric"><small>แนวโน้ม</small><b id="trend">—</b></div><div class="metric"><small>แรงซื้อ / แรงขาย*</small><b id="pressure">—</b></div><div class="metric"><small>RSI 14</small><b id="rsi">—</b></div><div class="metric"><small>EMA 5 / 20</small><b id="emas">—</b></div><div class="metric"><small>ความผันผวน</small><b id="volatility">—</b></div><div class="metric"><small>วิเคราะห์รวม</small><b id="marketSignal">WAIT</b></div></div><div class="analytics-note" id="marketNote">สร้างแท่ง M1 จากราคา APK และวิเคราะห์หลายมิติ · *แรงซื้อขายเป็นค่าประมาณจาก tick ไม่ใช่ volume จริง</div></section>
+  <section class="panel analytics"><div class="analytics-head"><span>V2 CANDLE INTELLIGENCE</span><span id="analysisState">รอข้อมูลราคา</span></div><div class="analytics-grid"><div class="metric"><small>แนวโน้ม</small><b id="trend">—</b></div><div class="metric"><small>แรงซื้อ / แรงขาย*</small><b id="pressure">—</b></div><div class="metric"><small>RSI 14</small><b id="rsi">—</b></div><div class="metric"><small>EMA 5 / 20</small><b id="emas">—</b></div><div class="metric"><small>ความผันผวน</small><b id="volatility">—</b></div><div class="metric"><small>วิเคราะห์รวม</small><b id="marketSignal">WAIT</b></div></div><div class="analytics-note" id="marketNote">V2 อ่าน OHLC, ไส้เทียน, ตำแหน่งราคาปิด และแรง Tick จากข้อมูล APK · ไม่ใช่ volume จริง</div></section>
 
   <div id="orderPanel" style="display:none"></div><div id="signalExpires" style="display:none"></div><div id="progressBar" style="display:none"></div>
 
@@ -114,7 +114,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
     <div id="updated" class="feed">ยังไม่มีข้อมูล<br>จาก APK</div>
   </section>
 
-  <section id="reason" class="panel reason"><strong>สถานะระบบ:</strong> APK V1 → ราคา tick → นับแท่งด้วยเวลามือถือ → ORDER ทันทีเมื่อผ่านเกณฑ์ → ไฟ ORDER ค้าง 10 วินาทีแล้วดับ</section>
+  <section id="reason" class="panel reason"><strong>สถานะระบบ:</strong> APK V1 → เก็บ Tick วินาที 00–24 → ตัดสินใจครั้งเดียวที่วินาที 25 → เข้าออเดอร์ด้วยมือได้ถึงวินาที 30</section>
 </main>
 <script>
 (()=>{
@@ -188,16 +188,16 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   // The Telegram WebView runs on the same handset: use its wall clock for the visible M1 timer.
   const secs=live?phoneSecondsToNext:null;
   $("clock").textContent=secs===null?"—:—":fmtTime(secs);
-  const elapsed=Number(a.earlyEntry?.elapsedSeconds),watch=Number.isFinite(elapsed)&&elapsed>25&&elapsed<=30,analyze=Number.isFinite(elapsed)&&elapsed>=0&&elapsed<=25,skipped=Number.isFinite(elapsed)&&elapsed>25&&!a.signalVisible;
+  const elapsed=Number(a.earlyEntry?.elapsedSeconds),watch=Number.isFinite(elapsed)&&elapsed>=25&&elapsed<=30,analyze=Number.isFinite(elapsed)&&elapsed>=0&&elapsed<25,skipped=Number.isFinite(elapsed)&&elapsed>=25&&!a.signalVisible;
   $("clock").className="clock"+(watch?" watch":analyze?" analyze":"");
-  $("clockCaption").textContent=watch?"แท่งปัจจุบัน · ช่วงเข้าออเดอร์ 25–30":analyze?"แท่งปัจจุบัน · วิเคราะห์ 00–25 วิ": "รอแท่งถัดไป (00s)";
+  $("clockCaption").textContent=watch?"ตัดสินใจแล้ว · เข้าออเดอร์ได้ถึงวินาที 30":analyze?"เก็บข้อมูลและวิเคราะห์ · ตัดสินใจที่วินาที 25": "รอแท่งถัดไป (00s)";
   setLight($("watchCard"),watch?"watch-on":"");
-  $("watchDesc").textContent=watch?"สัญญาณที่ออกแล้วเข้าได้ถึงวินาทีที่ 30":skipped?"ข้ามแท่งนี้แล้ว · เริ่มวิเคราะห์ใหม่ที่วินาที 00 ของแท่งถัดไป":"กำลังวิเคราะห์ต้นแท่ง (00-25s) / เฝ้าระวัง";
+  $("watchDesc").textContent=watch?(a.signalVisible?"ตัดสินใจแล้ว · เข้าออเดอร์ได้ถึงวินาทีที่ 30":"ผลวิเคราะห์ WAIT · ข้ามแท่งนี้"):skipped?"ผลวิเคราะห์ WAIT · รอแท่งถัดไป":"กำลังเก็บข้อมูลและวิเคราะห์แท่ง M1 (00–24s)";
   const signal=a.signal||"WAIT",expiry=a.signalExpiresAt?Date.parse(a.signalExpiresAt):NaN,visible=!!a.signalVisible&&["CALL","PUT"].includes(signal)&&live&&Number.isFinite(expiry)&&expiry>Date.now();
   const remaining=visible&&Number.isFinite(expiry)?Math.max(0,Math.ceil((expiry-Date.now())/1000)):0;
   const mode=visible?(signal==="CALL"?"order-call":"order-put"):"";
   setLight($("orderCard"),mode);
-  $("orderDesc").textContent=visible?(signal==="CALL"?"CALL · เข้า Order ในแท่งปัจจุบันทันที":"PUT · เข้า Order ในแท่งปัจจุบันทันที"):(a.guarded?"กำลังกัน Chop / Pullback / Rejection · รอทิศทางนิ่ง":skipped?"รอแท่งถัดไป (00s)":"กำลังวิเคราะห์ต้นแท่ง (00-25s) / เฝ้าระวัง");
+  $("orderDesc").textContent=visible?(signal==="CALL"?"CALL · ตัดสินใจที่วินาที 25 · เข้าได้ถึงวินาที 30":"PUT · ตัดสินใจที่วินาที 25 · เข้าได้ถึงวินาที 30"):(skipped?"ผลวิเคราะห์ WAIT · รอแท่งถัดไป":"กำลังประเมินแท่งเทียน · ยังไม่ออกสัญญาณก่อนวินาที 25");
   $("signal").textContent=visible?signal:"WAIT";
   $("signal").className="order-signal"+(visible?(signal==="CALL"?" call":" put"):"");
   $("orderPanel").className="panel order-panel"+(visible&&signal==="PUT"?" put":"");
