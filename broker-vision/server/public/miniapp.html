@@ -188,16 +188,16 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   // The Telegram WebView runs on the same handset: use its wall clock for the visible M1 timer.
   const secs=live?phoneSecondsToNext:null;
   $("clock").textContent=secs===null?"—:—":fmtTime(secs);
-  const elapsed=Number(a.earlyEntry?.elapsedSeconds),watch=Number.isFinite(elapsed)&&elapsed>25&&elapsed<=30,analyze=Number.isFinite(elapsed)&&elapsed>=0&&elapsed<=25;
+  const elapsed=Number(a.earlyEntry?.elapsedSeconds),watch=Number.isFinite(elapsed)&&elapsed>25&&elapsed<=30,analyze=Number.isFinite(elapsed)&&elapsed>=0&&elapsed<=25,skipped=Number.isFinite(elapsed)&&elapsed>25&&!a.signalVisible;
   $("clock").className="clock"+(watch?" watch":analyze?" analyze":"");
-  $("clockCaption").textContent=watch?"แท่งปัจจุบัน · ช่วงเข้าออเดอร์ 25–30":analyze?"แท่งปัจจุบัน · วิเคราะห์ 0–25 วิ":"หมดเวลาส่งสัญญาณแท่งนี้";
+  $("clockCaption").textContent=watch?"แท่งปัจจุบัน · ช่วงเข้าออเดอร์ 25–30":analyze?"แท่งปัจจุบัน · วิเคราะห์ 00–25 วิ": "รอแท่งถัดไป (00s)";
   setLight($("watchCard"),watch?"watch-on":"");
-  $("watchDesc").textContent=watch?"เข้าออเดอร์ได้ถึงวินาทีที่ 30":"ระบบวิเคราะห์ตั้งแต่ต้นแท่ง และหยุดสร้างสัญญาณใหม่เมื่อครบ 25 วินาที";
+  $("watchDesc").textContent=watch?"สัญญาณที่ออกแล้วเข้าได้ถึงวินาทีที่ 30":skipped?"ข้ามแท่งนี้แล้ว · เริ่มวิเคราะห์ใหม่ที่วินาที 00 ของแท่งถัดไป":"กำลังวิเคราะห์ต้นแท่ง (00-25s) / เฝ้าระวัง";
   const signal=a.signal||"WAIT",expiry=a.signalExpiresAt?Date.parse(a.signalExpiresAt):NaN,visible=!!a.signalVisible&&["CALL","PUT"].includes(signal)&&live&&Number.isFinite(expiry)&&expiry>Date.now();
   const remaining=visible&&Number.isFinite(expiry)?Math.max(0,Math.ceil((expiry-Date.now())/1000)):0;
   const mode=visible?(signal==="CALL"?"order-call":"order-put"):"";
   setLight($("orderCard"),mode);
-  $("orderDesc").textContent=visible?(signal==="CALL"?"CALL · เข้าแท่งที่กำลังวิ่งทันที":"PUT · เข้าแท่งที่กำลังวิ่งทันที"):(a.guarded?"กำลังกันกลับตัว · รอความชัดเจน":"กำลังวิเคราะห์ราคาแท่งนี้ทุก Tick · ผ่านเกณฑ์แล้วออกทันที");
+  $("orderDesc").textContent=visible?(signal==="CALL"?"CALL · เข้า Order ในแท่งปัจจุบันทันที":"PUT · เข้า Order ในแท่งปัจจุบันทันที"):(a.guarded?"กำลังกัน Chop / Pullback / Rejection · รอทิศทางนิ่ง":skipped?"รอแท่งถัดไป (00s)":"กำลังวิเคราะห์ต้นแท่ง (00-25s) / เฝ้าระวัง");
   $("signal").textContent=visible?signal:"WAIT";
   $("signal").className="order-signal"+(visible?(signal==="CALL"?" call":" put"):"");
   $("orderPanel").className="panel order-panel"+(visible&&signal==="PUT"?" put":"");
