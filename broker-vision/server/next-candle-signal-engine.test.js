@@ -22,7 +22,7 @@ test("Next Candle engine emits CALL in the 1..5 second window and holds it for 3
   assert.equal(state.alert.type,"SIGNAL");
   assert.equal(state.alert.vibrate,true);
   assert.equal(engine.getState(base+84_999).signal,"CALL");
-  assert.equal(engine.getState(base+85_000).signal,null);
+  assert.equal(engine.onPriceTick(1.1001,base+85_000).signal,null);
 });
 
 test("Next Candle engine rejects invalid prices without mutating the candle",()=>{
