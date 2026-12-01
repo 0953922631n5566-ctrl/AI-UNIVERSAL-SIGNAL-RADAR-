@@ -96,6 +96,30 @@ button.active{border-color:#238d58;color:#61ed9d;background:#0d2418}
    const bh=Math.max(2,Math.abs(cl-o));
    ctx.fillStyle=color;ctx.fillRect(x-cw/2,Math.min(o,cl),cw,bh);
   });
+  // Entry marker: green up-arrow for CALL below the latest candle;
+  // red down-arrow for PUT above it. Shown only while the 10-candle ORDER is active.
+  const entry=lastPayload?.analysis?.tenCandleEngine;
+  if(entry?.signalVisible && (entry.signal==="CALL" || entry.signal==="PUT")){
+   const c=shown[shown.length-1],x=left+slot*(shown.length-1)+slot/2;
+   const isCall=entry.signal==="CALL",tipY=isCall?y(Number(c.low))+9:y(Number(c.high))-9;
+   const dir=isCall?-1:1,stem=15,head=7;
+   const color=isCall?"#00ed73":"#ff5148";
+   ctx.save();ctx.shadowColor=color;ctx.shadowBlur=10;ctx.fillStyle=color;ctx.strokeStyle=color;ctx.lineWidth=2;
+   ctx.beginPath();
+   if(isCall){
+    ctx.moveTo(x,tipY-9);ctx.lineTo(x-head,tipY+1);ctx.lineTo(x-3,tipY+1);
+    ctx.lineTo(x-3,tipY+stem);ctx.lineTo(x+3,tipY+stem);ctx.lineTo(x+3,tipY+1);
+    ctx.lineTo(x+head,tipY+1);ctx.closePath();
+   }else{
+    ctx.moveTo(x,tipY+9);ctx.lineTo(x-head,tipY-1);ctx.lineTo(x-3,tipY-1);
+    ctx.lineTo(x-3,tipY-stem);ctx.lineTo(x+3,tipY-stem);ctx.lineTo(x+3,tipY-1);
+    ctx.lineTo(x+head,tipY-1);ctx.closePath();
+   }
+   ctx.fill();
+   ctx.shadowBlur=0;ctx.font="bold 9px system-ui";ctx.textAlign="center";
+   ctx.fillText(isCall?"CALL":"PUT",x,isCall?tipY+stem+11:tipY-stem-4);
+   ctx.restore();
+  }
   if(Number.isFinite(livePrice)){
    const py=y(livePrice);ctx.setLineDash([3,3]);ctx.strokeStyle="#d9e2e8a0";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(w-right+3,py);ctx.stroke();ctx.setLineDash([]);
    ctx.fillStyle="#cbd5dc";ctx.font="9px system-ui";ctx.textAlign="left";ctx.fillText(fmt(livePrice),w-right+5,Math.max(10,Math.min(h-5,py-3)));
