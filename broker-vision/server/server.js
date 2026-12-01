@@ -1,6 +1,5 @@
 import express from "express";
 import { getM1CycleWindow, getM1AlertPhase } from "./next-candle-predictor.js";
-import { AdaptiveM1Engine } from "./adaptive-m1-engine.js";
 import { NextCandleSignalEngine } from "./next-candle-signal-engine.js";
 import { analyzePriceHistory } from "./price-analytics-engine.js";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
@@ -81,7 +80,6 @@ function updatePriceCandle(frame) {
 
 const heldSignals = new Map();
 const latestEvaluations = new Map();
-const adaptiveEngine = new AdaptiveM1Engine();
 const nextCandleSignalEngine = new NextCandleSignalEngine();
 
 function processOrderTick(frame) {
@@ -90,7 +88,6 @@ function processOrderTick(frame) {
   const symbol=frame.symbol||"UNKNOWN";
   const nowMs=Number(frame.deviceTime);
   // Keep the existing handset-clock and APK price-only ingestion path unchanged.
-  adaptiveEngine.observeTick(symbol,Number(frame.price),nowMs,frame.pricePrecision??5);
   const cycle=getM1CycleWindow(nowMs);
   const engineState=nextCandleSignalEngine.onPriceTick(Number(frame.price),nowMs);
   const evaluated={
@@ -178,7 +175,6 @@ function makeAnalysis() {
     scoreCall:activeEvaluation?.scoreCall??null,scorePut:activeEvaluation?.scorePut??null,
     availableIndicators:activeEvaluation?.availableIndicators??null,requiredScore:activeEvaluation?.requiredScore??null,
     soundAlert:false,signalVisible,
-    learning:adaptiveEngine.snapshot(last.symbol||"UNKNOWN"),
     marketAnalysis,
     signalExpiresAt:held?new Date(held.expiresAtMs).toISOString():null,
     signalTriggeredAt:held?new Date(held.triggeredAtMs).toISOString():null,
