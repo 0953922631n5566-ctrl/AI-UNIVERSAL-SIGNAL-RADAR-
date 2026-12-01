@@ -99,7 +99,7 @@ export class AdaptiveM1Engine {
       learning:{samples:s.samples,wins:s.wins,losses:s.losses,neutral:s.neutral,accuracy},
       indicators:{bodyTrend:Number(bodyTrend.toFixed(3)),closePressure:Number(closePressure.toFixed(3)),
         momentum:Number(momentumMove.toFixed(digits)),priorHigh,priorLow},
-      source:"APK_V1_INTRABAR_40_TICKS_CURRENT_M1",tickInput:"CURRENT_M1_CANDLE_TICKS_0_25S",target:"CURRENT_M1_CANDLE"};
+      source:"APK_V1_EARLY_ENTRY_CURRENT_M1_0_25S",tickInput:"CURRENT_M1_CANDLE_TICKS_0_25S",target:"CURRENT_M1_CANDLE"};
   }
   snapshot(symbol){const s=this.state(symbol);return {samples:s.samples,wins:s.wins,losses:s.losses,
     neutral:s.neutral,accuracy:s.samples?Number((s.wins/s.samples*100).toFixed(1)):null,
