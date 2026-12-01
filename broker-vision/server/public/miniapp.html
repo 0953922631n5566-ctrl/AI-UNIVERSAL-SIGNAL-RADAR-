@@ -179,7 +179,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
    $("priceState").textContent="รับราคาจริงแล้ว";
    $("priceState").style.color="#72edb5";
    const ocrMs=Number(d.ocrLatencyMs),uiAgeMs=Date.now()-Date.parse(d.lastFrameAt||"");$("latency").textContent="OCR "+(Number.isFinite(ocrMs)?Math.round(ocrMs)+"ms":"—")+" · API age "+(Number.isFinite(uiAgeMs)&&uiAgeMs>=0?Math.round(uiAgeMs)+"ms":"—");
-   const tickInfo=a.scalper?.tickAnalysis||a.nextCandlePrediction?.tickAnalysis||{};$("tickCount").textContent="TICK · "+(Number(tickInfo.totalTicks)||Number(a.scalper?.sampleCount)||0)+" / 8";
+   const tickInfo=a.currentCandleSignal?.tickAnalysis||a.scalper?.tickAnalysis||{};$("tickCount").textContent="TICK · "+(Number(tickInfo.totalTicks)||Number(a.scalper?.sampleCount)||0)+" / 8";
    const learn=d.learning||a.learning||{};const learnText=learn.accuracy!==null&&learn.accuracy!==undefined&&Number.isFinite(Number(learn.accuracy))?`เรียนรู้ ${learn.samples||0} ครั้ง · แม่น ${learn.accuracy}%`:`กำลังเริ่มเรียนรู้`;$("updated").textContent="รับล่าสุด "+new Date(d.lastFrameAt||d.captureTime).toLocaleTimeString("th-TH")+"\\n"+learnText;
   }else{
    $("price").textContent="—";$("priceState").textContent="ไม่มีราคาสด";$("priceState").style.color="#ff8a99";
@@ -197,7 +197,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   const remaining=visible&&Number.isFinite(expiry)?Math.max(0,Math.ceil((expiry-Date.now())/1000)):0;
   const mode=visible?(signal==="CALL"?"order-call":"order-put"):"";
   setLight($("orderCard"),mode);
-  $("orderDesc").textContent=visible?(signal==="CALL"?"CALL · เข้าแท่งปัจจุบันทันที":"PUT · เข้าแท่งปัจจุบันทันที"):(a.guarded?"กำลังกันกลับตัว · รอความชัดเจน":"วิเคราะห์แท่งปัจจุบันทุก Tick · ผ่านเกณฑ์เมื่อใดออกเมื่อนั้น");
+  $("orderDesc").textContent=visible?(signal==="CALL"?"CALL · เข้าแท่งที่กำลังวิ่งทันที":"PUT · เข้าแท่งที่กำลังวิ่งทันที"):(a.guarded?"กำลังกันกลับตัว · รอความชัดเจน":"กำลังวิเคราะห์ราคาแท่งนี้ทุก Tick · ผ่านเกณฑ์แล้วออกทันที");
   $("signal").textContent=visible?signal:"WAIT";
   $("signal").className="order-signal"+(visible?(signal==="CALL"?" call":" put"):"");
   $("orderPanel").className="panel order-panel"+(visible&&signal==="PUT"?" put":"");
