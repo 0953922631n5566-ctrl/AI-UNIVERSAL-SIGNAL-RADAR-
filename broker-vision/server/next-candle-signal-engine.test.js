@@ -48,12 +48,14 @@ test("PUT uses current M1 open and latest tick direction",()=>{
 
 test("2s micro reversal blocks CALL when the latest micro bars show strong consecutive selling",()=>{
   const e=new NextCandleSignalEngine(),b=Date.UTC(2026,0,1,0,0,0);
-  e.onPriceTick(1.1008,b+48_100);
-  e.onPriceTick(1.1006,b+50_100);
-  e.onPriceTick(1.1004,b+52_100);
-  e.onPriceTick(1.1003,b+54_100);
-  e.onPriceTick(1.1004,b+54_500);
-  const s=e.onPriceTick(1.1005,b+54_900);
+  e.onPriceTick(1.1000,b+47_100); // M1 open remains below the late upward ticks
+  e.onPriceTick(1.1010,b+50_100); // first micro-candle
+  e.onPriceTick(1.1008,b+50_900);
+  e.onPriceTick(1.1007,b+52_100); // second bearish micro-candle
+  e.onPriceTick(1.1003,b+52_900);
+  e.onPriceTick(1.1002,b+54_100); // latest micro candle rebounds slightly but net pressure remains down
+  e.onPriceTick(1.1003,b+54_500);
+  const s=e.onPriceTick(1.1004,b+54_900);
   assert.equal(s.signal,null);
   assert.equal(s.phase,"SIGNAL_WINDOW");
 });
