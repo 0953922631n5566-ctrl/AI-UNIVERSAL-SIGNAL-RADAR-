@@ -17,7 +17,7 @@ export function analyzePriceHistory(candles, livePrice = null) {
     Number(c.high) >= Number(c.low)
   ).slice(-200).map(c => ({...c,open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)}));
   if (bars.length && finite(livePrice) && Number(livePrice) > 0) bars[bars.length - 1].close = Number(livePrice);
-  const closes = bars.map(c => c.close);
+  const closedCandles = bars.filter(c => c.closed === true).slice(-100);\n  const closes = bars.map(c => c.close);
   const last = bars.at(-1);
   if (!last) return {status:"INSUFFICIENT_DATA",source:"APK_PRICE_DERIVED_OHLC",bars:0,signal:"WAIT"};
   const changes = closes.slice(1).map((v,i)=>v-closes[i]);
@@ -59,12 +59,12 @@ export function analyzePriceHistory(candles, livePrice = null) {
   const volatility=atr>0?(range/atr>1.8?"HIGH":range/atr<0.55?"LOW":"NORMAL"):"UNKNOWN";
   const nearResistance=atr>0&&resistance-last.close<=atr*0.25,nearSupport=atr>0&&last.close-support<=atr*0.25;
   const score=(trend==="UP"?1:trend==="DOWN"?-1:0)+(momentum>0?1:momentum<0?-1:0)+(buyPressure>60?1:buyPressure<40?-1:0)+(rsi!==null?(rsi>55?1:rsi<45?-1:0):0);
-  return {status:bars.length>=3?"READY":"WARMUP",source:"APK_PRICE_DERIVED_OHLC",bars:bars.length,trend,
+  return {status:closedCandles.length>=3?"READY":"WARMUP",source:"APK_PRICE_DERIVED_OHLC",bars:bars.length,closedBars:closedCandles.length,closedCandles:closedCandles.slice(-3),trend,
     momentum:momentum>0?"BULLISH":momentum<0?"BEARISH":"NEUTRAL",momentumValue:Number(momentum.toPrecision(8)),
     buyPressure,sellPressure,indicators:{ema5:e5,ema9:e9,ema20:e20,ema50:e50,rsi14:rsi,macd,macdSignal,
     bollinger:{middle:mean,upper:mean+2*sd,lower:mean-2*sd},atr14:atr},volatility,
     levels:{support,resistance,nearSupport,nearResistance},candlePattern:patterns,
     wick:{upper:upperWick,lower:lowerWick,body},directionScore:score,
     signal:score>=3?"CALL":score<=-3?"PUT":"WAIT",confidence:Math.min(95,Math.round(Math.abs(score)/4*100)),
-    note:"แรงซื้อ/แรงขายเป็นค่าประมาณจากทิศทางการเปลี่ยนแปลงราคา ไม่ใช่ปริมาณซื้อขายจริง"};
+    note:"ชุดวิเคราะห์สัญญาณแท่งถัดไปใช้แท่ง M1 ที่ปิดแล้ว 3 แท่งร่วมกับทิศทาง Tick สด; EMA/RSI/MACD เป็นข้อมูลประกอบเท่านั้น · แรงซื้อขายเป็นค่าประมาณ ไม่ใช่ volume จริง"};
 }
