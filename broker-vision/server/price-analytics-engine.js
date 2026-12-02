@@ -17,7 +17,8 @@ export function analyzePriceHistory(candles, livePrice = null) {
     Number(c.high) >= Number(c.low)
   ).slice(-200).map(c => ({...c,open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)}));
   if (bars.length && finite(livePrice) && Number(livePrice) > 0) bars[bars.length - 1].close = Number(livePrice);
-  const closedCandles = bars.filter(c => c.closed === true).slice(-100);\n  const closes = bars.map(c => c.close);
+  const closedCandles = bars.filter(c => c.closed === true).slice(-100);
+  const closes = bars.map(c => c.close);
   const last = bars.at(-1);
   if (!last) return {status:"INSUFFICIENT_DATA",source:"APK_PRICE_DERIVED_OHLC",bars:0,signal:"WAIT"};
   const changes = closes.slice(1).map((v,i)=>v-closes[i]);
