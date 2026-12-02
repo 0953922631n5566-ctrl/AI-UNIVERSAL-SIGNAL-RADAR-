@@ -93,11 +93,11 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   <section class="panel candle-progress" aria-label="ความคืบหน้าการสะสมแท่งเทียน">
     <div class="candle-progress-head">
       <div><div class="candle-progress-title">การสะสมแท่งเทียน M1</div><div class="candle-progress-sub">ข้อมูลราคาที่ได้รับจาก APK V1</div></div>
-      <div class="candle-count"><span id="candleCount">0</span><small> / 26 แท่ง</small></div>
+      <div class="candle-count"><span id="candleCount">0</span><small> / 3 แท่ง</small></div>
     </div>
     <div class="candle-track"><i id="candleFill"></i></div>
     <div class="candle-progress-foot"><span id="candleProgressText">กำลังรอข้อมูลจาก APK</span><span id="candlePercent">0%</span></div>
-    <div class="candle-hint" id="candleHint">เมื่อข้อมูลครบ 26 แท่งและตัวชี้วัดพร้อม ระบบจะเริ่มพิจารณาสัญญาณ</div>
+    <div class="candle-hint" id="candleHint">เมื่อแท่ง M1 ปิดครบ 3 แท่ง ระบบจะเริ่มวิเคราะห์แท่งถัดไป</div>
   </section>
 
   <section class="panel signal-board">
@@ -113,7 +113,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   </section>
   <div style="display:none" id="clockCaption">PHONE CLOCK</div>
 
-  <section class="panel analytics"><div class="analytics-head"><span>PRICE-ONLY MARKET ANALYSIS</span><span id="analysisState">รอข้อมูลราคา</span></div><div class="analytics-grid"><div class="metric"><small>แนวโน้ม</small><b id="trend">—</b></div><div class="metric"><small>แรงซื้อ / แรงขาย*</small><b id="pressure">—</b></div><div class="metric"><small>RSI 14</small><b id="rsi">—</b></div><div class="metric"><small>EMA 5 / 20</small><b id="emas">—</b></div><div class="metric"><small>ความผันผวน</small><b id="volatility">—</b></div><div class="metric"><small>วิเคราะห์รวม</small><b id="marketSignal">WAIT</b></div></div><div class="analytics-note" id="marketNote">สร้างแท่ง M1 จากราคา APK และวิเคราะห์หลายมิติ · *แรงซื้อขายเป็นค่าประมาณจาก tick ไม่ใช่ volume จริง</div></section>
+  <section class="panel analytics"><div class="analytics-head"><span>THREE-CANDLE PRICE ACTION ANALYSIS</span><span id="analysisState">รอข้อมูลราคา</span></div><div class="analytics-grid"><div class="metric"><small>แนวโน้ม</small><b id="trend">—</b></div><div class="metric"><small>แรงซื้อ / แรงขาย*</small><b id="pressure">—</b></div><div class="metric"><small>RSI 14</small><b id="rsi">—</b></div><div class="metric"><small>EMA 5 / 20</small><b id="emas">—</b></div><div class="metric"><small>ความผันผวน</small><b id="volatility">—</b></div><div class="metric"><small>วิเคราะห์รวม</small><b id="marketSignal">WAIT</b></div></div><div class="analytics-note" id="marketNote">วิเคราะห์แท่ง M1 ที่ปิดแล้ว 3 แท่งร่วมกับ Tick สด · *แรงซื้อขายเป็นค่าประมาณจาก tick ไม่ใช่ volume จริง</div></section>
 
   <div id="orderPanel" style="display:none"></div><div id="signalExpires" style="display:none"></div><div id="progressBar" style="display:none"></div>
 
@@ -174,15 +174,15 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   const phoneCycleId=Math.floor(phoneNow/60000);
   const a=d.analysis||{},live=d.ok!==false&&d.priceFeed?.status==="LIVE"&&Number.isFinite(Number(d.price))&&Number(d.price)>0&&Number.isFinite(Date.parse(d.captureTime||""));
   const m=a.marketAnalysis||{};
-  const candleBars=Math.max(0,Math.floor(Number(m.bars)||0)),candleTarget=26,candlePct=Math.min(100,Math.round(candleBars/candleTarget*100));
-  const indicatorsReady=m.status==="READY"&&candleBars>=candleTarget;
+  const candleBars=Math.max(0,Math.floor(Number(m.closedBars)||0)),candleTarget=3,candlePct=Math.min(100,Math.round(candleBars/candleTarget*100));
+  const indicatorsReady=candleBars>=candleTarget;
   $("candleCount").textContent=String(candleBars);
   $("candleFill").style.width=candlePct+"%";
   $("candlePercent").textContent=candlePct+"%";
-  $("candleProgressText").textContent=indicatorsReady?"สะสมครบแล้ว · พร้อมวิเคราะห์":candleBars>=candleTarget?"จำนวนแท่งครบ · รอตัวชี้วัดพร้อม":live?"กำลังสะสมข้อมูล":"รอราคา APK";
+  $("candleProgressText").textContent=indicatorsReady?"สะสมครบแล้ว · วิเคราะห์แท่งถัดไป":live?"กำลังสะสมแท่งที่ปิดแล้ว":"รอราคา APK";
   $("candleProgressText").className="candle-state "+(indicatorsReady?"ready":"wait");
-  $("candleHint").textContent=indicatorsReady?"ข้อมูลพร้อมแล้ว ระบบจะประเมินสัญญาณตามช่วงเวลาของแท่ง M1":candleBars>=candleTarget?"มีจำนวนแท่งครบแล้ว แต่ระบบจะรอให้ EMA / RSI / MACD / Bollinger พร้อมก่อน":"ต้องมีอย่างน้อย 26 แท่ง M1 · เหลืออีก "+Math.max(0,candleTarget-candleBars)+" แท่ง";
-  $("analysisState").textContent=m.status==="READY"?"วิเคราะห์แล้ว · "+(m.bars||0)+" แท่ง":m.status==="WARMUP"?"กำลังสะสมราคา":"รอข้อมูล";
+  $("candleHint").textContent=indicatorsReady?"ใช้แท่ง M1 ปิดแล้ว 3 แท่งร่วมกับ Tick สดเพื่อประเมินแท่งถัดไป":"ต้องมีแท่ง M1 ปิดแล้ว 3 แท่ง · เหลืออีก "+Math.max(0,candleTarget-candleBars)+" แท่ง";
+  $("analysisState").textContent=candleBars>=3?"วิเคราะห์แล้ว · "+candleBars+" แท่ง": "กำลังสะสมแท่งที่ปิดแล้ว";
   $("trend").textContent=({UP:"ขาขึ้น",DOWN:"ขาลง",SIDEWAYS:"Sideway",WARMUP:"กำลังสร้างข้อมูล"})[m.trend]||"—";
   $("pressure").textContent=Number.isFinite(Number(m.buyPressure))?m.buyPressure+"% / "+m.sellPressure+"%":"—";
   $("rsi").textContent=Number.isFinite(Number(m.indicators?.rsi14))?Number(m.indicators.rsi14).toFixed(1):"—";
