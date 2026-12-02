@@ -115,7 +115,9 @@ test("Broker Vision analyzes only live numeric price supplied by APK V1", async 
   assert.equal(accepted.analysis.priceFeed.clockSource,"PHONE_SYSTEM_CLOCK");
   assert.equal(accepted.analysis.nextCandlePrediction.source,"APK_V1_INDICATOR_NEXT_CANDLE_ENGINE");
   assert.equal(accepted.analysis.scalper.signal,"WAIT");
-  assert.equal(accepted.analysis.scalper.status,"IDLE","the new Next Candle engine waits outside its WATCH and SIGNAL windows");
+  const secondsLeft=59-(Math.floor(captureTime/1000)%60);
+  const expectedPhase=secondsLeft>=1&&secondsLeft<=5?"SIGNAL_WINDOW":secondsLeft>=6&&secondsLeft<=10?"WATCH_WINDOW":"IDLE";
+  assert.equal(accepted.analysis.scalper.status,expectedPhase,"the engine phase follows the phone capture clock");
   assert.equal(accepted.analysis.signalVisible,false);
   assert.equal(accepted.analysis.signalConditions.source,"APK_V1_PRICE_ONLY");
   assert.equal(accepted.analysis.marketAnalysis.source,"APK_PRICE_DERIVED_OHLC");
