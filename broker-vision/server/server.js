@@ -193,7 +193,10 @@ function makeAnalysis() {
     priceFeed:{status:"LIVE",ageMs:Math.round(priceAgeMs),deviceTime:last.deviceTime??null,
       clockSource:"PHONE_SYSTEM_CLOCK",source:"APK_V1_PRICE_ONLY",price},
 
-    nextCandleEngine:latestNextCandleEngineState?{...latestNextCandleEngineState}:null,\n    micro2sCount:latestNextCandleEngineState?.micro2sCount??0,\n    recentMicro2s:latestNextCandleEngineState?.recentMicro2s??[],\n    signalConditions:{readablePrice:true,entryWindowOpen:historyReady,
+    nextCandleEngine:latestNextCandleEngineState?{...latestNextCandleEngineState}:null,
+    micro2sCount:latestNextCandleEngineState?.micro2sCount??0,
+    recentMicro2s:latestNextCandleEngineState?.recentMicro2s??[],
+    signalConditions:{readablePrice:true,entryWindowOpen:historyReady,
       watchScreen,target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
       price,strategy:"APK_V1_FULL_M1_TICK_STREAM_PLUS_TWO_CLOSED_CANDLES",
       source:"APK_V1_PRICE_ONLY",passed:signalVisible},
