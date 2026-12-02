@@ -91,7 +91,8 @@ function processOrderTick(frame) {
   // Keep the existing handset-clock and APK price-only ingestion path unchanged.
   const cycle=getM1CycleWindow(nowMs);
   const marketAnalysis=analyzePriceHistory(priceCandles,Number(frame.price));
-  const engineState=nextCandleSignalEngine.onPriceTick(Number(frame.price),nowMs,marketAnalysis);\n  latestNextCandleEngineState=engineState;
+  const engineState=nextCandleSignalEngine.onPriceTick(Number(frame.price),nowMs,marketAnalysis);
+  latestNextCandleEngineState=engineState;
   const evaluated={
     order:engineState.signal||"WAIT",
     candidate:engineState.signal||"WAIT",
