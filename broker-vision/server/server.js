@@ -98,7 +98,7 @@ function processOrderTick(frame) {
     reason:engineState.phaseLabel,
     sampleCount:nextCandleSignalEngine.ticks.length,
     historicalCandles:engineState.historyCount,
-    source:"APK_V1_INDICATOR_NEXT_CANDLE_ENGINE"
+    source:"APK_V1_THREE_CANDLE_PRICE_ACTION_ENGINE"
   };
   latestEvaluations.set(symbol,{...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,
     remainingSeconds:cycle.secondsToNextCandle,phase:engineState.phase});
