@@ -160,7 +160,7 @@ function makeAnalysis() {
   const activeCandle=candle&&candle.epoch===cycle.cycleId*60000?candle:null;
   const marketAnalysis=analyzePriceHistory(priceCandles,price);
   const prediction={signal:held?.order||"WAIT",status:held?"APK_V1_M1_MULTI_INDICATOR_ORDER_SIGNAL":activeEvaluation?.status||"WAITING_FOR_ADAPTIVE_CONFIRMATION",
-    reason,source:"APK_V1_PRICE_DERIVED_M1",target:"NEXT_M1_CANDLE",
+    reason,source:"APK_V1_THREE_CANDLE_PRICE_ACTION_ENGINE",target:"NEXT_M1_CANDLE",
     ...(held?.analysis||activeEvaluation||{}),
     open:activeCandle?.open??null,high:activeCandle?.high??null,low:activeCandle?.low??null,
     close:activeCandle?.close??null,tickCount:activeCandle?.samples??0};
