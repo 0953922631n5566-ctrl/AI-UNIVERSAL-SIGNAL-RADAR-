@@ -80,7 +80,8 @@ function updatePriceCandle(frame) {
 
 const heldSignals = new Map();
 const latestEvaluations = new Map();
-const nextCandleSignalEngine = new NextCandleSignalEngine();\nlet latestNextCandleEngineState = null;
+const nextCandleSignalEngine = new NextCandleSignalEngine();
+let latestNextCandleEngineState = null;
 
 function processOrderTick(frame) {
   const candle=priceCandles.at(-1);
