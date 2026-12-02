@@ -59,7 +59,7 @@ export function analyzePriceHistory(candles, livePrice = null) {
   const volatility=atr>0?(range/atr>1.8?"HIGH":range/atr<0.55?"LOW":"NORMAL"):"UNKNOWN";
   const nearResistance=atr>0&&resistance-last.close<=atr*0.25,nearSupport=atr>0&&last.close-support<=atr*0.25;
   const score=(trend==="UP"?1:trend==="DOWN"?-1:0)+(momentum>0?1:momentum<0?-1:0)+(buyPressure>60?1:buyPressure<40?-1:0)+(rsi!==null?(rsi>55?1:rsi<45?-1:0):0);
-  return {status:closedCandles.length>=3?"READY":"WARMUP",source:"APK_PRICE_DERIVED_OHLC",bars:bars.length,closedBars:closedCandles.length,closedCandles:closedCandles.slice(-3),trend,
+  return {status:bars.length>=3?"READY":"WARMUP",source:"APK_PRICE_DERIVED_OHLC",bars:bars.length,closedBars:closedCandles.length,closedCandles:closedCandles.slice(-3),trend,
     momentum:momentum>0?"BULLISH":momentum<0?"BEARISH":"NEUTRAL",momentumValue:Number(momentum.toPrecision(8)),
     buyPressure,sellPressure,indicators:{ema5:e5,ema9:e9,ema20:e20,ema50:e50,rsi14:rsi,macd,macdSignal,
     bollinger:{middle:mean,upper:mean+2*sd,lower:mean-2*sd},atr14:atr},volatility,
