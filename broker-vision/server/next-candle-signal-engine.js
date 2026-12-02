@@ -22,7 +22,10 @@ export class NextCandleSignalEngine {
       this.currentCandle.close=p;this.currentCandle.ticks++;
       if(pricePrecision!==null&&pricePrecision!==undefined&&Number.isInteger(Number(pricePrecision)))this.pricePrecision=Math.max(this.pricePrecision||1,Math.max(1,Math.min(10,Number(pricePrecision))));
     }else return this.getState(ts); // stale M1 tick
-    this.ticks.push({price:p,ts});if(this.ticks.length>300)this.ticks.shift();\n    this.rawTicks.push({price:p,timestampMs:ts});\n    const rawCutoff=(start-120)*1000;\n    this.rawTicks=this.rawTicks.filter(t=>t.timestampMs>=rawCutoff);
+    this.ticks.push({price:p,ts});if(this.ticks.length>300)this.ticks.shift();
+    this.rawTicks.push({price:p,timestampMs:ts});
+    const rawCutoff=(start-120)*1000;
+    this.rawTicks=this.rawTicks.filter(t=>t.timestampMs>=rawCutoff);
 
     const bucket=Math.floor(Math.floor(ts/1000)/2)*2;
     if(!this.currentMicroCandle||bucket>this.currentMicroCandle.bucketStartSec){
