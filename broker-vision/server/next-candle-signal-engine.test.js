@@ -57,3 +57,43 @@ test("indicator engine emits CALL only with aligned EMA, MACD, RSI, Bollinger an
   const state=engine.onPriceTick(1.1011,base+55_000,analysis);
   assert.equal(state.signal,"CALL");
 });
+
+
+test("2s micro-candles aggregate OHLC only from real ticks and omit empty buckets",()=>{
+  const engine=new NextCandleSignalEngine();
+  const base=Date.UTC(2026,0,1,0,0,0);
+  engine.onPriceTick(1.1000,base+100);
+  engine.onPriceTick(1.1002,base+900);
+  engine.onPriceTick(1.1001,base+2100); // bucket 2s; bucket 1s is not synthesized
+  engine.onPriceTick(1.1003,base+6100); // finalizes bucket 2s; empty buckets omitted
+  const state=engine.getState(base+6100);
+  assert.equal(state.micro2sCount,3);
+  assert.deepEqual(state.recentMicro2s.map(c=>c.bucketStartSec),[Math.floor(base/1000),Math.floor(base/1000)+2,Math.floor(base/1000)+6]);
+  assert.equal(state.recentMicro2s[0].open,1.1000);
+  assert.equal(state.recentMicro2s[0].high,1.1002);
+  assert.equal(state.recentMicro2s[0].low,1.1000);
+  assert.equal(state.recentMicro2s[0].close,1.1002);
+  assert.equal(state.recentMicro2s[0].tickCount,2);
+});
+
+test("2s micro-candle reversal guard blocks CALL on consecutive real bearish micro-candles",()=>{
+  const engine=new NextCandleSignalEngine();
+  const base=Date.UTC(2026,0,1,0,0,0);
+  engine.onPriceTick(1.1010,base+100);
+  engine.onPriceTick(1.1008,base+2100);
+  engine.onPriceTick(1.1006,base+4100);
+  engine.onPriceTick(1.1004,base+6100);
+  const guard=engine.evaluateMicroReversal("CALL");
+  assert.equal(guard.blocked,true);
+  assert.match(guard.reason,/แรงขายต่อเนื่อง/);
+});
+
+test("sparse real ticks do not create synthetic micro-candles or throw",()=>{
+  const engine=new NextCandleSignalEngine();
+  const base=Date.UTC(2026,0,1,0,0,0);
+  engine.onPriceTick(1.1,base+100);
+  const state=engine.onPriceTick(1.1001,base+15_100);
+  assert.equal(state.micro2sCount,2);
+  assert.equal(state.recentMicro2s.length,2);
+  assert.ok(state.recentMicro2s.every(c=>c.tickCount===1));
+});
