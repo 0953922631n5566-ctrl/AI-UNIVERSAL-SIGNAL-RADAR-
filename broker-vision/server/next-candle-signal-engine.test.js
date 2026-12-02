@@ -51,3 +51,29 @@ test("does not force a signal when historical candles and live ticks disagree", 
   });
   assert.equal(state.signal, null);
 });
+
+test("blocks CALL when the latest candle shows strong upper-wick rejection", () => {
+  const engine = new NextCandleSignalEngine();
+  const rejection = [
+    rising[0], rising[1],
+    {open:1.1012,high:1.1030,low:1.1010,close:1.1018}
+  ];
+  const base = finalFiveSeconds();
+  let state;
+  [1.1020,1.1021,1.1022,1.1023,1.1024].forEach((price,i) => {
+    state = engine.onPriceTick(price, base+i*100, {closedCandles:rejection});
+  });
+  assert.equal(state.signal, null);
+  assert.match(state.decision.reason, /ไส้เทียน/);
+});
+
+test("does not signal when the three closed candles are mixed", () => {
+  const engine = new NextCandleSignalEngine();
+  const mixed = [rising[0], rising[1], {open:1.1018,high:1.1020,low:1.1010,close:1.1012}];
+  const base = finalFiveSeconds();
+  let state;
+  [1.1020,1.1021,1.1022,1.1023,1.1024].forEach((price,i) => {
+    state = engine.onPriceTick(price, base+i*100, {closedCandles:mixed});
+  });
+  assert.equal(state.signal, null);
+});
