@@ -19,7 +19,8 @@ export class NextCandleSignalEngine {
     }else if(start===this.currentCandle.startSec){
       this.currentCandle.high=Math.max(this.currentCandle.high,p);
       this.currentCandle.low=Math.min(this.currentCandle.low,p);
-      this.currentCandle.close=p;this.currentCandle.ticks++;\n      if(Number.isInteger(Number(pricePrecision)))this.pricePrecision=Math.max(this.pricePrecision||1,Math.max(1,Math.min(10,Number(pricePrecision))));
+      this.currentCandle.close=p;this.currentCandle.ticks++;
+      if(Number.isInteger(Number(pricePrecision)))this.pricePrecision=Math.max(this.pricePrecision||1,Math.max(1,Math.min(10,Number(pricePrecision))));
     }else return this.getState(ts); // stale M1 tick
     this.ticks.push({price:p,ts});if(this.ticks.length>300)this.ticks.shift();
 
