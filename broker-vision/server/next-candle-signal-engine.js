@@ -13,7 +13,8 @@ export class NextCandleSignalEngine {
     const sec=Math.floor(ts/1000),start=Math.floor(sec/60)*60,secIn=sec%60,secLeft=59-secIn;
     if(!this.currentCandle||start>this.currentCandle.startSec){
       if(this.currentCandle){this.candles.push({...this.currentCandle,closed:true});if(this.candles.length>20)this.candles.shift();}
-      this.currentCandle={startSec:start,open:p,high:p,low:p,close:p,ticks:1};\n      this.pricePrecision=Number.isInteger(Number(pricePrecision))?Math.max(1,Math.min(10,Number(pricePrecision))):null;
+      this.currentCandle={startSec:start,open:p,high:p,low:p,close:p,ticks:1};
+      this.pricePrecision=Number.isInteger(Number(pricePrecision))?Math.max(1,Math.min(10,Number(pricePrecision))):null;
       this.ticks=[];this.lastWatchBucket=null;
     }else if(start===this.currentCandle.startSec){
       this.currentCandle.high=Math.max(this.currentCandle.high,p);
