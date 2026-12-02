@@ -14,13 +14,13 @@ export class NextCandleSignalEngine {
     if(!this.currentCandle||start>this.currentCandle.startSec){
       if(this.currentCandle){this.candles.push({...this.currentCandle,closed:true});if(this.candles.length>20)this.candles.shift();}
       this.currentCandle={startSec:start,open:p,high:p,low:p,close:p,ticks:1};
-      this.pricePrecision=Number.isInteger(Number(pricePrecision))?Math.max(1,Math.min(10,Number(pricePrecision))):null;
+      this.pricePrecision=pricePrecision!==null&&pricePrecision!==undefined&&Number.isInteger(Number(pricePrecision))?Math.max(1,Math.min(10,Number(pricePrecision))):null;
       this.ticks=[];this.lastWatchBucket=null;
     }else if(start===this.currentCandle.startSec){
       this.currentCandle.high=Math.max(this.currentCandle.high,p);
       this.currentCandle.low=Math.min(this.currentCandle.low,p);
       this.currentCandle.close=p;this.currentCandle.ticks++;
-      if(Number.isInteger(Number(pricePrecision)))this.pricePrecision=Math.max(this.pricePrecision||1,Math.max(1,Math.min(10,Number(pricePrecision))));
+      if(pricePrecision!==null&&pricePrecision!==undefined&&Number.isInteger(Number(pricePrecision)))this.pricePrecision=Math.max(this.pricePrecision||1,Math.max(1,Math.min(10,Number(pricePrecision))));
     }else return this.getState(ts); // stale M1 tick
     this.ticks.push({price:p,ts});if(this.ticks.length>300)this.ticks.shift();
 
