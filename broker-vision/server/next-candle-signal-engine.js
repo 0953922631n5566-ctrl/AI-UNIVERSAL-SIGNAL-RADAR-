@@ -6,19 +6,19 @@ export class NextCandleSignalEngine {
     this.activeSignal=null; this.lastWatchBucket=null;
   }
 
-  onPriceTick(price,timestampMs=Date.now(),marketAnalysis=null) {
+  onPriceTick(price,timestampMs=Date.now(),marketAnalysis=null,pricePrecision=null) {
     const p=Number(price),ts=Number(timestampMs);
     if(!Number.isFinite(p)||p<=0||!Number.isFinite(ts)||ts<=0)
       return this.getState(Number.isFinite(ts)?ts:Date.now());
     const sec=Math.floor(ts/1000),start=Math.floor(sec/60)*60,secIn=sec%60,secLeft=59-secIn;
     if(!this.currentCandle||start>this.currentCandle.startSec){
       if(this.currentCandle){this.candles.push({...this.currentCandle,closed:true});if(this.candles.length>20)this.candles.shift();}
-      this.currentCandle={startSec:start,open:p,high:p,low:p,close:p,ticks:1};
+      this.currentCandle={startSec:start,open:p,high:p,low:p,close:p,ticks:1};\n      this.pricePrecision=Number.isInteger(Number(pricePrecision))?Math.max(1,Math.min(10,Number(pricePrecision))):null;
       this.ticks=[];this.lastWatchBucket=null;
     }else if(start===this.currentCandle.startSec){
       this.currentCandle.high=Math.max(this.currentCandle.high,p);
       this.currentCandle.low=Math.min(this.currentCandle.low,p);
-      this.currentCandle.close=p;this.currentCandle.ticks++;
+      this.currentCandle.close=p;this.currentCandle.ticks++;\n      if(Number.isInteger(Number(pricePrecision)))this.pricePrecision=Math.max(this.pricePrecision||1,Math.max(1,Math.min(10,Number(pricePrecision))));
     }else return this.getState(ts); // stale M1 tick
     this.ticks.push({price:p,ts});if(this.ticks.length>300)this.ticks.shift();
 
@@ -65,7 +65,7 @@ export class NextCandleSignalEngine {
     if(!c||ts.length<3)return null;
     const last3=ts.slice(-3),avg3=last3.reduce((a,b)=>a+b,0)/3;
     const last=ts.at(-1),prev=ts.at(-2);
-    const precision=Math.max(1,Math.min(10,(String(last).split(".")[1]||"").length||5));
+    const precision=this.pricePrecision||Math.max(1,Math.min(10,(String(last).split(".")[1]||"").length||5));
     const tick=10**(-precision);
     const delta=last-c.open;
     let candidate=delta>=tick&&last>=avg3&&last>=prev?"CALL"
