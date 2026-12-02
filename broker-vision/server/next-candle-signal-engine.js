@@ -106,7 +106,8 @@ export class NextCandleSignalEngine {
     return candidate;
   }
 
-  getState(nowMs=Date.now(),alertEvent=null){\n    if(this.activeSignal&&nowMs>=this.activeSignal.expiresAt)this.activeSignal=null;
+  getState(nowMs=Date.now(),alertEvent=null){
+    if(this.activeSignal&&nowMs>=this.activeSignal.expiresAt)this.activeSignal=null;
     const sec=Math.floor(nowMs/1000),secIn=sec%60,secLeft=59-secIn;
     let phase="IDLE",phaseLabel="รอจังหวะท้ายแท่ง";
     if(this.activeSignal&&nowMs<this.activeSignal.expiresAt){phase="SIGNAL";phaseLabel=`สัญญาณ ${this.activeSignal.direction} (ค้าง 30s สำหรับแท่งถัดไป)`;}
