@@ -2,98 +2,88 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { NextCandleSignalEngine } from "./next-candle-signal-engine.js";
 
-test("Next Candle engine emits WATCH once in the 6..10 second window without vibration",()=>{
-  const engine=new NextCandleSignalEngine();
-  const base=Date.UTC(2026,0,1,0,0,0);
-  const state=engine.onPriceTick(1.1,base+49_000); // 10 seconds remain
-  assert.equal(state.phase,"WATCH_WINDOW");
-  assert.deepEqual(state.alert,{type:"WATCH",direction:null,target:"NEXT_CANDLE",sound:true,light:true,vibrate:false});
-  assert.equal(engine.onPriceTick(1.10001,base+50_000).alert,null);
+test("WATCH fires once during 6..10 seconds remaining without vibration",()=>{
+  const e=new NextCandleSignalEngine(),b=Date.UTC(2026,0,1,0,0,0);
+  const s=e.onPriceTick(1.1,b+49_000);
+  assert.equal(s.phase,"WATCH_WINDOW");
+  assert.deepEqual(s.alert,{type:"WATCH",direction:null,target:"NEXT_CANDLE",sound:true,light:true,vibrate:false});
+  assert.equal(e.onPriceTick(1.10001,b+50_000).alert,null);
 });
 
-test("Next Candle engine emits CALL in the 1..5 second window and holds it for 30 seconds",()=>{
-  const engine=new NextCandleSignalEngine();
-  const base=Date.UTC(2026,0,1,0,0,0);
-  const analysis={status:"READY",bars:60,trend:"UP",momentum:"BULLISH",indicators:{ema5:1.101,ema20:1.100,rsi14:60,macd:0.0002,macdSignal:0.0001,bollinger:{middle:1.1005}}};
-  engine.onPriceTick(1.1,base+54_000,analysis); // 5 seconds remain
-  const state=engine.onPriceTick(1.1001,base+55_000,analysis); // 4 seconds remain
-  assert.equal(state.phase,"SIGNAL");
-  assert.equal(state.signal,"CALL");
-  assert.equal(state.holdRemainingSec,30);
-  assert.equal(state.alert.type,"SIGNAL");
-  assert.equal(state.alert.vibrate,true);
-  assert.equal(engine.getState(base+84_999).signal,"CALL");
-  assert.equal(engine.onPriceTick(1.1001,base+85_000).signal,null);
+test("real ticks aggregate aligned 2s OHLC and empty buckets are omitted",()=>{
+  const e=new NextCandleSignalEngine(),b=Date.UTC(2026,0,1,0,0,0);
+  e.onPriceTick(1.1,b+100);
+  e.onPriceTick(1.1002,b+900);
+  e.onPriceTick(1.1001,b+2100);
+  e.onPriceTick(1.1003,b+6100);
+  const s=e.getState(b+6100);
+  assert.equal(s.micro2sCount,3);
+  assert.deepEqual(s.recentMicro2s.map(x=>x.bucketStartSec),[b/1000,b/1000+2,b/1000+6]);
+  assert.deepEqual([s.recentMicro2s[0].open,s.recentMicro2s[0].high,s.recentMicro2s[0].low,s.recentMicro2s[0].close],
+    [1.1,1.1002,1.1,1.1002]);
+  assert.equal(s.recentMicro2s[0].tickCount,2);
 });
 
-test("Next Candle engine rejects invalid prices without mutating the candle",()=>{
-  const engine=new NextCandleSignalEngine();
-  const base=Date.UTC(2026,0,1,0,0,0);
-  engine.onPriceTick(1.1,base+20_000);
-  const state=engine.onPriceTick(NaN,base+55_000);
-  assert.equal(state.currentCandle.close,1.1);
-  assert.equal(engine.ticks.length,1);
+test("CALL uses current M1 open and average of latest 3 real ticks; holds 30 seconds",()=>{
+  const e=new NextCandleSignalEngine(),b=Date.UTC(2026,0,1,0,0,0);
+  e.onPriceTick(1.1000,b+54_100);
+  e.onPriceTick(1.1001,b+54_500);
+  const s=e.onPriceTick(1.1002,b+54_900);
+  assert.equal(s.signal,"CALL");
+  assert.equal(s.phase,"SIGNAL");
+  assert.equal(s.holdRemainingSec,30);
+  assert.equal(s.alert.type,"SIGNAL");
+  assert.equal(s.alert.vibrate,true);
+  assert.equal(e.getState(b+84_899).signal,"CALL");
+  assert.equal(e.getState(b+84_900).signal,null);
 });
 
-
-test("indicator engine refuses to signal during indicator warmup",()=>{
-  const engine=new NextCandleSignalEngine();
-  const base=Date.UTC(2026,0,1,0,0,0);
-  const warmup={status:"WARMUP",bars:8,indicators:{}};
-  engine.onPriceTick(1.1,base+54_000,warmup);
-  const state=engine.onPriceTick(1.1001,base+55_000,warmup);
-  assert.equal(state.signal,null);
-  assert.equal(state.source,"APK_V1_INDICATOR_NEXT_CANDLE_ENGINE");
+test("PUT uses current M1 open and latest tick direction",()=>{
+  const e=new NextCandleSignalEngine(),b=Date.UTC(2026,0,1,0,0,0);
+  e.onPriceTick(1.1002,b+54_100);
+  e.onPriceTick(1.1001,b+54_500);
+  const s=e.onPriceTick(1.1000,b+54_900);
+  assert.equal(s.signal,"PUT");
 });
 
-test("indicator engine emits CALL only with aligned EMA, MACD, RSI, Bollinger and momentum votes",()=>{
-  const engine=new NextCandleSignalEngine();
-  const base=Date.UTC(2026,0,1,0,0,0);
-  const analysis={status:"READY",bars:60,trend:"UP",momentum:"BULLISH",indicators:{
-    ema5:1.101,ema20:1.100,ema50:1.099,rsi14:60,macd:0.0002,macdSignal:0.0001,
-    bollinger:{middle:1.1005}
-  }};
-  engine.onPriceTick(1.101,base+54_000,analysis);
-  const state=engine.onPriceTick(1.1011,base+55_000,analysis);
-  assert.equal(state.signal,"CALL");
+test("2s micro reversal blocks CALL when the latest micro bars show strong consecutive selling",()=>{
+  const e=new NextCandleSignalEngine(),b=Date.UTC(2026,0,1,0,0,0);
+  e.onPriceTick(1.1008,b+48_100);
+  e.onPriceTick(1.1006,b+50_100);
+  e.onPriceTick(1.1004,b+52_100);
+  e.onPriceTick(1.1003,b+54_100);
+  e.onPriceTick(1.1004,b+54_500);
+  const s=e.onPriceTick(1.1005,b+54_900);
+  assert.equal(s.signal,null);
+  assert.equal(s.phase,"SIGNAL_WINDOW");
 });
 
-
-test("2s micro-candles aggregate OHLC only from real ticks and omit empty buckets",()=>{
-  const engine=new NextCandleSignalEngine();
-  const base=Date.UTC(2026,0,1,0,0,0);
-  engine.onPriceTick(1.1000,base+100);
-  engine.onPriceTick(1.1002,base+900);
-  engine.onPriceTick(1.1001,base+2100); // bucket 2s; bucket 1s is not synthesized
-  engine.onPriceTick(1.1003,base+6100); // finalizes bucket 2s; empty buckets omitted
-  const state=engine.getState(base+6100);
-  assert.equal(state.micro2sCount,3);
-  assert.deepEqual(state.recentMicro2s.map(c=>c.bucketStartSec),[Math.floor(base/1000),Math.floor(base/1000)+2,Math.floor(base/1000)+6]);
-  assert.equal(state.recentMicro2s[0].open,1.1000);
-  assert.equal(state.recentMicro2s[0].high,1.1002);
-  assert.equal(state.recentMicro2s[0].low,1.1000);
-  assert.equal(state.recentMicro2s[0].close,1.1002);
-  assert.equal(state.recentMicro2s[0].tickCount,2);
+test("sparse ticks do not create synthetic 2s candles and fallback remains operational",()=>{
+  const e=new NextCandleSignalEngine(),b=Date.UTC(2026,0,1,0,0,0);
+  e.onPriceTick(1.1,b+100);
+  const s=e.onPriceTick(1.1001,b+15_100);
+  assert.equal(s.micro2sCount,2);
+  assert.equal(s.recentMicro2s.length,2);
+  assert.ok(s.recentMicro2s.every(x=>x.tickCount===1));
+  assert.equal(s.signal,null);
 });
 
-test("2s micro-candle reversal guard blocks CALL on consecutive real bearish micro-candles",()=>{
-  const engine=new NextCandleSignalEngine();
-  const base=Date.UTC(2026,0,1,0,0,0);
-  engine.onPriceTick(1.1010,base+100);
-  engine.onPriceTick(1.1008,base+2100);
-  engine.onPriceTick(1.1006,base+4100);
-  engine.onPriceTick(1.1004,base+6100);
-  const guard=engine.evaluateMicroReversal("CALL");
-  assert.equal(guard.blocked,true);
-  assert.match(guard.reason,/(แรงขายต่อเนื่อง|Swing Low)/);
+test("invalid price does not mutate candle or tick history",()=>{
+  const e=new NextCandleSignalEngine(),b=Date.UTC(2026,0,1,0,0,0);
+  e.onPriceTick(1.1,b+20_000);
+  const s=e.onPriceTick(NaN,b+55_000);
+  assert.equal(s.currentCandle.close,1.1);
+  assert.equal(s.tickCount,1);
 });
 
-test("sparse real ticks do not create synthetic micro-candles or throw",()=>{
-  const engine=new NextCandleSignalEngine();
-  const base=Date.UTC(2026,0,1,0,0,0);
-  engine.onPriceTick(1.1,base+100);
-  const state=engine.onPriceTick(1.1001,base+15_100);
-  assert.equal(state.micro2sCount,2);
-  assert.equal(state.recentMicro2s.length,2);
-  assert.ok(state.recentMicro2s.every(c=>c.tickCount===1));
+test("completed M1 candles and micro-candles retain a rolling 2-minute lookback",()=>{
+  const e=new NextCandleSignalEngine(),b=Date.UTC(2026,0,1,0,0,0);
+  for(let minute=0;minute<4;minute++){
+    e.onPriceTick(1.1+minute*0.0001,b+minute*60_000+100);
+    e.onPriceTick(1.1001+minute*0.0001,b+minute*60_000+2_100);
+  }
+  const s=e.getState(b+180_100);
+  assert.equal(s.historyCount,3);
+  assert.ok(s.recentMicro2s.length<=5);
+  assert.ok(s.micro2sCount>0);
 });
