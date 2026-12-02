@@ -5,11 +5,14 @@ import { NextCandleSignalEngine, analyzeMicroCandles } from "./next-candle-signa
 function makeTrendBars(direction = "UP", count = 40) {
   const bars = [];
   let price = 1.1;
+  const bullishTail = [0.00001, -0.00001, 0.00001, -0.00001, 0.00001, 0.00001, 0.00001];
   for (let i = 0; i < count; i++) {
-    const step = direction === "UP"
-      ? (i % 3 === 2 ? -0.00002 : 0.00002)
-      : (i % 3 === 2 ? 0.00002 : -0.00002);
-    const next = price + step;
+    const baseStep = i % 3 === 2 ? -0.000005 : 0.00001;
+    const step = i >= count - bullishTail.length
+      ? bullishTail[i - (count - bullishTail.length)]
+      : baseStep;
+    const signedStep = direction === "UP" ? step : -step;
+    const next = price + signedStep;
     bars.push({ bucketStartSec: i * 2, open: price,
       high: Math.max(price, next) + 0.000005,
       low: Math.min(price, next) - 0.000005,
