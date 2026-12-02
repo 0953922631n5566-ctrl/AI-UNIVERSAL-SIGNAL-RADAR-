@@ -93,12 +93,13 @@ function processOrderTick(frame) {
   const engineState=nextCandleSignalEngine.onPriceTick(Number(frame.price),nowMs,marketAnalysis);
   const evaluated={
     order:engineState.signal||"WAIT",
-    candidate:engineState.signal||"WAIT",
+    candidate:engineState.decision?.signal||"WAIT",
     status:engineState.phase,
-    reason:engineState.phaseLabel,
+    reason:engineState.decision?.reason||engineState.phaseLabel,
+    score:engineState.decision?.score??0,
     sampleCount:nextCandleSignalEngine.ticks.length,
     historicalCandles:engineState.historyCount,
-    source:"APK_V1_INDICATOR_NEXT_CANDLE_ENGINE"
+    source:"APK_V1_THREE_CANDLE_PRICE_ACTION_ENGINE"
   };
   latestEvaluations.set(symbol,{...evaluated,cycleId:cycle.cycleId,evaluatedAt:frame.receivedAt,
     remainingSeconds:cycle.secondsToNextCandle,phase:engineState.phase});
@@ -107,7 +108,7 @@ function processOrderTick(frame) {
     const expiresAtMs=nowMs+30000;
     heldSignals.set(symbol,{symbol,color:engineState.alert.direction==="CALL"?"GREEN":"RED",
       order:engineState.alert.direction,colorLabel:engineState.alert.direction==="CALL"?"เขียว":"แดง",
-      reason:"Indicator Next Candle Engine · EMA/RSI/MACD/Bollinger/ATR จาก OHLC ที่สร้างด้วยราคา APK",
+      reason:"Three-Candle Price Action Engine · 3 แท่ง M1 ที่ปิดแล้ว + Tick สดจาก APK",
       analysis:evaluated,triggeredPrice:Number(frame.price),candleOpen:candle.open,
       triggeredAtMs:nowMs,expiresAtMs,cycleId:cycle.cycleId,targetCandleId:cycle.cycleId+1});
   }
@@ -142,7 +143,8 @@ function makeAnalysis() {
   const cycle=getM1CycleWindow(nowMs);
   const alertPhase=getM1AlertPhase(cycle.secondsToNextCandle);
   const watchScreen=alertPhase==="WATCH";
-  const historyReady=priceCandles.filter(item=>item.closed).length>=2;
+  const closedCandleCount=priceCandles.filter(item=>item.closed).length;
+  const historyReady=closedCandleCount>=3;
   const lastEvaluation=latestEvaluations.get(last.symbol||"UNKNOWN");
   const activeEvaluation=lastEvaluation?.cycleId===cycle.cycleId?lastEvaluation:null;
   const held=getHeldSignal(last.symbol||"UNKNOWN",nowMs);
@@ -155,12 +157,12 @@ function makeAnalysis() {
      :activeEvaluation?.guarded?`กำลังกันสัญญาณกลับตัว · ${activeEvaluation.guardReason}`
     :activeEvaluation?.order==="WAIT"?`รอความชัดเจน · ${activeEvaluation.reason}`
     :historyReady?"กำลังประมวลผลราคาเพื่อแท่ง M1 ถัดไป"
-    :"กำลังสะสมแท่ง M1 ย้อนหลัง 2 แท่ง";
+    :"กำลังสะสมแท่ง M1 ที่ปิดแล้ว 3 แท่ง";
   const candle=priceCandles.at(-1);
   const activeCandle=candle&&candle.epoch===cycle.cycleId*60000?candle:null;
   const marketAnalysis=analyzePriceHistory(priceCandles,price);
   const prediction={signal:held?.order||"WAIT",status:held?"APK_V1_M1_MULTI_INDICATOR_ORDER_SIGNAL":activeEvaluation?.status||"WAITING_FOR_ADAPTIVE_CONFIRMATION",
-    reason,source:"APK_V1_PRICE_DERIVED_M1",target:"NEXT_M1_CANDLE",
+    reason,source:"APK_V1_THREE_CANDLE_PRICE_ACTION_ENGINE",target:"NEXT_M1_CANDLE",
     ...(held?.analysis||activeEvaluation||{}),
     open:activeCandle?.open??null,high:activeCandle?.high??null,low:activeCandle?.low??null,
     close:activeCandle?.close??null,tickCount:activeCandle?.samples??0};
@@ -193,14 +195,14 @@ function makeAnalysis() {
 
     signalConditions:{readablePrice:true,entryWindowOpen:historyReady,
       watchScreen,target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
-      price,strategy:"APK_V1_FULL_M1_TICK_STREAM_PLUS_TWO_CLOSED_CANDLES",
+      price,strategy:"APK_V1_THREE_CLOSED_M1_CANDLES_PLUS_LIVE_TICKS",
       source:"APK_V1_PRICE_ONLY",passed:signalVisible},
     reason,analyzedAt:new Date().toISOString(),
-    note:"สูตร Full-Tick M1: ใช้ Tick ทุกจุดที่ APK ส่งเข้ามาในแท่งปัจจุบันร่วมกับแท่ง M1 ที่ปิดแล้ว 2 แท่ง; เมื่อคะแนนผ่านจะส่ง ORDER ทันทีสำหรับแท่งถัดไป และไฟ ORDER ค้าง 10 วินาทีหลังเกิดสัญญาณ"
+    note:"สูตร Three-Candle Price Action: ใช้แท่ง M1 ที่ปิดแล้ว 3 แท่งร่วมกับทิศทาง Tick สด; เมื่อเงื่อนไขยืนยันตรงกันจะส่ง ORDER สำหรับแท่งถัดไป"
   };
 }
 
-app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.8.0-indicator-next-candle-30s",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
+app.get("/health", (_req,res)=>res.json({ok:true,service:"universal-broker-vision",version:"0.9.0-three-candle-price-action",receivedFrames:frames.length,receivedPriceFrames:frames.length,receivedCandleFrames:0,tokenConfigured:Boolean(API_TOKEN),demoEnrollment:process.env.VISION_DEMO_ENROLLMENT==="true"}));
 app.post("/api/vision/enroll", (req,res)=>{
   if (process.env.VISION_DEMO_ENROLLMENT !== "true")
     return res.status(503).json({ok:false,error:"Device enrollment is disabled"});
