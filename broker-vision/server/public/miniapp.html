@@ -65,6 +65,7 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
 .feed{font-size:9px;color:#839bb3;text-align:right;line-height:1.45;white-space:pre-line}
 .reason{padding:10px 12px;font-size:10px;line-height:1.5;color:#9eb3c9}
 .reason strong{color:#dceaff}
+.candle-progress{padding:13px 14px;display:grid;gap:9px}.candle-progress-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.candle-progress-title{font-size:11px;font-weight:950;color:#eaf4ff}.candle-progress-sub{font-size:9px;color:#91a9c2;margin-top:3px}.candle-count{font-size:25px;font-weight:950;letter-spacing:-.7px;color:#f4f8ff;white-space:nowrap}.candle-count small{font-size:11px;color:#8fa6bd;font-weight:800}.candle-track{height:9px;background:#24394d;border-radius:20px;overflow:hidden}.candle-track i{display:block;height:100%;width:0;background:linear-gradient(90deg,#36d995,#8bf2bd);border-radius:20px;transition:width .25s ease}.candle-progress-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:9px;color:#91a9c2}.candle-state{font-weight:900;color:#ffd36a}.candle-state.ready{color:#63edaa}.candle-state.wait{color:#ffd36a}.candle-progress .candle-hint{font-size:9px;line-height:1.4;color:#8fa6bd}
 .analytics{padding:11px 13px;display:grid;gap:7px}.analytics-head{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#91a9c2;font-weight:900}.analytics-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.metric{background:#0c1d2c;border:1px solid #294057;border-radius:10px;padding:8px;min-width:0}.metric small{display:block;font-size:8px;color:#8fa6bd}.metric b{display:block;font-size:11px;margin-top:3px;color:#eaf4ff;overflow-wrap:anywhere}.analytics-note{font-size:9px;color:#8fa6bd;line-height:1.35}
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
 @keyframes pulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.55)}}
@@ -87,6 +88,16 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
     </div>
     <div class="divider"></div>
     <div class="market-meta"><span id="tickCount">TICK · 0 / 60</span><span id="latency">ดีเลย์ —</span></div>
+  </section>
+
+  <section class="panel candle-progress" aria-label="ความคืบหน้าการสะสมแท่งเทียน">
+    <div class="candle-progress-head">
+      <div><div class="candle-progress-title">การสะสมแท่งเทียน M1</div><div class="candle-progress-sub">ข้อมูลราคาที่ได้รับจาก APK V1</div></div>
+      <div class="candle-count"><span id="candleCount">0</span><small> / 26 แท่ง</small></div>
+    </div>
+    <div class="candle-track"><i id="candleFill"></i></div>
+    <div class="candle-progress-foot"><span id="candleProgressText">กำลังรอข้อมูลจาก APK</span><span id="candlePercent">0%</span></div>
+    <div class="candle-hint" id="candleHint">เมื่อข้อมูลครบ 26 แท่งและตัวชี้วัดพร้อม ระบบจะเริ่มพิจารณาสัญญาณ</div>
   </section>
 
   <section class="panel signal-board">
@@ -163,6 +174,14 @@ button.active{border-color:#287b5b;background:#103a2b;color:#77f2b7}
   const phoneCycleId=Math.floor(phoneNow/60000);
   const a=d.analysis||{},live=d.ok!==false&&d.priceFeed?.status==="LIVE"&&Number.isFinite(Number(d.price))&&Number(d.price)>0&&Number.isFinite(Date.parse(d.captureTime||""));
   const m=a.marketAnalysis||{};
+  const candleBars=Math.max(0,Math.floor(Number(m.bars)||0)),candleTarget=26,candlePct=Math.min(100,Math.round(candleBars/candleTarget*100));
+  const indicatorsReady=m.status==="READY"&&candleBars>=candleTarget;
+  $("candleCount").textContent=String(candleBars);
+  $("candleFill").style.width=candlePct+"%";
+  $("candlePercent").textContent=candlePct+"%";
+  $("candleProgressText").textContent=indicatorsReady?"สะสมครบแล้ว · พร้อมวิเคราะห์":candleBars>=candleTarget?"จำนวนแท่งครบ · รอตัวชี้วัดพร้อม":live?"กำลังสะสมข้อมูล":"รอราคา APK";
+  $("candleProgressText").className="candle-state "+(indicatorsReady?"ready":"wait");
+  $("candleHint").textContent=indicatorsReady?"ข้อมูลพร้อมแล้ว ระบบจะประเมินสัญญาณตามช่วงเวลาของแท่ง M1":candleBars>=candleTarget?"มีจำนวนแท่งครบแล้ว แต่ระบบจะรอให้ EMA / RSI / MACD / Bollinger พร้อมก่อน":"ต้องมีอย่างน้อย 26 แท่ง M1 · เหลืออีก "+Math.max(0,candleTarget-candleBars)+" แท่ง";
   $("analysisState").textContent=m.status==="READY"?"วิเคราะห์แล้ว · "+(m.bars||0)+" แท่ง":m.status==="WARMUP"?"กำลังสะสมราคา":"รอข้อมูล";
   $("trend").textContent=({UP:"ขาขึ้น",DOWN:"ขาลง",SIDEWAYS:"Sideway",WARMUP:"กำลังสร้างข้อมูล"})[m.trend]||"—";
   $("pressure").textContent=Number.isFinite(Number(m.buyPressure))?m.buyPressure+"% / "+m.sellPressure+"%":"—";
