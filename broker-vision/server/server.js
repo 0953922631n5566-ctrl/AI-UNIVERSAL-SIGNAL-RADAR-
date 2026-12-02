@@ -93,9 +93,10 @@ function processOrderTick(frame) {
   const engineState=nextCandleSignalEngine.onPriceTick(Number(frame.price),nowMs,marketAnalysis);
   const evaluated={
     order:engineState.signal||"WAIT",
-    candidate:engineState.signal||"WAIT",
+    candidate:engineState.decision?.signal||"WAIT",
     status:engineState.phase,
-    reason:engineState.phaseLabel,
+    reason:engineState.decision?.reason||engineState.phaseLabel,
+    score:engineState.decision?.score??0,
     sampleCount:nextCandleSignalEngine.ticks.length,
     historicalCandles:engineState.historyCount,
     source:"APK_V1_THREE_CANDLE_PRICE_ACTION_ENGINE"
