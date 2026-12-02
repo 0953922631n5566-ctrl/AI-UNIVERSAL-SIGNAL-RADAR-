@@ -26,9 +26,9 @@ test("real ticks aggregate aligned 2s OHLC and empty buckets are omitted",()=>{
 
 test("CALL uses current M1 open and average of latest 3 real ticks; holds 30 seconds",()=>{
   const e=new NextCandleSignalEngine(),b=Date.UTC(2026,0,1,0,0,0);
-  e.onPriceTick(1.1000,b+54_100);
-  e.onPriceTick(1.1001,b+54_500);
-  const s=e.onPriceTick(1.1002,b+54_900);
+  e.onPriceTick(1.1000,b+54_100,null,4);
+  e.onPriceTick(1.1001,b+54_500,null,4);
+  const s=e.onPriceTick(1.1002,b+54_900,null,4);
   assert.equal(s.signal,"CALL");
   assert.equal(s.phase,"SIGNAL");
   assert.equal(s.holdRemainingSec,30);
