@@ -142,7 +142,8 @@ function makeAnalysis() {
   const cycle=getM1CycleWindow(nowMs);
   const alertPhase=getM1AlertPhase(cycle.secondsToNextCandle);
   const watchScreen=alertPhase==="WATCH";
-  const closedCandleCount=priceCandles.filter(item=>item.closed).length;\n  const historyReady=closedCandleCount>=3;
+  const closedCandleCount=priceCandles.filter(item=>item.closed).length;
+  const historyReady=closedCandleCount>=3;
   const lastEvaluation=latestEvaluations.get(last.symbol||"UNKNOWN");
   const activeEvaluation=lastEvaluation?.cycleId===cycle.cycleId?lastEvaluation:null;
   const held=getHeldSignal(last.symbol||"UNKNOWN",nowMs);
