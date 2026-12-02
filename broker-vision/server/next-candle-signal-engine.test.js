@@ -7,6 +7,7 @@ const rising = [
   {open:1.1006,high:1.1014,low:1.1004,close:1.1012},
   {open:1.1012,high:1.1020,low:1.1010,close:1.1018}
 ];
+const finalFiveSeconds = () => Date.UTC(2026,0,1,0,0,0)+54_000;
 
 test("waits until three completed candles are available", () => {
   const engine = new NextCandleSignalEngine();
@@ -17,11 +18,11 @@ test("waits until three completed candles are available", () => {
 
 test("issues CALL when three-candle structure and live ticks agree", () => {
   const engine = new NextCandleSignalEngine();
-  const base = Date.UTC(2026,0,1,0,0,0)+54_000;
-  [1.1020,1.1021,1.1022,1.1023,1.1024].forEach((price,i) =>
-    engine.onPriceTick(price, base+i*100, {closedCandles:rising})
-  );
-  const state = engine.getState(base+400);
+  const base = finalFiveSeconds();
+  let state;
+  [1.1020,1.1021,1.1022,1.1023,1.1024].forEach((price,i) => {
+    state = engine.onPriceTick(price, base+i*100, {closedCandles:rising});
+  });
   assert.equal(state.signal, "CALL");
   assert.equal(state.alert?.target, "NEXT_CANDLE");
 });
@@ -33,18 +34,20 @@ test("issues PUT when three-candle structure and live ticks agree", () => {
     {open:1.1014,high:1.1016,low:1.1006,close:1.1008},
     {open:1.1008,high:1.1010,low:1.1000,close:1.1002}
   ];
-  const base = Date.UTC(2026,0,1,0,0,0)+54_000;
-  [1.1002,1.1001,1.1000,1.0999,1.0998].forEach((price,i) =>
-    engine.onPriceTick(price, base+i*100, {closedCandles:falling})
-  );
-  assert.equal(engine.getState(base+400).signal, "PUT");
+  const base = finalFiveSeconds();
+  let state;
+  [1.1002,1.1001,1.1000,1.0999,1.0998].forEach((price,i) => {
+    state = engine.onPriceTick(price, base+i*100, {closedCandles:falling});
+  });
+  assert.equal(state.signal, "PUT");
 });
 
 test("does not force a signal when historical candles and live ticks disagree", () => {
   const engine = new NextCandleSignalEngine();
-  const base = Date.UTC(2026,0,1,0,0,0)+54_000;
-  [1.1002,1.1001,1.1000,1.0999,1.0998].forEach((price,i) =>
-    engine.onPriceTick(price, base+i*100, {closedCandles:rising})
-  );
-  assert.equal(engine.getState(base+400).signal, null);
+  const base = finalFiveSeconds();
+  let state;
+  [1.1002,1.1001,1.1000,1.0999,1.0998].forEach((price,i) => {
+    state = engine.onPriceTick(price, base+i*100, {closedCandles:rising});
+  });
+  assert.equal(state.signal, null);
 });
