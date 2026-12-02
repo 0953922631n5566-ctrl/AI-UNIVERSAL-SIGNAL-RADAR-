@@ -1,7 +1,7 @@
 /** Next Candle Signal Engine: M1 price action confirmed by real APK ticks and 2s micro-candles. */
 export class NextCandleSignalEngine {
   constructor() {
-    this.candles=[]; this.currentCandle=null; this.ticks=[];
+    this.candles=[]; this.currentCandle=null; this.ticks=[]; this.rawTicks=[];
     this.microCandles=[]; this.currentMicroCandle=null;
     this.activeSignal=null; this.lastWatchBucket=null;
   }
@@ -22,7 +22,7 @@ export class NextCandleSignalEngine {
       this.currentCandle.close=p;this.currentCandle.ticks++;
       if(pricePrecision!==null&&pricePrecision!==undefined&&Number.isInteger(Number(pricePrecision)))this.pricePrecision=Math.max(this.pricePrecision||1,Math.max(1,Math.min(10,Number(pricePrecision))));
     }else return this.getState(ts); // stale M1 tick
-    this.ticks.push({price:p,ts});if(this.ticks.length>300)this.ticks.shift();
+    this.ticks.push({price:p,ts});if(this.ticks.length>300)this.ticks.shift();\n    this.rawTicks.push({price:p,timestampMs:ts});\n    const rawCutoff=(start-120)*1000;\n    this.rawTicks=this.rawTicks.filter(t=>t.timestampMs>=rawCutoff);
 
     const bucket=Math.floor(Math.floor(ts/1000)/2)*2;
     if(!this.currentMicroCandle||bucket>this.currentMicroCandle.bucketStartSec){
@@ -122,7 +122,7 @@ export class NextCandleSignalEngine {
         ?Math.ceil((this.activeSignal.expiresAt-nowMs)/1000):0,
       currentCandle:this.currentCandle,historyCount:this.candles.length,alert:alertEvent,
       micro2sCount:bars.length,recentMicro2s,
-      tickCount:this.ticks.length,averageLast3:this.ticks.length>=3
+      tickCount:this.ticks.length,rawTickCount:this.rawTicks.length,averageLast3:this.ticks.length>=3
         ?this.ticks.slice(-3).reduce((s,t)=>s+t.price,0)/3:null,
       source:"APK_V1_REAL_TICK_M1_PLUS_MICRO2S"};
   }
