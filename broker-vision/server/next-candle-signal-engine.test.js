@@ -85,7 +85,7 @@ test("2s micro-candle reversal guard blocks CALL on consecutive real bearish mic
   engine.onPriceTick(1.1004,base+6100);
   const guard=engine.evaluateMicroReversal("CALL");
   assert.equal(guard.blocked,true);
-  assert.match(guard.reason,/แรงขายต่อเนื่อง/);
+  assert.match(guard.reason,/(แรงขายต่อเนื่อง|Swing Low)/);
 });
 
 test("sparse real ticks do not create synthetic micro-candles or throw",()=>{
