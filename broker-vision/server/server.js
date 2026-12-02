@@ -80,7 +80,7 @@ function updatePriceCandle(frame) {
 
 const heldSignals = new Map();
 const latestEvaluations = new Map();
-const nextCandleSignalEngine = new NextCandleSignalEngine();
+const nextCandleSignalEngine = new NextCandleSignalEngine();\nlet latestNextCandleEngineState = null;
 
 function processOrderTick(frame) {
   const candle=priceCandles.at(-1);
@@ -90,7 +90,7 @@ function processOrderTick(frame) {
   // Keep the existing handset-clock and APK price-only ingestion path unchanged.
   const cycle=getM1CycleWindow(nowMs);
   const marketAnalysis=analyzePriceHistory(priceCandles,Number(frame.price));
-  const engineState=nextCandleSignalEngine.onPriceTick(Number(frame.price),nowMs,marketAnalysis);
+  const engineState=nextCandleSignalEngine.onPriceTick(Number(frame.price),nowMs,marketAnalysis);\n  latestNextCandleEngineState=engineState;
   const evaluated={
     order:engineState.signal||"WAIT",
     candidate:engineState.signal||"WAIT",
@@ -191,7 +191,7 @@ function makeAnalysis() {
     priceFeed:{status:"LIVE",ageMs:Math.round(priceAgeMs),deviceTime:last.deviceTime??null,
       clockSource:"PHONE_SYSTEM_CLOCK",source:"APK_V1_PRICE_ONLY",price},
 
-    signalConditions:{readablePrice:true,entryWindowOpen:historyReady,
+    nextCandleEngine:latestNextCandleEngineState?{...latestNextCandleEngineState}:null,\n    micro2sCount:latestNextCandleEngineState?.micro2sCount??0,\n    recentMicro2s:latestNextCandleEngineState?.recentMicro2s??[],\n    signalConditions:{readablePrice:true,entryWindowOpen:historyReady,
       watchScreen,target:"NEXT_M1_CANDLE",phase:cycle.phase,elapsedSeconds:cycle.elapsedSeconds,
       price,strategy:"APK_V1_FULL_M1_TICK_STREAM_PLUS_TWO_CLOSED_CANDLES",
       source:"APK_V1_PRICE_ONLY",passed:signalVisible},
