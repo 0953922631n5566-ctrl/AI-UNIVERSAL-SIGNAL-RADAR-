@@ -76,11 +76,11 @@ export class NextCandleSignalEngine {
     const directions = candles.map(c => Math.sign(c.close-c.open));
     const bullish = directions.filter(v=>v>0).length;
     const bearish = directions.filter(v=>v<0).length;
-    const higherHighs = candles[1].high > candles[0].high && candles[2].high > candles[1].high;
-    const higherLows = candles[1].low > candles[0].low && candles[2].low > candles[1].low;
-    const lowerHighs = candles[1].high < candles[0].high && candles[2].high < candles[1].high;
-    const lowerLows = candles[1].low < candles[0].low && candles[2].low < candles[1].low;
+    const allBullish = bullish === 3;
+    const allBearish = bearish === 3;
 
+    // Use only the latest 30 APK ticks (about six seconds at the intended cadence).
+    // Ignore unchanged OCR readings; require a clear majority of actual price moves.
     const tickPrices = this.ticks.map(t=>t.price);
     const steps = tickPrices.slice(1).map((v,i)=>v-tickPrices[i]);
     const up = steps.filter(v=>v>0).length, down = steps.filter(v=>v<0).length;
@@ -97,22 +97,15 @@ export class NextCandleSignalEngine {
     const bullishRejection = lowerWick > Math.max(body*1.5,range*0.35);
     const bearishRejection = upperWick > Math.max(body*1.5,range*0.35);
 
-    let callScore = 0, putScore = 0;
-    if (bullish >= 2) callScore++;
-    if (bearish >= 2) putScore++;
-    if (higherHighs && higherLows) callScore++;
-    if (lowerHighs && lowerLows) putScore++;
-    if (liveDirection === "CALL") callScore++;
-    if (liveDirection === "PUT") putScore++;
-    if (bullishRejection) callScore++;
-    if (bearishRejection) putScore++;
-
-    // Require at least two independent confirmations and live-tick agreement.
-    if (liveDirection === "CALL" && callScore >= 2 && callScore-putScore >= 1)
-      return { signal:"CALL", score:callScore, reason:`แท่งเขียว ${bullish}/3 · โครงสร้างราคา/ไส้เทียน · Tick สดยืนยันขึ้น` };
-    if (liveDirection === "PUT" && putScore >= 2 && putScore-callScore >= 1)
-      return { signal:"PUT", score:putScore, reason:`แท่งแดง ${bearish}/3 · โครงสร้างราคา/ไส้เทียน · Tick สดยืนยันลง` };
-    return { signal:null, score:Math.max(callScore,putScore), reason:"แท่งย้อนหลังกับแรง Tick สดยังไม่สอดคล้องกัน" };
+    // Conservative continuation setup: three same-colour closed candles,
+    // live ticks agree, and the latest candle must not show opposing rejection.
+    if (liveDirection === "CALL" && allBullish && !bearishRejection)
+      return { signal:"CALL", score:3, reason:"แท่งเขียวต่อเนื่อง 3/3 · ไม่มีไส้บนปฏิเสธแรงซื้อ · Tick สดยืนยันขึ้น" };
+    if (liveDirection === "PUT" && allBearish && !bullishRejection)
+      return { signal:"PUT", score:3, reason:"แท่งแดงต่อเนื่อง 3/3 · ไม่มีไส้ล่างปฏิเสธแรงขาย · Tick สดยืนยันลง" };
+    if ((liveDirection === "CALL" && bearishRejection) || (liveDirection === "PUT" && bullishRejection))
+      return { signal:null, score:1, reason:"พบไส้เทียนปฏิเสธทิศทาง Tick สด — งดเข้าเพื่อหลีกเลี่ยงจังหวะกลับตัว" };
+    return { signal:null, score:Math.max(bullish,bearish), reason:"แท่ง M1 ทั้ง 3 ยังไม่ไปทิศทางเดียวกับ Tick สด" };
   }
 
   getState(nowMs = Date.now(), alertEvent = null) {
