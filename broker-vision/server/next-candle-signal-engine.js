@@ -90,12 +90,14 @@ export class NextCandleSignalEngine {
       const swingLow=Math.min(...previousBars.map(b=>b.low));
       const swingHigh=Math.max(...previousBars.map(b=>b.high));
       if(candidate==="CALL"){
-        const falling=recent.length>=2&&recent.every(b=>b.close<b.open);
-        if(falling&&recent[0].open-lastBar.close>=tick*2)return null;
+        const sellBars=recent.filter(b=>b.close<b.open).length;
+        const sellPressure=sellBars>=2&&recent[0].open-lastBar.close>=tick*2;
+        if(sellPressure)return null;
         if(lastBar.close<swingLow-tick)return null;
       }else{
-        const rising=recent.length>=2&&recent.every(b=>b.close>b.open);
-        if(rising&&lastBar.close-recent[0].open>=tick*2)return null;
+        const buyBars=recent.filter(b=>b.close>b.open).length;
+        const buyPressure=buyBars>=2&&lastBar.close-recent[0].open>=tick*2;
+        if(buyPressure)return null;
         if(lastBar.close>swingHigh+tick)return null;
       }
     }
