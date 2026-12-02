@@ -89,3 +89,13 @@ test("completed M1 candles and micro-candles retain a rolling 2-minute lookback"
   assert.ok(s.recentMicro2s.length<=5);
   assert.ok(s.micro2sCount>0);
 });
+
+test("raw APK ticks are retained across two previous M1 candles and the current M1 candle",()=>{
+  const e=new NextCandleSignalEngine(),b=Date.UTC(2026,0,1,0,0,0);
+  e.onPriceTick(1.1,b+100,null,5);
+  e.onPriceTick(1.1001,b+60_100,null,5);
+  e.onPriceTick(1.1002,b+120_100,null,5);
+  const s=e.getState(b+120_100);
+  assert.equal(s.rawTickCount,3);
+  assert.deepEqual(e.rawTicks.map(t=>t.timestampMs),[b+100,b+60_100,b+120_100]);
+});
