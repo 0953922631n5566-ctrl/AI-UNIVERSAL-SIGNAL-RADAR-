@@ -1,4 +1,4 @@
-/** Next Candle Signal Engine: M1 price action confirmed by real APK ticks and 2s micro-candles. */
+/** Next Candle Signal Engine: EMA5-only decisions from real APK price ticks. */
 export class NextCandleSignalEngine {
   constructor() {
     this.candles=[]; this.currentCandle=null; this.ticks=[]; this.rawTicks=[];
@@ -93,7 +93,7 @@ export class NextCandleSignalEngine {
     const sec=Math.floor(nowMs/1000),secIn=sec%60,secLeft=59-secIn;
     let phase="IDLE",phaseLabel="รอจังหวะท้ายแท่ง";
     if(this.activeSignal&&nowMs<this.activeSignal.expiresAt){phase="SIGNAL";phaseLabel=`สัญญาณ ${this.activeSignal.direction} (ค้าง 30s สำหรับแท่งถัดไป)`;}
-    else if(secLeft>=6&&secLeft<=12){phase="SIGNAL_WINDOW";phaseLabel="12 วิสุดท้าย: ยืนยันแรงส่งและออกสัญญาณแท่งถัดไป";}
+    else if(secLeft>=6&&secLeft<=12){phase="SIGNAL_WINDOW";phaseLabel="12 วิสุดท้าย: ใช้ทิศทาง EMA 5 ตัดสินสัญญาณแท่งถัดไป";}
     else if(secLeft>=13&&secLeft<=18){phase="WATCH_WINDOW";phaseLabel="18 วิสุดท้าย: เฝ้าระวัง";}
     const bars=this.getMicroCandlesForWindow();
     const recentMicro2s=bars.slice(-5).map(b=>({bucketStartSec:b.bucketStartSec,
@@ -108,6 +108,6 @@ export class NextCandleSignalEngine {
       micro2sCount:bars.length,recentMicro2s,
       tickCount:this.ticks.length,rawTickCount:this.rawTicks.length,averageLast3:this.ticks.length>=3
         ?this.ticks.slice(-3).reduce((s,t)=>s+t.price,0)/3:null,
-      source:"APK_V1_REAL_TICK_M1_PLUS_MICRO2S"};
+      source:"APK_V1_REAL_TICK_EMA5_ONLY"};
   }
 }
