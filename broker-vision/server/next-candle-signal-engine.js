@@ -43,13 +43,13 @@ export class NextCandleSignalEngine {
 
     if(this.activeSignal&&ts>=this.activeSignal.expiresAt)this.activeSignal=null;
     let alert=null;
-    if(secLeft>=1&&secLeft<=5&&!this.activeSignal){
+    if(secLeft>=6&&secLeft<=12&&!this.activeSignal){
       const decision=this.evaluateForNextCandle();
       if(decision==="CALL"||decision==="PUT"){
         this.activeSignal={direction:decision,issuedAt:ts,expiresAt:ts+30000,targetCandleStartSec:start+60};
         alert={type:"SIGNAL",direction:decision,target:"NEXT_CANDLE",sound:true,light:true,vibrate:true};
       }
-    }else if(secLeft>=6&&secLeft<=10&&!this.activeSignal){
+    }else if(secLeft>=13&&secLeft<=18&&!this.activeSignal){
       const key=`${start}_WATCH`;
       if(this.lastWatchBucket!==key){this.lastWatchBucket=key;
         alert={type:"WATCH",direction:null,target:"NEXT_CANDLE",sound:true,light:true,vibrate:false};}
@@ -66,45 +66,51 @@ export class NextCandleSignalEngine {
   }
 
   evaluateForNextCandle(){
-    const c=this.currentCandle,ts=this.ticks.map(t=>t.price);
-    if(!c||ts.length<3)return null;
-    const last3=ts.slice(-3),avg3=last3.reduce((a,b)=>a+b,0)/3;
-    const last=ts.at(-1),prev=ts.at(-2);
+    const c=this.currentCandle;
+    const recentTicks=this.ticks.slice(-5).map(t=>t.price);
+    if(!c||recentTicks.length<5)return null;
+
+    const last=recentTicks.at(-1),prev=recentTicks.at(-2);
     const precision=this.pricePrecision||Math.max(1,Math.min(10,(String(last).split(".")[1]||"").length||5));
     const tick=10**(-precision);
     const delta=last-c.open;
-    let candidate=delta>=tick&&last>=avg3&&last>=prev?"CALL"
-      :delta<=-tick&&last<=avg3&&last<=prev?"PUT":null;
+    const steps=recentTicks.slice(1).map((price,i)=>price-recentTicks[i]);
+    const sortedSteps=steps.map(value=>Math.abs(value)).sort((x,y)=>x-y);
+    const medianStep=sortedSteps[Math.floor(sortedSteps.length/2)]||tick;
+    // Ignore one-tick flickers: displacement must exceed both instrument precision
+    // and the recent noise level, while at least 3 of the last 4 moves agree.
+    const minMove=Math.max(tick*3,medianStep*2.4);
+    const average=recentTicks.reduce((sum,value)=>sum+value,0)/recentTicks.length;
+    const upSteps=steps.filter(value=>value>0).length;
+    const downSteps=steps.filter(value=>value<0).length;
+    const directionalConsistency=Math.max(upSteps,downSteps)/steps.length;
+    let candidate=delta>=minMove&&last>=average&&last>=prev&&upSteps>=3&&directionalConsistency>=0.75
+      ?"CALL"
+      :delta<=-minMove&&last<=average&&last<=prev&&downSteps>=3&&directionalConsistency>=0.75
+        ?"PUT":null;
     if(!candidate)return null;
 
     const bars=this.getMicroCandlesForWindow();
-    // Inspect completed micro-structure across the two prior M1 candles.
-    const prior=bars.filter(b=>b.bucketStartSec<c.startSec).slice(-60);
-    if(prior.length>=3){
-      const up=prior.filter(b=>b.close>b.open).length;
-      const down=prior.filter(b=>b.close<b.open).length;
-      const priorBias=up-down;
-      if(candidate==="CALL"&&priorBias<=-3)return null;
-      if(candidate==="PUT"&&priorBias>=3)return null;
+    // Previous M1 micro-structure is a context filter, not a hard trend veto
+    // unless the opposing pressure is clear and sustained.
+    const prior=bars.filter(bar=>bar.bucketStartSec<c.startSec).slice(-60);
+    if(prior.length>=5){
+      const up=prior.filter(bar=>bar.close>bar.open).length;
+      const down=prior.filter(bar=>bar.close<bar.open).length;
+      const priorBias=(up-down)/prior.length;
+      if(candidate==="CALL"&&priorBias<=-0.30)return null;
+      if(candidate==="PUT"&&priorBias>=0.30)return null;
     }
 
-    // Short-term 2–3 bar reversal guard. If sparse, fall back to real M1/Tick basis above.
+    // Reject a genuine short-term counter-swing, but tolerate a single small
+    // opposite micro-candle inside an otherwise directional move.
     const recent=bars.slice(-3);
-    if(recent.length>=2){
-      const lastBar=recent.at(-1),previousBars=recent.slice(0,-1);
-      const swingLow=Math.min(...previousBars.map(b=>b.low));
-      const swingHigh=Math.max(...previousBars.map(b=>b.high));
-      if(candidate==="CALL"){
-        const sellBars=recent.filter(b=>b.close<b.open).length;
-        const sellPressure=sellBars>=2&&recent[0].open-lastBar.close>=tick*2;
-        if(sellPressure)return null;
-        if(lastBar.close<swingLow-tick)return null;
-      }else{
-        const buyBars=recent.filter(b=>b.close>b.open).length;
-        const buyPressure=buyBars>=2&&lastBar.close-recent[0].open>=tick*2;
-        if(buyPressure)return null;
-        if(lastBar.close>swingHigh+tick)return null;
-      }
+    if(recent.length>=3){
+      const opposing=recent.filter(bar=>candidate==="CALL"?bar.close<bar.open:bar.close>bar.open).length;
+      const adverseMove=candidate==="CALL"
+        ?recent[0].open-recent.at(-1).close
+        :recent.at(-1).close-recent[0].open;
+      if(opposing>=2&&adverseMove>=Math.max(tick*3,minMove))return null;
     }
     return candidate;
   }
@@ -114,8 +120,8 @@ export class NextCandleSignalEngine {
     const sec=Math.floor(nowMs/1000),secIn=sec%60,secLeft=59-secIn;
     let phase="IDLE",phaseLabel="รอจังหวะท้ายแท่ง";
     if(this.activeSignal&&nowMs<this.activeSignal.expiresAt){phase="SIGNAL";phaseLabel=`สัญญาณ ${this.activeSignal.direction} (ค้าง 30s สำหรับแท่งถัดไป)`;}
-    else if(secLeft>=1&&secLeft<=5){phase="SIGNAL_WINDOW";phaseLabel="5 วิสุดท้าย: ออกสัญญาณเข้าแท่งถัดไป";}
-    else if(secLeft>=6&&secLeft<=10){phase="WATCH_WINDOW";phaseLabel="10 วิสุดท้าย: เฝ้าระวัง";}
+    else if(secLeft>=6&&secLeft<=12){phase="SIGNAL_WINDOW";phaseLabel="12 วิสุดท้าย: ยืนยันแรงส่งและออกสัญญาณแท่งถัดไป";}
+    else if(secLeft>=13&&secLeft<=18){phase="WATCH_WINDOW";phaseLabel="18 วิสุดท้าย: เฝ้าระวัง";}
     const bars=this.getMicroCandlesForWindow();
     const recentMicro2s=bars.slice(-5).map(b=>({bucketStartSec:b.bucketStartSec,
       open:b.open,high:b.high,low:b.low,close:b.close,tickCount:b.tickCount,closed:b.closed}));
