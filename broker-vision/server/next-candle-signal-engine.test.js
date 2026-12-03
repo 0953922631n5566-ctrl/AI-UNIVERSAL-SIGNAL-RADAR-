@@ -4,10 +4,10 @@ import { NextCandleSignalEngine } from "./next-candle-signal-engine.js";
 
 test("WATCH fires once during 6..10 seconds remaining without vibration",()=>{
   const e=new NextCandleSignalEngine(),b=Date.UTC(2026,0,1,0,0,0);
-  const s=e.onPriceTick(1.1,b+49_000);
+  const s=e.onPriceTick(1.1,b+42_000);
   assert.equal(s.phase,"WATCH_WINDOW");
   assert.deepEqual(s.alert,{type:"WATCH",direction:null,target:"NEXT_CANDLE",sound:true,light:true,vibrate:false});
-  assert.equal(e.onPriceTick(1.10001,b+50_000).alert,null);
+  assert.equal(e.onPriceTick(1.10001,b+43_000).alert,null);
 });
 
 test("real ticks aggregate aligned 2s OHLC and empty buckets are omitted",()=>{
@@ -24,26 +24,41 @@ test("real ticks aggregate aligned 2s OHLC and empty buckets are omitted",()=>{
   assert.equal(s.recentMicro2s[0].tickCount,2);
 });
 
-test("CALL uses current M1 open and average of latest 3 real ticks; holds 30 seconds",()=>{
+test("CALL confirms sustained upward momentum early in the entry window and holds 30 seconds",()=>{
   const e=new NextCandleSignalEngine(),b=Date.UTC(2026,0,1,0,0,0);
-  e.onPriceTick(1.1000,b+54_100,null,4);
-  e.onPriceTick(1.1001,b+54_500,null,4);
-  const s=e.onPriceTick(1.1002,b+54_900,null,4);
+  e.onPriceTick(1.1000,b+43_100,null,4);
+  e.onPriceTick(1.1001,b+44_100,null,4);
+  e.onPriceTick(1.1002,b+45_100,null,4);
+  e.onPriceTick(1.1003,b+46_100,null,4);
+  const s=e.onPriceTick(1.1004,b+47_100,null,4);
   assert.equal(s.signal,"CALL");
   assert.equal(s.phase,"SIGNAL");
   assert.equal(s.holdRemainingSec,30);
   assert.equal(s.alert.type,"SIGNAL");
   assert.equal(s.alert.vibrate,true);
-  assert.equal(e.getState(b+84_899).signal,"CALL");
-  assert.equal(e.getState(b+84_900).signal,null);
+  assert.equal(e.getState(b+77_099).signal,"CALL");
+  assert.equal(e.getState(b+77_100).signal,null);
 });
 
-test("PUT uses current M1 open and latest tick direction",()=>{
+test("PUT confirms sustained downward momentum symmetrically",()=>{
   const e=new NextCandleSignalEngine(),b=Date.UTC(2026,0,1,0,0,0);
-  e.onPriceTick(1.1002,b+54_100,null,4);
-  e.onPriceTick(1.1001,b+54_500,null,4);
-  const s=e.onPriceTick(1.1000,b+54_900,null,4);
+  e.onPriceTick(1.1004,b+43_100,null,4);
+  e.onPriceTick(1.1003,b+44_100,null,4);
+  e.onPriceTick(1.1002,b+45_100,null,4);
+  e.onPriceTick(1.1001,b+46_100,null,4);
+  const s=e.onPriceTick(1.1000,b+47_100,null,4);
   assert.equal(s.signal,"PUT");
+});
+
+test("small alternating one-tick fluctuations do not create a false CALL or PUT",()=>{
+  const e=new NextCandleSignalEngine(),b=Date.UTC(2026,0,1,0,0,0);
+  e.onPriceTick(1.1000,b+43_100,null,4);
+  e.onPriceTick(1.1001,b+44_100,null,4);
+  e.onPriceTick(1.1000,b+45_100,null,4);
+  e.onPriceTick(1.1001,b+46_100,null,4);
+  const s=e.onPriceTick(1.1000,b+47_100,null,4);
+  assert.equal(s.signal,null);
+  assert.equal(s.phase,"SIGNAL_WINDOW");
 });
 
 test("2s micro reversal blocks CALL when the latest micro bars show strong consecutive selling",()=>{
