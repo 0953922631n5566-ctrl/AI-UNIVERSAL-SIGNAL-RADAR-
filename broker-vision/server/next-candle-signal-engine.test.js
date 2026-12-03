@@ -61,18 +61,30 @@ test("small alternating one-tick fluctuations do not create a false CALL or PUT"
   assert.equal(s.phase,"SIGNAL_WINDOW");
 });
 
-test("2s micro reversal blocks CALL when the latest micro bars show strong consecutive selling",()=>{
+test("EMA5 is the only decision indicator; micro-candle context does not veto it",()=>{
   const e=new NextCandleSignalEngine(),b=Date.UTC(2026,0,1,0,0,0);
-  e.onPriceTick(1.1000,b+40_100); // M1 open remains below the late upward ticks
-  e.onPriceTick(1.1010,b+43_100); // first micro-candle
-  e.onPriceTick(1.1008,b+43_900);
-  e.onPriceTick(1.1007,b+45_100); // second bearish micro-candle
-  e.onPriceTick(1.1003,b+45_900);
-  e.onPriceTick(1.1002,b+47_100); // latest micro candle rebounds slightly but net pressure remains down
-  e.onPriceTick(1.1003,b+47_500);
-  const s=e.onPriceTick(1.1004,b+47_900);
+  // Add opposing-looking micro bars first; the five latest real prices alone decide.
+  e.onPriceTick(1.1000,b+40_100,null,4);
+  e.onPriceTick(1.1001,b+43_100,null,4);
+  e.onPriceTick(1.1002,b+44_100,null,4);
+  e.onPriceTick(1.1003,b+45_100,null,4);
+  const s=e.onPriceTick(1.1004,b+47_100,null,4);
+  assert.equal(s.signal,"CALL");
+  assert.equal(s.indicator,"EMA5_ONLY");
+  assert.equal(s.ema5.direction,"CALL");
+  assert.equal(s.ema5.samples,5);
+});
+
+test("EMA5 remains STANDBY until five real APK price samples are available",()=>{
+  const e=new NextCandleSignalEngine(),b=Date.UTC(2026,0,1,0,0,0);
+  e.onPriceTick(1.1,b+43_100,null,4);
+  e.onPriceTick(1.1001,b+44_100,null,4);
+  e.onPriceTick(1.1002,b+45_100,null,4);
+  e.onPriceTick(1.1003,b+46_100,null,4);
+  const s=e.getState(b+47_100);
   assert.equal(s.signal,null);
-  assert.equal(s.phase,"SIGNAL_WINDOW");
+  assert.equal(s.ema5.direction,"STANDBY");
+  assert.equal(s.ema5.samples,4);
 });
 
 test("sparse ticks do not create synthetic 2s candles and fallback remains operational",()=>{

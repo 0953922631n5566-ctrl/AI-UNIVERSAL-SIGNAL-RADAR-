@@ -1,4 +1,4 @@
-/** Next Candle Signal Engine: M1 price action confirmed by real APK ticks and 2s micro-candles. */
+/** Next Candle Signal Engine: EMA5-only decisions from real APK price ticks. */
 export class NextCandleSignalEngine {
   constructor() {
     this.candles=[]; this.currentCandle=null; this.ticks=[]; this.rawTicks=[];
@@ -65,54 +65,27 @@ export class NextCandleSignalEngine {
       .sort((a,b)=>a.bucketStartSec-b.bucketStartSec);
   }
 
+  getEma5Analysis(){
+    const prices=this.ticks.slice(-5).map(t=>t.price);
+    if(prices.length<5)return {value:null,slope:null,direction:"STANDBY",samples:prices.length};
+    // EMA(5) seeded from the first real APK tick; this provides a usable
+    // current slope as soon as five actual price samples are available.
+    const alpha=2/(5+1);
+    let value=prices[0],previous=value;
+    for(let i=1;i<prices.length;i++){
+      previous=value;
+      value=alpha*prices[i]+(1-alpha)*value;
+    }
+    const precision=this.pricePrecision||Math.max(1,Math.min(10,(String(prices.at(-1)).split(".")[1]||"").length||5));
+    const noiseFloor=10**(-precision)*0.2;
+    const slope=value-previous;
+    const direction=slope>noiseFloor?"CALL":slope< -noiseFloor?"PUT":"STANDBY";
+    return {value:Number(value.toPrecision(12)),slope:Number(slope.toPrecision(12)),direction,samples:prices.length};
+  }
+
   evaluateForNextCandle(){
-    const c=this.currentCandle;
-    const recentTicks=this.ticks.slice(-5).map(t=>t.price);
-    if(!c||recentTicks.length<5)return null;
-
-    const last=recentTicks.at(-1),prev=recentTicks.at(-2);
-    const precision=this.pricePrecision||Math.max(1,Math.min(10,(String(last).split(".")[1]||"").length||5));
-    const tick=10**(-precision);
-    const delta=last-c.open;
-    const steps=recentTicks.slice(1).map((price,i)=>price-recentTicks[i]);
-    const sortedSteps=steps.map(value=>Math.abs(value)).sort((x,y)=>x-y);
-    const medianStep=sortedSteps[Math.floor(sortedSteps.length/2)]||tick;
-    // Ignore one-tick flickers: displacement must exceed both instrument precision
-    // and the recent noise level, while at least 3 of the last 4 moves agree.
-    const minMove=Math.max(tick*3,medianStep*2.4);
-    const average=recentTicks.reduce((sum,value)=>sum+value,0)/recentTicks.length;
-    const upSteps=steps.filter(value=>value>0).length;
-    const downSteps=steps.filter(value=>value<0).length;
-    const directionalConsistency=Math.max(upSteps,downSteps)/steps.length;
-    let candidate=delta>=minMove&&last>=average&&last>=prev&&upSteps>=3&&directionalConsistency>=0.75
-      ?"CALL"
-      :delta<=-minMove&&last<=average&&last<=prev&&downSteps>=3&&directionalConsistency>=0.75
-        ?"PUT":null;
-    if(!candidate)return null;
-
-    const bars=this.getMicroCandlesForWindow();
-    // Previous M1 micro-structure is a context filter, not a hard trend veto
-    // unless the opposing pressure is clear and sustained.
-    const prior=bars.filter(bar=>bar.bucketStartSec<c.startSec).slice(-60);
-    if(prior.length>=5){
-      const up=prior.filter(bar=>bar.close>bar.open).length;
-      const down=prior.filter(bar=>bar.close<bar.open).length;
-      const priorBias=(up-down)/prior.length;
-      if(candidate==="CALL"&&priorBias<=-0.30)return null;
-      if(candidate==="PUT"&&priorBias>=0.30)return null;
-    }
-
-    // Reject a genuine short-term counter-swing, but tolerate a single small
-    // opposite micro-candle inside an otherwise directional move.
-    const recent=bars.slice(-3);
-    if(recent.length>=3){
-      const opposing=recent.filter(bar=>candidate==="CALL"?bar.close<bar.open:bar.close>bar.open).length;
-      const adverseMove=candidate==="CALL"
-        ?recent[0].open-recent.at(-1).close
-        :recent.at(-1).close-recent[0].open;
-      if(opposing>=2&&adverseMove>=Math.max(tick*3,minMove))return null;
-    }
-    return candidate;
+    const analysis=this.getEma5Analysis();
+    return analysis.direction==="STANDBY"?null:analysis.direction;
   }
 
   getState(nowMs=Date.now(),alertEvent=null){
@@ -120,19 +93,21 @@ export class NextCandleSignalEngine {
     const sec=Math.floor(nowMs/1000),secIn=sec%60,secLeft=59-secIn;
     let phase="IDLE",phaseLabel="รอจังหวะท้ายแท่ง";
     if(this.activeSignal&&nowMs<this.activeSignal.expiresAt){phase="SIGNAL";phaseLabel=`สัญญาณ ${this.activeSignal.direction} (ค้าง 30s สำหรับแท่งถัดไป)`;}
-    else if(secLeft>=6&&secLeft<=12){phase="SIGNAL_WINDOW";phaseLabel="12 วิสุดท้าย: ยืนยันแรงส่งและออกสัญญาณแท่งถัดไป";}
+    else if(secLeft>=6&&secLeft<=12){phase="SIGNAL_WINDOW";phaseLabel="12 วิสุดท้าย: ใช้ทิศทาง EMA 5 ตัดสินสัญญาณแท่งถัดไป";}
     else if(secLeft>=13&&secLeft<=18){phase="WATCH_WINDOW";phaseLabel="18 วิสุดท้าย: เฝ้าระวัง";}
     const bars=this.getMicroCandlesForWindow();
     const recentMicro2s=bars.slice(-5).map(b=>({bucketStartSec:b.bucketStartSec,
       open:b.open,high:b.high,low:b.low,close:b.close,tickCount:b.tickCount,closed:b.closed}));
+    const ema5=this.getEma5Analysis();
     return {phase,phaseLabel,secInCandle:secIn,secLeft,
       signal:this.activeSignal?this.activeSignal.direction:null,
+      indicator:"EMA5_ONLY",ema5,
       holdRemainingSec:this.activeSignal&&nowMs<this.activeSignal.expiresAt
         ?Math.ceil((this.activeSignal.expiresAt-nowMs)/1000):0,
       currentCandle:this.currentCandle,historyCount:this.candles.length,alert:alertEvent,
       micro2sCount:bars.length,recentMicro2s,
       tickCount:this.ticks.length,rawTickCount:this.rawTicks.length,averageLast3:this.ticks.length>=3
         ?this.ticks.slice(-3).reduce((s,t)=>s+t.price,0)/3:null,
-      source:"APK_V1_REAL_TICK_M1_PLUS_MICRO2S"};
+      source:"APK_V1_REAL_TICK_EMA5_ONLY"};
   }
 }
